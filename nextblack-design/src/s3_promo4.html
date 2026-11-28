@@ -1,0 +1,24 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="store3.css"><style>
+.pc{width:1920px;height:400px}.m{width:750px;height:600px}
+.pc .frame{inset:24px calc(50% - 620px)}.pc .frame.in{inset:32px calc(50% - 612px)}
+.m .frame{inset:24px}.m .frame.in{inset:32px}
+.crown{display:block}
+.pc .crown{width:54px}.m .crown{width:70px}
+.pc .en{font-size:17px;margin-top:16px}.pc .ko{font-size:52px;margin-top:14px}.pc .hl{width:160px;margin:22px 0 20px}.pc .p{font-size:36px}
+.m .en{font-size:19px;margin-top:22px}.m .ko{font-size:64px;margin-top:18px}.m .hl{width:180px;margin:30px 0 28px}.m .p{font-size:36px;line-height:1.35}
+.p{font-weight:700;color:#F1EBDF;letter-spacing:-.03em}
+.p b{font-weight:700}
+.lf{position:absolute;top:50%;z-index:2}
+.pc .lf{width:120px;margin-top:-80px}.pc .lf.l{left:calc(50% - 470px)}.pc .lf.r{right:calc(50% - 470px);transform:scaleX(-1)}
+.m .lf{display:none}
+</style></head><body class="__SIZE__">
+<div class="frame"></div><div class="frame in"></div>
+<svg class="lf l" viewBox="0 0 120 160"><g fill="none" stroke="#C9A96A" stroke-width="2.2" stroke-linecap="round"><path d="M100 150 Q40 120 40 20"/>
+<g fill="#C9A96A" stroke="none"><ellipse cx="34" cy="34" rx="7" ry="15" transform="rotate(-20 34 34)"/><ellipse cx="54" cy="44" rx="7" ry="15" transform="rotate(40 54 44)"/><ellipse cx="32" cy="64" rx="7" ry="15" transform="rotate(-35 32 64)"/><ellipse cx="56" cy="76" rx="7" ry="15" transform="rotate(55 56 76)"/><ellipse cx="38" cy="96" rx="7" ry="15" transform="rotate(-50 38 96)"/><ellipse cx="66" cy="104" rx="7" ry="15" transform="rotate(70 66 104)"/><ellipse cx="56" cy="124" rx="7" ry="15" transform="rotate(-65 56 124)"/></g></g></svg>
+<svg class="lf r" viewBox="0 0 120 160"><use href="#x"/></svg>
+<div class="c">
+<svg class="crown" viewBox="0 0 70 44"><path d="M5 40 L9 12 L22 26 L35 4 L48 26 L61 12 L65 40 Z" fill="none" stroke="#C9A96A" stroke-width="2.6" stroke-linejoin="round"/><circle cx="35" cy="4" r="3" fill="#C9A96A"/><circle cx="9" cy="12" r="2.6" fill="#C9A96A"/><circle cx="61" cy="12" r="2.6" fill="#C9A96A"/></svg>
+<div class="en">REVIEW OF THE MONTH</div><div class="ko foil">이달의 리뷰왕</div><div class="hl"></div>
+<div class="p">베스트 리뷰에 <br class="mb">네이버페이 포인트 <span class="foil">10,000원</span></div></div>
+<div class="matte"></div><div class="vig"></div>
+<script>document.querySelector('.lf.r').innerHTML=document.querySelector('.lf.l').innerHTML;if(document.body.classList.contains('pc'))document.querySelector('.mb').remove()</script></body></html>

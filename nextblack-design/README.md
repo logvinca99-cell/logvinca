@@ -32,3 +32,10 @@
 | `output/nextblack3_top_B.png` | 상단 3B: 금색 이중 액자 + NB 인장 + 로고 (1000 × 488) |
 | `output/nextblack3_profile_1300.png` | 프로필: 금색 원 안 NB 인장 |
 | `output/nextblack3_wm_corner_left.png` | 워터마크: 검정 라벨 + 금박 NEXT BLACK |
+
+## 3차 최종 (3A 럭셔리 블랙) — 상하단 + 스토어 꾸미기
+- 상단: `src/top3_a.html` → `output/nextblack3_top_A.png` (`node render3.js`)
+- 하단: `src/bottom3.html` + `src/nb3_page.css` → `output/nextblack_bottom_01~05.png` (`node render_page.js`)
+  - 긴 안내 페이지는 결(노이즈) 대신 은은한 금빛 조명만 사용 → 장당 30~60KB
+- 스토어 꾸미기: `src/s3_*.html` + `src/store3.css` → `output/store3/` (`node render_store3.js`)
+- 업로드용 묶음: `nextblack_final.zip` (1_store 16장 + 2_upsta 상하단·워터마크 + 지침)
