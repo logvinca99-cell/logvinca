@@ -59,13 +59,13 @@ python zzim.py --console --file stores.txt
 
 ---
 
-# 셀업 자동 수집 (sellup_ahk/sellup_v29.ahk)
+# 셀업 자동 수집 (sellup_ahk/sellup_v30.ahk)
 
 잘 돌아가던 AutoHotkey v8 스크립트를 기준으로 스토어 목록 조작 창, 속도 단계, 스토어 → 주소 모으기 → 수집 자동 흐름을 붙인 버전입니다. 수집 동작 자체(주소 이동 → CAPTURE 찾기 → 대기 → 고정 오프셋 클릭 → 중복 팝업 No)는 v8과 같습니다.
 
 ## 준비
 
-`sellup_v29.ahk`를 v8이 있던 폴더(`img\capture.png`, `img\armed.png`, `done_urls.txt`가 있는 곳)에 넣습니다.
+`sellup_v30.ahk`를 v8이 있던 폴더(`img\capture.png`, `img\armed.png`, `done_urls.txt`가 있는 곳)에 넣습니다.
 
 ## 조작 창
 

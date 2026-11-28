@@ -8,7 +8,7 @@ SetKeyDelay 40, 40
 SetMouseDelay 60
 
 ; ==========================================================
-;  셀업(SmartSellUp) 상품 자동 수집 v29  (v8 기반)
+;  셀업(SmartSellUp) 상품 자동 수집 v30  (v8 기반)
 ;  ---------------------------------------------------------
 ;  수집 동작은 v8 과 같은 순서(주소 이동 → CAPTURE 찾기 → 대기 → 고정 오프셋 클릭 →
 ;  중복팝업 No)이고, 주소 이동 뒤 "새 페이지로 바뀌었는지" 확인하는 단계가 추가됐습니다.
@@ -129,6 +129,12 @@ aheadRetried := Map()  ; 미확인이라 목록 뒤에 한 번 다시 넣은 주
 ;   켠 뒤 누락(미확인)이 늘면 이 값을 올릴 것.
 DWELL_MS := 700
 
+; ---------- 기록 창을 맨 아래로 ----------
+; 셀업 기록 창이 맨 아래까지 내려가 있지 않으면 새로 찍힌 줄이 읽히지 않는다.
+; 수집을 시작할 때, 그리고 SCROLL_AFTER 가 지나도 확인이 안 될 때 마우스 휠로 기록 창을 맨 아래로 내린다.
+; (마우스가 잠깐 셀업 기록 창으로 갔다가 제자리로 돌아온다. 셀업 기록 창이 화면에 보이는 상태여야 한다)
+SCROLL_AFTER := 8000
+
 ; ---------- 상품 번호 확인 (url 방식) : 기다리지 않고 나중에 맞춰 보기 ----------
 ; 버튼을 누른 뒤 셀업 기록을 기다리며 멈추지 않는다. 수집은 속도 단계대로 계속 진행하고,
 ; 셀업 기록 창은 틈틈이 읽어서 "누른 상품의 번호가 수집완료로 찍혔는지" 를 나중에 맞춰 본다.
@@ -142,7 +148,7 @@ LOG_MIN_GAP := 2000        ; 기록 창을 읽는 최소 간격 ms (읽는 데 �
 
 ; ---------- 페이지 전환 확인 ----------
 ; 주소를 치고 Enter 를 눌러도 새 페이지가 뜨기 전까지는 이전 상품 화면과 노란 버튼이 그대로 남아 있다.
-; 그때 누르면 아무것도 수집되지 않는다 (v29 까지 누락의 원인).
+; 그때 누르면 아무것도 수집되지 않는다 (v30 까지 누락의 원인).
 ; 크롬 창 제목이 새 상품 이름으로 바뀐 것을 확인한 다음에만 버튼을 찾는다.
 PAGE_WAIT := 6000      ; 제목이 바뀌기를 기다리는 최대 ms
 PAGE_FALLBACK := 1500  ; 끝내 안 바뀌면(이름이 같은 상품 등) 이만큼 기다리고 진행
@@ -301,7 +307,7 @@ statNoTitle := 0    ; 창 제목이 안 바뀌어 고정 대기로 넘어간 횟
 ; ==========================================================
 ;  조작 창
 ; ==========================================================
-ui := Gui("+AlwaysOnTop", "셀업 자동 수집 v29")
+ui := Gui("+AlwaysOnTop", "셀업 자동 수집 v30")
 ui.SetFont("s9", "Malgun Gothic")
 ui.MarginX := 10
 ui.MarginY := 8
@@ -601,7 +607,7 @@ InitStores() {
                 h.date := p[3]
             if (p.Length >= 4 && Trim(p[4]) != "")
                 h.state := Trim(p[4])
-            ; 5번째 칸이 2 가 아니면 v29 이전 방식(1쪽 80개만 읽힘)으로 모은 것 → 다시 모은다
+            ; 5번째 칸이 2 가 아니면 v30 이전 방식(1쪽 80개만 읽힘)으로 모은 것 → 다시 모은다
             if !(p.Length >= 5 && Trim(p[5]) = "2")
                 h.state := "partial"
             harv[Trim(p[1])] := h
@@ -2134,6 +2140,7 @@ ConfirmCheck(tok) {
 ; 버튼을 누르고 셀업에서 확인될 때까지 기다린다 (한 상품씩 차례로 하는 방식)
 ; 반환값 : 0=확인 안 됨 / 2=확인됨 / 3=중복이라 건너뜀
 CaptureByTok(pos, idx, url) {
+    global cfN, cfSum
     loop 2 {
         tok := ConfirmStart(url)
         if tok.already {
@@ -2143,6 +2150,8 @@ CaptureByTok(pos, idx, url) {
         }
 
         DoCapture(CenterOf(pos, "capture.png"))
+        tClick := A_TickCount
+        scrolled := false
 
         endT := A_TickCount + VERIFY_WAIT
         while (A_TickCount < endT) {
@@ -2150,8 +2159,15 @@ CaptureByTok(pos, idx, url) {
                 FocusBrowser()
                 return 3
             }
-            if ConfirmCheck(tok)
+            if ConfirmCheck(tok) {
+                cfN++
+                cfSum += A_TickCount - tClick
                 return 2
+            }
+            if (!scrolled && A_TickCount - tClick > SCROLL_AFTER) {
+                scrolled := true
+                ScrollLogBottom()
+            }
             Sleep 100
         }
 
@@ -2350,6 +2366,8 @@ RunLoopAhead(store) {
 
     aheadRetried := Map()
     cfN := 0, cfSum := 0
+    if !ScrollLogBottom()
+        Say("셀업 기록 창이 화면에 보이지 않아 맨 아래로 내리지 못했습니다 (다른 창에 가려져 있으면 새 줄을 못 읽을 수 있음)")
 
     label := StoreName(store)
     v := StatOf(store)
@@ -2440,6 +2458,8 @@ SettlePending(p, v, unconf) {
             aheadRetried[p.url] := true
             urls.Push(p.url)
             Say(p.i " [미확인] " (VERIFY_WAIT // 1000) "초 안에 셀업에 안 찍힘 → 목록 뒤에 다시 넣음")
+            lt := SellupLog()
+            WriteLog("[기록창] 읽힌 글자 " StrLen(lt) "자 / 끝부분 [" StrReplace(SubStr(lt, -160), "`n", " | ") "]")
         } else {
             statFail++
             v.fail++
@@ -2479,6 +2499,7 @@ FinishPending(p) {
     }
 
     endT := p.t + VERIFY_WAIT
+    scrolled := false
     loop {
         if (dupSeen || HandleDupPopup(p.i)) {
             dupSeen := false
@@ -2487,10 +2508,37 @@ FinishPending(p) {
         }
         if ConfirmCheck(p.tok)
             return 2
+        if (!scrolled && A_TickCount - p.t > SCROLL_AFTER) {
+            ; 기록 창이 맨 아래가 아니라서 못 읽는 것일 수 있다 → 맨 아래로 내리고 계속 본다
+            scrolled := true
+            ScrollLogBottom()
+        }
         if (A_TickCount > endT)
             return 4
         Sleep 100
     }
+}
+
+; 셀업 기록 창을 마우스 휠로 맨 아래까지 내린다 (포커스는 바꾸지 않는다)
+ScrollLogBottom() {
+    if !SellupOk()
+        return false
+    WinGetPos(&wx, &wy, &ww, &wh, "ahk_id " sellupHwnd)
+    x := wx + Round(ww * logRX)
+    y := wy + Round(wh * logRY)
+
+    MouseGetPos &ox, &oy
+    MouseMove x, y, 0
+    Sleep 40
+    MouseGetPos , , &under
+    ok := (under = sellupHwnd)
+    if ok {
+        ; 휠을 아래로 크게 한 번 (120 = 한 칸)
+        DllCall("mouse_event", "UInt", 0x800, "UInt", 0, "UInt", 0, "Int", -120 * 80, "UPtr", 0)
+        Sleep 80
+    }
+    MouseMove ox, oy, 0
+    return ok
 }
 
 ; ---------- 기록 창 영역의 화면 체크섬 ----------
