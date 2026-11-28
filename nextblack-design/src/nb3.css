@@ -1,0 +1,16 @@
+/* 넥스트블랙 3차 — 럭셔리 블랙. 무광 검정 + 금박 글자. 요소 최소화(글자 3~4줄)
+   효과 2가지만: 금박 질감 / 무광 가죽·종이 결 */
+@font-face{font-family:"Cin";font-weight:500;src:url("../fonts/Cinzel_500Medium.ttf")}
+@font-face{font-family:"Cin";font-weight:700;src:url("../fonts/Cinzel_700Bold.ttf")}
+@font-face{font-family:"WS";font-weight:500;src:url("../fonts/WantedSans-Medium.otf")}
+@font-face{font-family:"WS";font-weight:700;src:url("../fonts/WantedSans-Bold.otf")}
+:root{--bk:#0D0D0E;--gold:#C9A96A;--gold2:#8C7444}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"WS",sans-serif;color:#EDE6D8;word-break:keep-all;-webkit-font-smoothing:antialiased;background:var(--bk)}
+.cin{font-family:"Cin",serif;font-weight:700;letter-spacing:.28em}
+/* 금박: 그라데이션 + 미세한 결 */
+.foil{background:linear-gradient(100deg,#8C7444 0%,#E9D6A6 22%,#B8975C 40%,#F4E6C3 55%,#A88A52 75%,#E2CC97 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
+.foilbg{background:linear-gradient(100deg,#8C7444 0%,#E9D6A6 22%,#B8975C 40%,#F4E6C3 55%,#A88A52 75%,#E2CC97 100%)}
+/* 무광 결 + 가장자리 어둡게 */
+.matte{position:absolute;inset:0;pointer-events:none;opacity:.55;mix-blend-mode:overlay;background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='300' height='300'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 .35 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");background-size:300px}
+.vig{position:absolute;inset:0;pointer-events:none;background:radial-gradient(75% 85% at 50% 45%,transparent 55%,rgba(0,0,0,.55))}

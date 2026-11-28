@@ -23,3 +23,12 @@
 | `output/nextblack2_top_B.png` | 상단 B2: 가운데 블랙 멤버십 카드 + 슬로건 (1000 × 547) |
 | `output/nextblack2_profile_1300.png` | 프로필 |
 | `output/nextblack2_wm_corner_left.png` | 워터마크(왼쪽 위 모서리) |
+
+## 3차: 럭셔리 블랙 (선택 방향)
+무광 검정 + 금박 글자(Cinzel), 요소 최소화. 효과 2가지: 금박 질감 / 무광 결 + 가장자리 어둡게.
+| 파일 | 내용 |
+|---|---|
+| `output/nextblack3_top_A.png` | 상단 3A: 금박 NEXT BLACK + 금선 + 넥스트블랙, 아래 2주 안내 한 줄 (1000 × 488) |
+| `output/nextblack3_top_B.png` | 상단 3B: 금색 이중 액자 + NB 인장 + 로고 (1000 × 488) |
+| `output/nextblack3_profile_1300.png` | 프로필: 금색 원 안 NB 인장 |
+| `output/nextblack3_wm_corner_left.png` | 워터마크: 검정 라벨 + 금박 NEXT BLACK |
