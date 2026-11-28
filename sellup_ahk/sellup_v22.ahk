@@ -8,7 +8,7 @@ SetKeyDelay 40, 40
 SetMouseDelay 60
 
 ; ==========================================================
-;  셀업(SmartSellUp) 상품 자동 수집 v21  (v8 기반)
+;  셀업(SmartSellUp) 상품 자동 수집 v22  (v8 기반)
 ;  ---------------------------------------------------------
 ;  수집 동작(주소 이동 → CAPTURE 찾기 → 대기 → 고정 오프셋 클릭 →
 ;  중복팝업 No)은 v8 과 같은 순서, 같은 방식입니다.
@@ -83,19 +83,20 @@ REST_MIN  := 10       ; 쉬는 시간(분)
 MAX_RESTS := 3        ; 쉬고 재개해도 계속 실패하면 이 횟수에서 멈춤
 
 ; ---------- 스토어 주소 모으기 ----------
-LIST_WAIT := 3500         ; 스토어 페이지를 연 뒤 스크립트를 넣기 전 대기 ms
+LIST_WAIT := 4500         ; 전체상품 목록 페이지를 연 뒤 스크립트를 넣기 전 대기 ms
 HARVEST_MAX_MIN := 180    ; 한 스토어 주소 모으기 최대 대기(분)
 
-; 스토어 페이지 안에서 실행되는 스크립트.
-; 목록(80개씩)을 한 쪽씩 fetch 로 받아 상품 주소를 모으고, 끝나면 화면을 주소 목록으로 바꾼다.
+; 스토어의 전체상품 목록 페이지 안에서 실행되는 스크립트.
+; 화면을 끝까지 내려 상품 링크를 읽고, 아래쪽 페이지 번호(없으면 "다음")를 눌러 다음 쪽으로 넘긴다.
+; 목록이 실제로 바뀐 것을 확인한 뒤 다시 읽는다. 끝나면 화면을 주소 목록으로 바꾼다.
+; (주소의 page= 값만 바꿔 받으면 네이버가 항상 1쪽을 돌려줘서 80개에서 멈춘다)
 ; ※ 주소창으로 실행하므로 큰따옴표, 백틱, #, %, // 주석을 쓰면 안 됩니다
 HARVEST_JS := "
 (
 (async () => {
   const store = location.pathname.split('/')[1];
   if (!store) { document.title = 'HARVEST_FAIL no-store'; return; }
-  const MAX_PAGE = 2000;
-  const SIZE = 80;
+  const MAX_PAGE = 3000;
   const ids = new Set();
   const sleep = ms => new Promise(s => setTimeout(s, ms));
   window.__stop = false;
@@ -105,49 +106,78 @@ HARVEST_JS := "
     + 'color:lime;padding:14px 18px;font:13px monospace;border-radius:8px;'
     + 'white-space:pre;line-height:1.6;max-width:380px';
   document.body.appendChild(box);
-  let page = 1, empty = 0, reqCount = 0, stopReason = '';
+  const scan = () => {
+    const out = [];
+    document.querySelectorAll('a[href*=products]').forEach(a => {
+      const m = (a.getAttribute('href') || '').match(/\/products\/(\d{6,})/);
+      if (m && out.indexOf(m[1]) < 0) out.push(m[1]);
+    });
+    return out;
+  };
+  const scrollAll = async () => {
+    let prev = -1;
+    for (let i = 0; i < 60; i++) {
+      window.scrollBy(0, 2500);
+      await sleep(300);
+      const h = document.body.scrollHeight;
+      const atEnd = window.innerHeight + window.scrollY >= h - 80;
+      if (h === prev && atEnd) break;
+      prev = h;
+    }
+  };
+  const visible = e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+  const lowest = list => list.sort((a, b) => b.getBoundingClientRect().top - a.getBoundingClientRect().top)[0];
+  const inCard = e => { const li = e.closest('li'); return li && li.querySelector('a[href*=products]'); };
+  const clickPage = n => {
+    const cands = [...document.querySelectorAll('a, button')].filter(e => !inCard(e) && visible(e));
+    let el = lowest(cands.filter(e => (e.innerText || '').trim() === String(n)));
+    if (el) { el.click(); return true; }
+    el = lowest(cands.filter(e => (e.innerText || '').trim() === '다음' || e.getAttribute('aria-label') === '다음'));
+    if (el && el.getAttribute('aria-disabled') !== 'true' && !el.disabled) { el.click(); return true; }
+    return false;
+  };
+  let total = 0;
+  const tm = (document.body.innerText || '').match(/총\s*([\d,]+)\s*개/);
+  if (tm) total = parseInt(tm[1].replace(/,/g, ''), 10);
+  let page = 1, empty = 0, stopReason = '';
   const t0 = Date.now();
   document.title = 'HARVEST start';
   while (page <= MAX_PAGE) {
     if (window.__stop) { stopReason = 'user-stop'; break; }
-    const url = '/' + store + '/category/ALL?st=RECENT&dt=IMAGE&page=' + page + '&size=' + SIZE;
-    let text = '';
-    try {
-      const r = await fetch(url, { credentials: 'include' });
-      if (r.status === 429 || r.status === 403) {
-        box.textContent = 'blocked (' + r.status + ')\nwait 60s\ntotal ' + ids.size;
-        document.title = 'HARVEST wait ' + r.status + ' / ' + ids.size;
-        await sleep(60000);
-        continue;
-      }
-      if (!r.ok) { stopReason = 'HTTP ' + r.status + ' (' + page + 'p)'; break; }
-      text = await r.text();
-    } catch (e) {
-      await sleep(3000);
-      continue;
-    }
-    reqCount++;
-    const matches = text.match(/\/products\/\d{6,}/g) || [];
-    if (matches.length === 0) { stopReason = page + 'p empty (last page)'; break; }
+    await scrollAll();
+    const cur = scan();
+    if (cur.length === 0) { stopReason = page + 'p empty INCOMPLETE'; break; }
     const before = ids.size;
-    matches.forEach(m => ids.add(location.origin + '/' + store + m));
+    cur.forEach(id => ids.add(id));
     const gain = ids.size - before;
     const mins = ((Date.now() - t0) / 60000).toFixed(1);
-    box.textContent = page + 'p / max ' + MAX_PAGE + '\n+' + gain + ' (links ' + matches.length + ')\n'
-      + 'total ' + ids.size + '\n' + mins + 'min, req ' + reqCount;
+    box.textContent = page + 'p\n+' + gain + ' (links ' + cur.length + ')\n'
+      + 'total ' + ids.size + ' / ' + total + '\n' + mins + 'min';
     document.title = 'HARVEST ' + page + 'p / ' + ids.size;
     if (gain === 0) {
       if (++empty >= 3) { stopReason = page + 'p no-new (done)'; break; }
     } else {
       empty = 0;
     }
+    if (window.__stop) { stopReason = 'user-stop'; break; }
+    const sig = cur.join(',');
+    window.scrollTo(0, document.body.scrollHeight);
+    await sleep(700);
+    if (!clickPage(page + 1)) { stopReason = 'last page ' + page; break; }
+    let changed = false;
+    for (let i = 0; i < 40; i++) {
+      await sleep(500);
+      const now = scan();
+      if (now.length && now.join(',') !== sig) { changed = true; break; }
+    }
+    if (!changed) { stopReason = (page + 1) + 'p not loaded INCOMPLETE'; break; }
+    await sleep(700 + Math.random() * 500);
     page++;
-    await sleep(1100 + Math.random() * 700);
   }
-  if (!stopReason) stopReason = 'max page ' + MAX_PAGE;
-  const list = [...ids];
+  if (!stopReason) stopReason = 'max page INCOMPLETE';
+  const list = [...ids].map(id => location.origin + '/' + store + '/products/' + id);
   const pre = document.createElement('pre');
-  pre.textContent = 'HARVEST_RESULT ' + list.length + ' / ' + stopReason + '\n' + list.join('\n');
+  pre.textContent = 'HARVEST_RESULT ' + list.length + ' / store-total ' + total + ' / ' + stopReason + '\n' + list.join('\n');
   document.body.innerHTML = '';
   document.body.appendChild(pre);
   document.title = 'HARVEST_DONE ' + list.length;
@@ -177,7 +207,7 @@ phN := 0, phNav := 0, phLoad := 0, phWatch := 0   ; 구간별 소요시간 합�
 ; ==========================================================
 ;  조작 창
 ; ==========================================================
-ui := Gui("+AlwaysOnTop", "셀업 자동 수집 v21")
+ui := Gui("+AlwaysOnTop", "셀업 자동 수집 v22")
 ui.SetFont("s9", "Malgun Gothic")
 ui.MarginX := 10
 ui.MarginY := 8
@@ -277,6 +307,9 @@ InitStores() {
                 h.date := p[3]
             if (p.Length >= 4 && Trim(p[4]) != "")
                 h.state := Trim(p[4])
+            ; 5번째 칸이 2 가 아니면 v22 이전 방식(1쪽 80개만 읽힘)으로 모은 것 → 다시 모은다
+            if !(p.Length >= 5 && Trim(p[5]) = "2")
+                h.state := "partial"
             harv[Trim(p[1])] := h
         }
     }
@@ -439,7 +472,7 @@ SaveStores() {
 SaveHarv() {
     buf := ""
     for st, h in harv
-        buf .= st "`t" h.n "`t" h.date "`t" h.state "`n"
+        buf .= st "`t" h.n "`t" h.date "`t" h.state "`t2`n"
     try FileDelete HARVFILE
     if (buf != "")
         FileAppend buf, HARVFILE, "UTF-8"
@@ -990,8 +1023,9 @@ WaitImage(file, timeout) {
 
 ; ==========================================================
 ;  스토어 전체 상품 주소 모으기
-;   1) 스토어 페이지를 연다
+;   1) 스토어의 전체상품 목록 페이지를 연다
 ;   2) 주소창에 javascript:<HARVEST_JS> 를 넣어 페이지 안에서 실행한다
+;      스크립트가 화면 아래 페이지 번호를 눌러 가며 끝 쪽까지 상품 링크를 읽는다
 ;      진행 상황은 탭 제목(HARVEST 12p / 960)에 표시되고 스토어 목록의 "상태" 칸에 보인다
 ;   3) 제목이 HARVEST_DONE 이 되면 화면이 주소 목록으로 바뀌어 있으므로
 ;      전체 복사해서 urls.txt 에 추가한다
@@ -1007,7 +1041,7 @@ HarvestStore(store, known) {
 
     if !FocusBrowser()
         return false
-    if !GotoUrl(store)
+    if !GotoUrl(store "/category/ALL?st=RECENT&dt=IMAGE&page=1&size=80")
         return false
     if !Wait(LIST_WAIT)
         return false
@@ -1127,7 +1161,10 @@ HarvestStore(store, known) {
     if (buf != "")
         FileAppend buf, URLFILE, "UTF-8"
 
-    partial := InStr(txt, "user-stop") ? true : false
+    partial := (InStr(txt, "user-stop") || InStr(txt, "INCOMPLETE")) ? true : false
+    summary := ""
+    if RegExMatch(txt, "HARVEST_RESULT[^\r\n]*", &sm)
+        summary := sm[0]
     v := StatOf(store)
     v.total += added
     if (found > 0 || partial) {
@@ -1136,6 +1173,11 @@ HarvestStore(store, known) {
     }
 
     Say("[목록] " StoreName(store) (partial ? " 중단 (일부 저장)" : " 완료") " : 상품 " found "개, 신규 " added "개")
+    WriteLog("[목록] " summary)
+    if RegExMatch(summary, "store-total (\d+)", &sm) {
+        if (sm[1] > 0)
+            Say("[목록] 스토어 표시 전체상품 " sm[1] "개 중 " found "개 모음")
+    }
     txtItem.Text := ""
     return found > 0
 }
