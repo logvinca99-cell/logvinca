@@ -8,7 +8,7 @@ SetKeyDelay 40, 40
 SetMouseDelay 60
 
 ; ==========================================================
-;  셀업(SmartSellUp) 상품 자동 수집 v23  (v8 기반)
+;  셀업(SmartSellUp) 상품 자동 수집 v24  (v8 기반)
 ;  ---------------------------------------------------------
 ;  수집 동작은 v8 과 같은 순서(주소 이동 → CAPTURE 찾기 → 대기 → 고정 오프셋 클릭 →
 ;  중복팝업 No)이고, 주소 이동 뒤 "새 페이지로 바뀌었는지" 확인하는 단계가 추가됐습니다.
@@ -34,8 +34,14 @@ SetMouseDelay 60
 ;   - fail_urls.txt         실패한 주소 (다시 시도하려면 이 파일을 지움)
 ;   - harvested_stores.txt  스토어별 주소 모은 기록
 ;
+;  셀업 화면으로 수집 확인 (권장)
+;   1) 셀업 본체 창을 클릭하고 F7
+;   2) 아직 수집 안 한 상품 페이지에서 F3
+;   이후에는 버튼을 누른 뒤 셀업에 실제로 들어간 것을 확인하고 다음 상품으로 넘어갑니다.
+;
 ;  단축키
-;   F1 수집 시작 / F2 즉시 종료 / F3 단발 테스트 / F4 일시정지·계속
+;   F1 수집 시작 / F2 즉시 종료 / F3 단발 테스트·셀업 인식 판별 / F4 일시정지·계속
+;   F7 셀업 본체 창 지정
 ; ==========================================================
 
 ; ---------- 경로 ----------
@@ -81,9 +87,22 @@ REGION_PAD := 160
 lastX := 0
 lastY := 0
 
+; ---------- 셀업 화면으로 수집 확인 ----------
+; 버튼을 누른 뒤 셀업 본체 창에 변화가 생겼는지 보고, 변화가 있어야 다음 상품으로 넘어간다.
+;   준비 1) 셀업 본체 창을 클릭하고 F7          (어느 창이 셀업인지 기억)
+;   준비 2) 아직 수집 안 한 상품 페이지에서 F3   (수집 1회 + 어떤 방식으로 감지되는지 자동 판별)
+; 판별 결과는 sellup_settings.ini 에 저장되어 다음 실행에도 그대로 쓴다.
+;   text  = 셀업 창의 글자/목록 개수가 바뀌는 것을 본다
+;   pixel = 셀업 창 화면이 바뀌는 것을 본다 (다른 창에 가려져 있어도 됨. 최소화는 안 됨)
+;   none  = 확인 안 함 (v24 과 같은 동작)
+INIFILE := A_ScriptDir "\sellup_settings.ini"
+VERIFY_MODE := "none"
+VERIFY_WAIT := 7000    ; 클릭 후 셀업에 변화가 생기기를 기다리는 최대 ms
+sellupHwnd := 0
+
 ; ---------- 페이지 전환 확인 ----------
 ; 주소를 치고 Enter 를 눌러도 새 페이지가 뜨기 전까지는 이전 상품 화면과 노란 버튼이 그대로 남아 있다.
-; 그때 누르면 아무것도 수집되지 않는다 (v23 까지 누락의 원인).
+; 그때 누르면 아무것도 수집되지 않는다 (v24 까지 누락의 원인).
 ; 크롬 창 제목이 새 상품 이름으로 바뀐 것을 확인한 다음에만 버튼을 찾는다.
 PAGE_WAIT := 6000      ; 제목이 바뀌기를 기다리는 최대 ms
 PAGE_FALLBACK := 1500  ; 끝내 안 바뀌면(이름이 같은 상품 등) 이만큼 기다리고 진행
@@ -242,7 +261,7 @@ statNoTitle := 0    ; 창 제목이 안 바뀌어 고정 대기로 넘어간 횟
 ; ==========================================================
 ;  조작 창
 ; ==========================================================
-ui := Gui("+AlwaysOnTop", "셀업 자동 수집 v23")
+ui := Gui("+AlwaysOnTop", "셀업 자동 수집 v24")
 ui.SetFont("s9", "Malgun Gothic")
 ui.MarginX := 10
 ui.MarginY := 8
@@ -265,6 +284,7 @@ btnAll := ui.Add("Button", "x+6 w74 h38", "전체 체크")
 ui.Add("Text", "xs y+10", "속도")
 ddSpeed := ui.Add("DropDownList", "x+8 yp-3 w150 Choose2", ["안전", "보통", "빠름", "최고속"])
 chkRe   := ui.Add("Checkbox", "x+14 yp+3", "이미 모은 스토어도 주소 다시 모으기 (신상품 추가)")
+txtVerify := ui.Add("Text", "xs y+8 w570 cBlue", "")
 
 btnStart := ui.Add("Button", "xs y+10 w128 h32", "▶ 수집 시작 (F1)")
 btnHarv  := ui.Add("Button", "x+6 w100 h32", "주소만 모으기")
@@ -293,6 +313,7 @@ ui.OnEvent("Close", (*) => ExitApp())
 OnExit((*) => SaveStores())
 
 InitStores()
+InitSellup()
 ui.Show("x10 y10 NoActivate")
 Say("준비 완료. 셀업 크롬 창에서 네이버 로그인 후 스토어를 체크하고 시작하세요.")
 
@@ -303,8 +324,26 @@ F1:: StartRun(true, "run")
 F2:: ExitApp
 F4:: TogglePause()
 
+; F7 : 지금 활성 창을 셀업 본체로 지정
+F7:: {
+    global sellupHwnd
+    h := WinExist("A")
+    if (!h || h = ui.Hwnd) {
+        MsgBox("셀업 본체 창을 마우스로 한 번 클릭한 다음 F7 을 눌러 주세요.", , 262144)
+        return
+    }
+    sellupHwnd := h
+    IniWrite WinGetProcessName("ahk_id " h), INIFILE, "sellup", "exe"
+    IniWrite WinGetClass("ahk_id " h), INIFILE, "sellup", "class"
+    DumpSellup()
+    ShowVerify()
+    Say("셀업 창 지정 : '" SubStr(WinGetTitle("ahk_id " h), 1, 40) "'")
+    MsgBox("셀업 창을 기억했습니다.`n`n이제 캡처 브라우저에서 아직 수집하지 않은 상품 페이지를 열고`n그 창을 클릭한 뒤 F3 을 눌러 주세요.", , 262144)
+}
+
+; F3 : 단발 테스트. 셀업 창이 지정돼 있으면 수집이 셀업에서 어떻게 감지되는지도 판별한다
 F3:: {
-    global browserHwnd
+    global browserHwnd, VERIFY_MODE
     browserHwnd := WinGetID("A")
     ApplyPreset(ddSpeed.Value)
     SetKeyDelay KEYD, KEYD
@@ -314,11 +353,71 @@ F3:: {
         MsgBox("CAPTURE 버튼을 못 찾았습니다.`n크롬 줌 100%, CAPTURE 상태인지 확인하세요.", , 262144)
         return
     }
+
+    if !SellupOk() {
+        DoCapture(CenterOf(pos, "capture.png"))
+        WatchArmed(3000)
+        MsgBox("수집을 실행했습니다. 셀업에 들어왔는지 확인하세요.`n`n"
+             . "셀업 화면으로 자동 확인하려면 셀업 본체 창을 클릭하고 F7 을 먼저 눌러 주세요.`n"
+             . "(셀업 창이 최소화돼 있으면 안 됩니다)", , 262144)
+        return
+    }
+
+    ; 가만히 있을 때도 셀업 화면이 변하는지 (변하면 그 방식은 못 씀)
+    t0 := SigText()
+    p0 := SigPix()
+    Sleep 1500
+    t1 := SigText()
+    p1 := SigPix()
+
     DoCapture(CenterOf(pos, "capture.png"))
-    seen := WatchArmed(4000)
-    msg := seen
-        ? "ARMED 포착됨. 정상입니다.`nF1 으로 시작하세요."
-        : "수집은 실행했습니다.`nARMED 를 못 봤어도 셀업에 들어왔다면 정상입니다."
+
+    chgT := false
+    chgP := false
+    dup := false
+    first := 0
+    endT := A_TickCount + 8000
+    while (A_TickCount < endT) {
+        if HandleDupPopup(0) {
+            dup := true
+            break
+        }
+        if (!chgT && SigText() != t1)
+            chgT := true
+        if (!chgP && SigPix() != p1)
+            chgP := true
+        if ((chgT || chgP) && !first)
+            first := A_TickCount
+        if (first && A_TickCount - first > 800)
+            break
+        Sleep 100
+    }
+    if dup {
+        MsgBox("이미 수집된 상품이라 중복 팝업이 떴습니다.`n아직 수집하지 않은 상품 페이지에서 다시 F3 을 눌러 주세요.", , 262144)
+        return
+    }
+
+    noisyT := (t0 != t1)
+    noisyP := (p0 != p1)
+    mode := "none"
+    if (chgT && !noisyT)
+        mode := "text"
+    else if (chgP && !noisyP)
+        mode := "pixel"
+    VERIFY_MODE := mode
+    IniWrite mode, INIFILE, "sellup", "mode"
+    ShowVerify()
+
+    msg := "셀업 화면 인식 결과`n`n"
+         . "· 글자/목록 변화 : " . (chgT ? "감지됨" : "없음") . (noisyT ? "  (가만히 있어도 변해서 못 씀)" : "") . "`n"
+         . "· 화면 변화 : " . (chgP ? "감지됨" : "없음") . (noisyP ? "  (가만히 있어도 변해서 못 씀)" : "") . "`n`n"
+    if (mode = "none")
+        msg .= "셀업 화면으로는 수집 여부를 알 수 없습니다. 확인 없이 진행합니다.`n"
+             . "방금 상품이 셀업에 들어갔는데도 이렇게 나오면 폴더의 sellup_inspect.txt 를 보내 주세요."
+    else
+        msg .= "→ 앞으로 " . (mode = "text" ? "글자 변화" : "화면 변화") . " 로 수집을 확인합니다.`n"
+             . "셀업에 들어간 것이 확인돼야 다음 상품으로 넘어갑니다."
+    Say("셀업 확인 방식 : " mode " (글자 " chgT "/" noisyT ", 화면 " chgP "/" noisyP ")")
     MsgBox(msg, , 262144)
 }
 
@@ -344,7 +443,7 @@ InitStores() {
                 h.date := p[3]
             if (p.Length >= 4 && Trim(p[4]) != "")
                 h.state := Trim(p[4])
-            ; 5번째 칸이 2 가 아니면 v23 이전 방식(1쪽 80개만 읽힘)으로 모은 것 → 다시 모은다
+            ; 5번째 칸이 2 가 아니면 v24 이전 방식(1쪽 80개만 읽힘)으로 모은 것 → 다시 모은다
             if !(p.Length >= 5 && Trim(p[5]) = "2")
                 h.state := "partial"
             harv[Trim(p[1])] := h
@@ -973,8 +1072,12 @@ Collect(url, idx) {
 
         FocusBrowser()
         t2 := A_TickCount
-        DoCapture(CenterOf(pos, "capture.png"))
-        r := WatchAfterCapture(idx)
+        if (VERIFY_MODE != "none" && SellupOk()) {
+            r := CaptureVerified(pos, idx)
+        } else {
+            DoCapture(CenterOf(pos, "capture.png"))
+            r := WatchAfterCapture(idx)
+        }
 
         phN++
         phNav += t1 - t0
@@ -1346,6 +1449,163 @@ WaitTitle(needle, ms) {
         Sleep 300
     }
     return false
+}
+
+; ==========================================================
+;  셀업 화면으로 수집 확인
+; ==========================================================
+
+; 시작할 때 : 지난번에 지정한 셀업 창을 다시 찾는다
+InitSellup() {
+    global sellupHwnd, VERIFY_MODE
+    VERIFY_MODE := IniRead(INIFILE, "sellup", "mode", "none")
+    exe := IniRead(INIFILE, "sellup", "exe", "")
+    cls := IniRead(INIFILE, "sellup", "class", "")
+    if (exe != "") {
+        ; 같은 프로그램의 창이 여러 개면 가장 큰 창을 본체로 본다
+        best := 0
+        bestArea := 0
+        try {
+            for h in WinGetList("ahk_exe " exe) {
+                if (cls != "" && WinGetClass("ahk_id " h) != cls)
+                    continue
+                WinGetPos(&wx, &wy, &w, &hh, "ahk_id " h)
+                if (w * hh > bestArea) {
+                    bestArea := w * hh
+                    best := h
+                }
+            }
+        }
+        sellupHwnd := best
+    }
+    ShowVerify()
+}
+
+ShowVerify() {
+    if (!sellupHwnd || !WinExist("ahk_id " sellupHwnd))
+        txtVerify.Text := "셀업 확인 : 꺼짐  —  켜려면 셀업 본체 창 클릭 후 F7, 그다음 상품 페이지에서 F3"
+    else if (VERIFY_MODE = "none")
+        txtVerify.Text := "셀업 확인 : 꺼짐  —  셀업 창은 지정됨. 수집 안 한 상품 페이지에서 F3 을 눌러 판별"
+    else
+        txtVerify.Text := "셀업 확인 : 켜짐 (" (VERIFY_MODE = "text" ? "글자 변화" : "화면 변화")
+            . ")  —  셀업에 들어간 것을 확인하고 다음 상품으로"
+}
+
+; 셀업 창을 볼 수 있는 상태인지 (최소화돼 있으면 화면을 읽을 수 없음)
+SellupOk() {
+    static warned := false
+    if (!sellupHwnd || !WinExist("ahk_id " sellupHwnd))
+        return false
+    if (WinGetMinMax("ahk_id " sellupHwnd) = -1) {
+        if !warned {
+            warned := true
+            Say("셀업 창이 최소화돼 있어 확인을 건너뜁니다. 최소화를 풀어 주세요 (다른 창 뒤에 있는 것은 괜찮음)")
+        }
+        return false
+    }
+    warned := false
+    return true
+}
+
+; 셀업 창에 보이는 글자 + 목록 줄 수
+SigText() {
+    s := ""
+    try s := WinGetText("ahk_id " sellupHwnd)
+    try {
+        for c in WinGetControls("ahk_id " sellupHwnd) {
+            if InStr(c, "ListView") {
+                try s .= "|" c "=" ListViewGetContent("Count", c, "ahk_id " sellupHwnd)
+            }
+        }
+    }
+    return s
+}
+
+; 셀업 창 화면 전체의 체크섬 (PrintWindow 라 다른 창에 가려져 있어도 읽힌다)
+SigPix() {
+    hwnd := sellupHwnd
+    w := 0
+    h := 0
+    try {
+        WinGetPos(&wx, &wy, &w, &h, "ahk_id " hwnd)
+    }
+    if (w <= 0 || h <= 0)
+        return 0
+
+    hdc := DllCall("GetWindowDC", "Ptr", hwnd, "Ptr")
+    mdc := DllCall("CreateCompatibleDC", "Ptr", hdc, "Ptr")
+    bmp := DllCall("CreateCompatibleBitmap", "Ptr", hdc, "Int", w, "Int", h, "Ptr")
+    old := DllCall("SelectObject", "Ptr", mdc, "Ptr", bmp, "Ptr")
+    DllCall("PrintWindow", "Ptr", hwnd, "Ptr", mdc, "UInt", 2)
+    DllCall("SelectObject", "Ptr", mdc, "Ptr", old, "Ptr")
+
+    bi := Buffer(40, 0)
+    NumPut("UInt", 40, bi, 0)
+    NumPut("Int", w, bi, 4)
+    NumPut("Int", -h, bi, 8)
+    NumPut("UShort", 1, bi, 12)
+    NumPut("UShort", 32, bi, 14)
+    bits := Buffer(w * h * 4, 0)
+    DllCall("GetDIBits", "Ptr", mdc, "Ptr", bmp, "UInt", 0, "UInt", h, "Ptr", bits, "Ptr", bi, "UInt", 0)
+    crc := DllCall("ntdll\RtlComputeCrc32", "UInt", 0, "Ptr", bits, "UInt", bits.Size, "UInt")
+
+    DllCall("DeleteObject", "Ptr", bmp)
+    DllCall("DeleteDC", "Ptr", mdc)
+    DllCall("ReleaseDC", "Ptr", hwnd, "Ptr", hdc)
+    return crc
+}
+
+Sig() {
+    return (VERIFY_MODE = "text") ? SigText() : SigPix()
+}
+
+; 버튼을 누르고 셀업에 변화가 생길 때까지 기다린다. 변화가 없으면 한 번 더 누른다.
+; 반환값 : 0=셀업에서 확인 안 됨 / 2=확인됨 / 3=중복이라 건너뜀
+CaptureVerified(pos, idx) {
+    loop 2 {
+        base := Sig()
+        DoCapture(CenterOf(pos, "capture.png"))
+
+        endT := A_TickCount + VERIFY_WAIT
+        while (A_TickCount < endT) {
+            if HandleDupPopup(idx) {
+                FocusBrowser()
+                return 3
+            }
+            if (Sig() != base)
+                return 2
+            Sleep 60
+        }
+
+        if (A_Index = 1) {
+            WriteLog(idx " [확인] 셀업에 변화 없음 → 한 번 더 클릭")
+            FocusBrowser()
+            p := FindImage("capture.png")
+            if p
+                pos := p
+        }
+    }
+    Say(idx " [미확인] 두 번 눌러도 셀업에 변화가 없음")
+    return 0
+}
+
+; 셀업 창의 구조를 파일로 남긴다 (인식이 안 될 때 원인 파악용)
+DumpSellup() {
+    f := A_ScriptDir "\sellup_inspect.txt"
+    try FileDelete f
+    t := "title: " WinGetTitle("ahk_id " sellupHwnd) "`n"
+       . "class: " WinGetClass("ahk_id " sellupHwnd) "`n"
+       . "exe: " WinGetProcessName("ahk_id " sellupHwnd) "`n`n[controls]`n"
+    try {
+        for c in WinGetControls("ahk_id " sellupHwnd) {
+            txt := ""
+            try txt := ControlGetText(c, "ahk_id " sellupHwnd)
+            t .= c "`t" SubStr(StrReplace(txt, "`n", " "), 1, 80) "`n"
+        }
+    }
+    t .= "`n[text]`n"
+    try t .= WinGetText("ahk_id " sellupHwnd)
+    FileAppend t, f, "UTF-8"
 }
 
 ; ==========================================================
