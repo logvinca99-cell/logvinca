@@ -39,3 +39,11 @@
   - 긴 안내 페이지는 결(노이즈) 대신 은은한 금빛 조명만 사용 → 장당 30~60KB
 - 스토어 꾸미기: `src/s3_*.html` + `src/store3.css` → `output/store3/` (`node render_store3.js`)
 - 업로드용 묶음: `nextblack_final.zip` (1_store 16장 + 2_upsta 상하단·워터마크 + 지침)
+
+## 4차 (밝게 수정) — "칙칙하고 눈에 안 띈다" 피드백 반영
+- 금박을 더 밝고 채도 높게, 제목은 흰색, 혜택 숫자는 크게
+- 효과 3가지: 위에서 내리는 조명(.beam) / 좌우 대칭 금빛 보케(bokeh.js) / 광선(.rays)
+- 바탕 번갈아 쓰기: 검정 · 금색 통바탕 · 검정 + 금색 카드
+- 상단 `src/top4.html` → `output/nextblack4_top.png` (2주 안내를 금색 띠로)
+- 하단 `src/bottom4.html` + `src/nb4_page.css` (요약 3칸·문자 상담을 금색 바탕으로)
+- 스토어 `src/s4_*.html` + `src/store4.css` → `output/store4/` (`node render_store4.js`)

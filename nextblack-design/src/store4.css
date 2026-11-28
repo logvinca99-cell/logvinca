@@ -1,0 +1,32 @@
+/* 넥스트블랙 스토어 4차 — 더 밝고 눈에 띄게. 효과: 위에서 내리는 조명 / 금빛 보케 / 광선 */
+@font-face{font-family:"Cin";font-weight:700;src:url("../fonts/Cinzel_700Bold.ttf")}
+@font-face{font-family:"WS";font-weight:500;src:url("../fonts/WantedSans-Medium.otf")}
+@font-face{font-family:"WS";font-weight:700;src:url("../fonts/WantedSans-Bold.otf")}
+@font-face{font-family:"WS";font-weight:900;src:url("../fonts/WantedSans-ExtraBlack.otf")}
+:root{--g:#E3B85C;--g2:#F6DC94}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{overflow:hidden}
+body{position:relative;font-family:"WS",sans-serif;word-break:keep-all;-webkit-font-smoothing:antialiased;color:#fff;
+  background:radial-gradient(70% 110% at 50% 0%,#3A3226 0%,#16140F 45%,#070707 80%)}
+.c{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;z-index:5}
+.cin{font-family:"Cin";font-weight:700}
+.en{font-family:"Cin";font-weight:700;letter-spacing:.3em;padding-left:.3em;color:var(--g2);line-height:1}
+.ko{font-weight:700;color:#fff;letter-spacing:-.04em;line-height:1.2}
+.sub{font-weight:500;color:#EDE6D6;letter-spacing:-.02em;line-height:1.35}
+.big{font-weight:900;letter-spacing:-.05em;line-height:1}
+/* 밝은 금박 + 빛 번짐 */
+.foil{background:linear-gradient(100deg,#B8893A 0%,#FFF1C4 24%,#D9AE55 44%,#FFF7DD 58%,#CFA04A 78%,#F7DE9C 100%);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 22px rgba(240,195,100,.45))}
+.foilbg{background:linear-gradient(100deg,#C79A45 0%,#FCE9B6 26%,#E1B862 46%,#FFF4D2 60%,#D6A851 80%,#F3D88F 100%)}
+/* 효과 1: 위에서 내리는 조명 원뿔 */
+.beam{position:absolute;left:50%;top:-10%;width:var(--bw,1100px);height:130%;transform:translateX(-50%);z-index:1;pointer-events:none;
+  background:radial-gradient(50% 70% at 50% 0%,rgba(255,226,160,.38),rgba(255,210,130,.12) 45%,transparent 75%);
+  clip-path:polygon(38% 0,62% 0,100% 100%,0 100%);filter:blur(6px)}
+/* 효과 2: 금빛 보케 (좌우 대칭으로 JS 배치) */
+.bokeh{position:absolute;inset:0;z-index:2;pointer-events:none}
+.bokeh i{position:absolute;border-radius:50%;background:radial-gradient(circle,rgba(255,224,150,.9),rgba(255,200,110,.35) 45%,transparent 70%);filter:blur(1px)}
+/* 효과 3: 광선 */
+.rays{position:absolute;left:50%;top:50%;width:3000px;height:3000px;margin:-1500px 0 0 -1500px;z-index:1;pointer-events:none;
+  background:repeating-conic-gradient(from 0deg,rgba(255,215,130,.10) 0deg 4deg,transparent 4deg 12deg);
+  -webkit-mask:radial-gradient(circle,#000 0,rgba(0,0,0,.6) 18%,transparent 40%);mask:radial-gradient(circle,#000 0,rgba(0,0,0,.6) 18%,transparent 40%)}
+.edge{position:absolute;left:0;right:0;height:6px;z-index:6}.edge.t{top:0}.edge.b{bottom:0}
+.frame{position:absolute;border:2px solid rgba(246,220,148,.7);z-index:4;pointer-events:none}

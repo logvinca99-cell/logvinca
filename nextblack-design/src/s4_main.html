@@ -1,0 +1,32 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="store4.css"><style>
+.pc{width:1440px;height:480px}.m{width:750px;height:1200px}
+.hd{position:absolute;left:0;right:0;top:0;z-index:5;text-align:center;color:#0B0B0B;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.hd .en{color:#3A2A10}.hd .ko{color:#1A140A}.hd .big{color:#0B0B0B}
+.list{position:absolute;z-index:5;display:grid}
+.it{text-align:center;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.n{width:56px;height:56px;border-radius:50%;display:grid;place-items:center;color:#0B0B0B;font-family:"Cin";font-weight:700;font-size:24px}
+.it .l{color:#EDE6D6;font-weight:500}.it .v{font-weight:900;letter-spacing:-.04em;line-height:1.15;color:#fff}
+.foot{position:absolute;left:0;right:0;z-index:5;text-align:center;color:#EDE6D6}
+.foot .tel{font-family:"Cin";font-weight:700;color:var(--g2)}
+/* 모바일 */
+.m .hd{height:430px}.m .hd .en{font-size:20px}.m .hd .ko{font-size:46px;margin-top:22px}.m .hd .big{font-size:96px;margin-top:10px}
+.m .list{left:60px;right:60px;top:470px;bottom:170px;grid-template-rows:repeat(3,1fr)}
+.m .it+.it{border-top:1px solid rgba(246,220,148,.35)}
+.m .it .l{font-size:28px;margin-top:12px}.m .it .v{font-size:50px;margin-top:4px}
+.m .foot{bottom:56px;font-size:24px}.m .foot .tel{display:block;font-size:34px;margin-top:8px}
+/* PC */
+.pc .hd{height:200px}.pc .hd .en{font-size:13px}.pc .hd .ko{font-size:24px;margin-top:10px}.pc .hd .big{font-size:64px;margin-top:4px}
+.pc .list{left:50%;transform:translateX(-50%);width:1080px;top:226px;height:186px;grid-template-columns:repeat(3,1fr)}
+.pc .it+.it{border-left:1px solid rgba(246,220,148,.35)}
+.pc .n{width:40px;height:40px;font-size:17px}.pc .it .l{font-size:18px;margin-top:8px}.pc .it .v{font-size:32px;margin-top:2px}
+.pc .foot{bottom:22px;font-size:15px}.pc .foot .tel{font-size:17px;margin-left:8px}
+</style></head><body class="__SIZE__">
+<div class="hd foilbg"><div class="en">NEXT BLACK · EVENT</div><div class="ko">알림받기 + 리뷰로</div><div class="big">최대 3,000원 혜택</div></div>
+<div class="bokeh" data-n="10" data-seed="9" data-max="34" data-inner=".8"></div>
+<div class="list">
+<div class="it"><div class="n foilbg">1</div><div class="l">스토어 알림받기</div><div class="v"><span class="foil">1,000원</span> 할인 쿠폰</div></div>
+<div class="it"><div class="n foilbg">2</div><div class="l">리뷰 작성 시</div><div class="v"><span class="foil">최대 2,000원</span> 적립</div></div>
+<div class="it"><div class="n foilbg">3</div><div class="l">전기제품 구매 시</div><div class="v">220V 돼지코 어댑터 증정</div></div>
+</div>
+<div class="foot">문의는 문자로 남겨주세요 <span class="tel">010-5934-5488</span></div>
+<script src="bokeh.js"></script></body></html>

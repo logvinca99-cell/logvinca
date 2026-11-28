@@ -1,0 +1,41 @@
+/* 하단 4차: 3차 구성 그대로, 더 밝게 */
+@import url("nb3_page.css");
+body{color:#EFEAE0;background:#0B0B0B}
+.foil{background:linear-gradient(100deg,#B8893A 0%,#FFF1C4 24%,#D9AE55 44%,#FFF7DD 58%,#CFA04A 78%,#F7DE9C 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
+.foilbg{background:linear-gradient(100deg,#C79A45 0%,#FCE9B6 26%,#E1B862 46%,#FFF4D2 60%,#D6A851 80%,#F3D88F 100%)}
+:root{--gold:#E3B85C}
+.en{color:#F6DC94;font-size:19px}
+.h2{color:#fff;font-size:44px}
+.gl{width:60px;height:3px}
+.gl{background:linear-gradient(90deg,#C79A45,#FCE9B6,#D6A851)}
+.rows{border-top-color:rgba(227,184,92,.6)}
+.rows li{border-bottom-color:rgba(227,184,92,.25)}
+.rows b{color:#F6DC94}
+.hero::before,.cs::before{background:radial-gradient(50% 60% at 50% 30%,rgba(255,215,130,.28),transparent 72%)}
+.hero .wm{font-size:52px}
+.hero .h1{font-size:56px;color:#fff}
+.hero p{color:#D8D1C3}
+/* 요약 3칸 → 금색 띠 */
+.sum{border:0!important;background:linear-gradient(100deg,#C79A45 0%,#FCE9B6 26%,#E1B862 46%,#FFF4D2 60%,#D6A851 80%,#F3D88F 100%)}
+.sum>div+div{border-left:1px solid rgba(11,11,11,.25)!important}
+.sum small{color:#3A2A10;font-weight:700}
+.sum b{color:#0B0B0B!important;background:none!important;-webkit-text-fill-color:#0B0B0B}
+.steps i{border-width:2px;color:#F6DC94}
+.steps .end i{background:#E3B85C}
+.big{border:2px solid #E3B85C}
+.cod,.two{border-color:rgba(227,184,92,.6)}
+.three>div:not(.ar){border-color:rgba(227,184,92,.5)}
+.three .ok{background:rgba(227,184,92,.18)}
+.small,.big small,.two small,.three small,.cod span{color:#D2CBBD}
+.pt b{color:#F6DC94}
+/* 고객센터 → 금색 바탕 */
+.cs{background:linear-gradient(100deg,#C79A45 0%,#FCE9B6 26%,#E1B862 46%,#FFF4D2 60%,#D6A851 80%,#F3D88F 100%);border:0}
+.cs::before{display:none}
+.cs .en{color:#3A2A10}
+.cs .tel{background:none;-webkit-text-fill-color:#0B0B0B;color:#0B0B0B}
+.cs .tag{background:#0B0B0B;color:#F6DC94;border-color:#0B0B0B}
+.cs p{color:#2A2010;font-weight:700}
+.rights{color:#9A9384}
+.sum small{color:#2A1E08!important}
+.cs p{color:#1A140A!important}
+.cs .en{color:#2A1E08!important}
