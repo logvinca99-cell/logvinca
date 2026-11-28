@@ -8,7 +8,7 @@ SetKeyDelay 40, 40
 SetMouseDelay 60
 
 ; ==========================================================
-;  셀업(SmartSellUp) 상품 자동 수집 v26  (v8 기반)
+;  셀업(SmartSellUp) 상품 자동 수집 v27  (v8 기반)
 ;  ---------------------------------------------------------
 ;  수집 동작은 v8 과 같은 순서(주소 이동 → CAPTURE 찾기 → 대기 → 고정 오프셋 클릭 →
 ;  중복팝업 No)이고, 주소 이동 뒤 "새 페이지로 바뀌었는지" 확인하는 단계가 추가됐습니다.
@@ -42,6 +42,9 @@ SetMouseDelay 60
 ;  단축키
 ;   F1 수집 시작 / F2 즉시 종료 / F3 단발 테스트·셀업 인식 판별 / F4 일시정지·계속
 ;   F7 셀업 기록 창 지정 (마우스를 기록 창에 올리고)
+;
+;  미리 이동 (실험)
+;   조작 창에서 켜면, A 상품의 확인을 기다리는 동안 B 상품 페이지를 미리 열어 둡니다.
 ; ==========================================================
 
 ; ---------- 경로 ----------
@@ -113,10 +116,19 @@ logEl := 0             ; 기록 창 요소 (uia)
 logRX := 0.85          ; 기록 창 위치 (셀업 창 안에서의 비율) — F7 때 저장
 logRY := 0.88
 logLevel := 0          ; 마우스 아래 요소에서 몇 단계 위가 기록 창인지
+dupSeen := false       ; 중복 팝업을 닫았는지 (미리 이동 방식에서 앞 상품의 것인지 가리는 데 씀)
+lastNavMs := 0
+
+; ---------- 미리 이동 (실험) ----------
+; A 상품의 버튼을 누른 뒤 셀업에 수집완료가 찍히기를 기다리는 동안 B 상품 페이지를 미리 열어 둔다.
+; A 가 확인되면 곧바로 B 의 버튼을 누른다. 조작 창의 "미리 이동" 을 켜면 동작한다.
+; ※ 버튼을 누른 직후 페이지를 떠나면 수집이 안 될 수 있어, 누른 뒤 최소 DWELL_MS 는 그 페이지에 머문다.
+;   켠 뒤 누락(미확인)이 늘면 이 값을 올릴 것.
+DWELL_MS := 1000
 
 ; ---------- 페이지 전환 확인 ----------
 ; 주소를 치고 Enter 를 눌러도 새 페이지가 뜨기 전까지는 이전 상품 화면과 노란 버튼이 그대로 남아 있다.
-; 그때 누르면 아무것도 수집되지 않는다 (v26 까지 누락의 원인).
+; 그때 누르면 아무것도 수집되지 않는다 (v27 까지 누락의 원인).
 ; 크롬 창 제목이 새 상품 이름으로 바뀐 것을 확인한 다음에만 버튼을 찾는다.
 PAGE_WAIT := 6000      ; 제목이 바뀌기를 기다리는 최대 ms
 PAGE_FALLBACK := 1500  ; 끝내 안 바뀌면(이름이 같은 상품 등) 이만큼 기다리고 진행
@@ -275,7 +287,7 @@ statNoTitle := 0    ; 창 제목이 안 바뀌어 고정 대기로 넘어간 횟
 ; ==========================================================
 ;  조작 창
 ; ==========================================================
-ui := Gui("+AlwaysOnTop", "셀업 자동 수집 v26")
+ui := Gui("+AlwaysOnTop", "셀업 자동 수집 v27")
 ui.SetFont("s9", "Malgun Gothic")
 ui.MarginX := 10
 ui.MarginY := 8
@@ -299,6 +311,7 @@ ui.Add("Text", "xs y+10", "속도")
 ddSpeed := ui.Add("DropDownList", "x+8 yp-3 w150 Choose2", ["안전", "보통", "빠름", "최고속"])
 chkRe   := ui.Add("Checkbox", "x+14 yp+3", "이미 모은 스토어도 주소 다시 모으기 (신상품 추가)")
 txtVerify := ui.Add("Text", "xs y+8 w570 cBlue", "")
+chkAhead := ui.Add("Checkbox", "xs y+6", "미리 이동 (실험) : 셀업 확인을 기다리는 동안 다음 상품 페이지를 미리 열기  — 셀업 확인이 켜져 있어야 동작")
 
 btnStart := ui.Add("Button", "xs y+10 w128 h32", "▶ 수집 시작 (F1)")
 btnHarv  := ui.Add("Button", "x+6 w100 h32", "주소만 모으기")
@@ -388,8 +401,29 @@ F7:: {
         diag .= "uia 초기화 실패`n"
     }
 
+    ; 3) 글자를 못 읽으면 : 기록 창 영역만 잘라 화면이 바뀌는지로 확인 (창 전체는 다른 곳이 계속 변해서 못 씀)
+    pixOk := false
+    if (src = "") {
+        a := SigRegion()
+        Sleep 1200
+        b := SigRegion()
+        pixOk := (a != 0 && a = b)
+        diag .= "기록 창 영역 화면 : " (pixOk ? "안정 (사용 가능)" : "가만히 있어도 변함 또는 읽기 실패") " " a " / " b "`n"
+    }
+
     DumpSellup()
     FileAppend diag, A_ScriptDir "\sellup_inspect.txt", "UTF-8"
+
+    if (src = "" && pixOk) {
+        VERIFY_MODE := "logpix"
+        IniWrite "logpix", INIFILE, "sellup", "mode"
+        ShowVerify()
+        Say("셀업 기록 창 : 글자는 못 읽음 → 기록 창 화면 변화로 확인")
+        MsgBox("셀업 기록 창의 글자는 읽지 못했지만, 기록 창 부분의 화면이 바뀌는 것으로 확인할 수 있습니다.`n`n"
+             . "버튼을 누른 뒤 기록 창에 새 줄이 찍힐 때까지 기다렸다가 다음 상품으로 넘어갑니다.`n`n"
+             . "(상품 번호까지 정확히 확인하려면 폴더의 sellup_inspect.txt 를 보내 주세요)", , 262144)
+        return
+    }
 
     if (src != "") {
         VERIFY_MODE := "url"
@@ -418,12 +452,30 @@ F7:: {
 F3:: {
     global browserHwnd, VERIFY_MODE, counterCtl
     browserHwnd := WinGetID("A")
+    if (browserHwnd = ui.Hwnd || browserHwnd = sellupHwnd) {
+        MsgBox("캡처 브라우저(크롬)의 상품 페이지를 클릭한 다음 F3 을 눌러 주세요.", , 262144)
+        return
+    }
     ApplyPreset(ddSpeed.Value)
     SetKeyDelay KEYD, KEYD
 
     pos := FindImage("capture.png")
     if !pos {
         MsgBox("CAPTURE 버튼을 못 찾았습니다.`n크롬 줌 100%, CAPTURE 상태인지 확인하세요.", , 262144)
+        return
+    }
+
+    if ((VERIFY_MODE = "url" || VERIFY_MODE = "logpix") && SellupOk()) {
+        PrepareSellupLog()
+        cur := ReadAddressBar()
+        FocusBrowser()
+        t := A_TickCount
+        r := CaptureByTok(pos, 0, cur)
+        sec := Round((A_TickCount - t) / 1000, 1)
+        msg := (r = 2) ? "셀업에서 확인됨 (" sec "초 걸림). 정상입니다."
+             : (r = 3) ? "이미 수집된 상품이라 중복 팝업이 떴습니다 (정상 처리)."
+             : "셀업에서 확인되지 않았습니다 (" sec "초).`n셀업에 실제로 들어갔는데도 이렇게 나오면 sellup_inspect.txt 를 보내 주세요."
+        MsgBox("단발 테스트 (" (VERIFY_MODE = "url" ? "상품 번호 확인" : "기록 창 화면 확인") ")`n`n" msg, , 262144)
         return
     }
 
@@ -535,7 +587,7 @@ InitStores() {
                 h.date := p[3]
             if (p.Length >= 4 && Trim(p[4]) != "")
                 h.state := Trim(p[4])
-            ; 5번째 칸이 2 가 아니면 v26 이전 방식(1쪽 80개만 읽힘)으로 모은 것 → 다시 모은다
+            ; 5번째 칸이 2 가 아니면 v27 이전 방식(1쪽 80개만 읽힘)으로 모은 것 → 다시 모은다
             if !(p.Length >= 5 && Trim(p[5]) = "2")
                 h.state := "partial"
             harv[Trim(p[1])] := h
@@ -961,7 +1013,14 @@ CollectStore(store) {
     Say("수집 시작 (" StoreName(store) ") : 남은 " urls.Length "개")
     note[store] := "수집 중"
     UpdateRow(store)
-    RunLoop(store)
+    if (chkAhead.Value && (VERIFY_MODE = "url" || VERIFY_MODE = "logpix") && SellupOk()) {
+        Say("미리 이동 방식으로 수집합니다 (누른 뒤 최소 " DWELL_MS "ms 머문 다음 다음 상품으로)")
+        RunLoopAhead(store)
+    } else {
+        if chkAhead.Value
+            Say("미리 이동은 셀업 확인이 켜져 있어야 합니다 → 일반 방식으로 수집")
+        RunLoop(store)
+    }
     note[store] := ""
     UpdateRow(store)
 }
@@ -1119,7 +1178,32 @@ RunLoop(store) {
 
 ; 반환값 : 0=실패 / 1=수집실행(ARMED 미확인) / 2=ARMED 확인 / 3=중복이라 건너뜀
 Collect(url, idx) {
-    global phN, phNav, phLoad, phWatch, statNoTitle
+    global phN, phNav, phLoad, phWatch
+
+    t0 := A_TickCount
+    pos := OpenPage(url, idx)
+    if !pos
+        return 0
+
+    FocusBrowser()
+    t2 := A_TickCount
+    if (VERIFY_MODE != "none" && SellupOk()) {
+        r := CaptureVerified(pos, idx, url)
+    } else {
+        DoCapture(CenterOf(pos, "capture.png"))
+        r := WatchAfterCapture(idx)
+    }
+
+    phN++
+    phNav += lastNavMs
+    phLoad += t2 - t0 - lastNavMs
+    phWatch += A_TickCount - t2
+    return r
+}
+
+; 상품 페이지를 열고 버튼을 누를 준비가 될 때까지 기다린다. 버튼 위치를 돌려준다 (실패하면 0)
+OpenPage(url, idx) {
+    global statNoTitle, lastNavMs
 
     loop 3 {
         ; 늦게 뜬 중복 팝업이 남아 있으면 먼저 닫는다 (안 닫으면 이후 수집이 전부 무시됨)
@@ -1132,7 +1216,7 @@ Collect(url, idx) {
         t0 := A_TickCount
         if !GotoUrl(url)
             return 0
-        t1 := A_TickCount
+        lastNavMs := A_TickCount - t0
 
         ; ★ 새 페이지로 실제로 바뀔 때까지 기다린다 (이전 페이지의 버튼을 누르지 않도록)
         if !WaitNewPage(oldTitle, PAGE_WAIT) {
@@ -1148,7 +1232,6 @@ Collect(url, idx) {
         }
         Sleep SETTLE
 
-        ; 앞 상품의 중복 팝업이 이제야 떴으면 닫고 진행
         if HandleDupPopup(idx)
             FocusBrowser()
 
@@ -1162,23 +1245,20 @@ Collect(url, idx) {
             if !pos
                 continue
         }
-
-        FocusBrowser()
-        t2 := A_TickCount
-        if (VERIFY_MODE != "none" && SellupOk()) {
-            r := CaptureVerified(pos, idx, url)
-        } else {
-            DoCapture(CenterOf(pos, "capture.png"))
-            r := WatchAfterCapture(idx)
-        }
-
-        phN++
-        phNav += t1 - t0
-        phLoad += t2 - t1
-        phWatch += A_TickCount - t2
-        return r
+        return pos
     }
     return 0
+}
+
+; 주소창의 현재 주소 (F3 테스트용)
+ReadAddressBar() {
+    A_Clipboard := ""
+    Send "^l"
+    Sleep 300
+    Send "^c"
+    if !ClipWait(2)
+        return ""
+    return A_Clipboard
 }
 
 ; 크롬 창 제목이 이전 상품과 다른 "진짜 제목" 으로 바뀔 때까지 기다린다.
@@ -1258,6 +1338,7 @@ GotoUrl(url) {
 }
 
 HandleDupPopup(idx) {
+    global dupSeen
     if !WinExist(DUP_TITLE)
         return false
 
@@ -1283,6 +1364,7 @@ HandleDupPopup(idx) {
     }
 
     WriteLog(idx " [중복팝업] " btn)
+    dupSeen := true
     return true
 }
 
@@ -1588,6 +1670,8 @@ ShowVerify() {
         txtVerify.Text := "셀업 확인 : 꺼짐  —  켜려면 마우스를 셀업 기록 창(수집완료 찍히는 곳)에 올리고 F7"
     else if (VERIFY_MODE = "url")
         txtVerify.Text := "셀업 확인 : 켜짐 (상품 번호)  —  기록 창에 이 상품이 수집완료로 찍힌 것을 확인하고 다음으로"
+    else if (VERIFY_MODE = "logpix")
+        txtVerify.Text := "셀업 확인 : 켜짐 (기록 창 화면)  —  기록 창에 새 줄이 찍힌 것을 확인하고 다음으로"
     else if (VERIFY_MODE = "none")
         txtVerify.Text := "셀업 확인 : 꺼짐  —  마우스를 셀업 기록 창(수집완료 찍히는 곳)에 올리고 F7"
     else if (VERIFY_MODE = "count")
@@ -1726,8 +1810,8 @@ ReadCounter() {
 ; 버튼을 누르고 셀업에 반영될 때까지 기다린다. 반영이 없으면 한 번 더 누른다.
 ; 반환값 : 0=셀업에서 확인 안 됨 / 2=확인됨 / 3=중복이라 건너뜀
 CaptureVerified(pos, idx, url := "") {
-    if (VERIFY_MODE = "url")
-        return CaptureByUrl(pos, idx, url)
+    if (VERIFY_MODE = "url" || VERIFY_MODE = "logpix")
+        return CaptureByTok(pos, idx, url)
 
     byCount := (VERIFY_MODE = "count")
 
@@ -1987,6 +2071,268 @@ UiaText(el) {
     if (s = "")
         s := UiaProp(el, 30005)
     return s
+}
+
+; ---------- 확인 공통 : url(상품 번호) / logpix(기록 창 화면) ----------
+
+; 버튼을 누르기 직전에 부른다. 나중에 ConfirmCheck 로 "이 상품이 들어갔는지" 를 묻는 표
+ConfirmStart(url) {
+    if (VERIFY_MODE = "url") {
+        id := ""
+        if RegExMatch(url, "/products/(\d+)", &m)
+            id := m[1]
+        return {kind: "url", id: id, base: 0, already: (id = "" || LogHas(id))}
+    }
+    WaitQuietRegion()
+    return {kind: "pix", id: "", base: SigRegion(), already: false}
+}
+
+ConfirmCheck(tok) {
+    if (tok.kind = "url")
+        return LogHas(tok.id)
+    if (SigRegion() != tok.base) {
+        WaitQuietRegion()
+        return true
+    }
+    return false
+}
+
+; 버튼을 누르고 셀업에서 확인될 때까지 기다린다 (한 상품씩 차례로 하는 방식)
+; 반환값 : 0=확인 안 됨 / 2=확인됨 / 3=중복이라 건너뜀
+CaptureByTok(pos, idx, url) {
+    loop 2 {
+        tok := ConfirmStart(url)
+        if tok.already {
+            ; 기록 창에 이미 찍혀 있는 상품(이번 세션에서 이미 수집) → 누르면 중복 팝업이 뜬다
+            DoCapture(CenterOf(pos, "capture.png"))
+            return WatchAfterCapture(idx)
+        }
+
+        DoCapture(CenterOf(pos, "capture.png"))
+
+        endT := A_TickCount + VERIFY_WAIT
+        while (A_TickCount < endT) {
+            if HandleDupPopup(idx) {
+                FocusBrowser()
+                return 3
+            }
+            if ConfirmCheck(tok)
+                return 2
+            Sleep 100
+        }
+
+        if (A_Index = 1) {
+            WriteLog(idx " [확인] " (VERIFY_WAIT // 1000) "초 동안 셀업에 반영 없음 → 한 번 더 클릭")
+            FocusBrowser()
+            p := FindImage("capture.png")
+            if p
+                pos := p
+        }
+    }
+    Say(idx " [미확인] 두 번 눌러도 셀업에 반영되지 않음")
+    return 0
+}
+
+; ---------- 미리 이동 방식 ----------
+; A 를 누른다 → DWELL_MS 머문다 → B 페이지를 연다 → A 가 셀업에서 확인되기를 기다린다 → B 를 누른다 ...
+; 확인되지 않은 상품은 완료로 적지 않으므로 다음 실행 때 다시 시도한다.
+RunLoopAhead(store) {
+    global statDone, statDup, statFail, stopReq, dupSeen, phN, phNav, phLoad, phWatch
+
+    label := StoreName(store)
+    v := StatOf(store)
+    total := urls.Length
+    pend := 0          ; 누르고 확인을 기다리는 상품
+    unconf := 0        ; 연속 미확인 수
+    loadFail := 0
+    i := 1
+
+    while (i <= total) {
+        if !Gate()
+            break
+
+        UpdateUI(label, i, total)
+        t0 := A_TickCount
+        pos := OpenPage(urls[i], i)
+        t1 := A_TickCount
+
+        ; 앞 상품이 셀업에 들어갔는지 확인
+        if pend {
+            unconf := SettlePending(pend, v, unconf)
+            pend := 0
+            UpdateRow(store)
+            if (unconf >= 5) {
+                Say("=== 연속 5개가 셀업에서 확인되지 않음. 멈춥니다 ===")
+                Say("셀업 수집 세션, 기록 창 인식(F7), 미리 이동 체류시간(DWELL_MS)을 확인하세요")
+                SoundBeep 440, 600
+                stopReq := true
+                break
+            }
+        }
+        if stopReq
+            break
+
+        if !pos {
+            statFail++
+            loadFail++
+            Say(i " [실패] 페이지를 열지 못함 → 다음 실행 때 다시 시도  " urls[i])
+            if (loadFail >= MAX_CONSEC) {
+                Say("=== 연속 " loadFail "회 페이지 열기 실패. " REST_MIN "분 쉬고 재개 ===")
+                SetStage("연속 실패 → " REST_MIN "분 휴식")
+                SoundBeep 440, 300
+                if !Wait(REST_MIN * 60000)
+                    break
+                loadFail := 0
+            }
+            i++
+            continue
+        }
+        loadFail := 0
+
+        FocusBrowser()
+        tok := ConfirmStart(urls[i])
+        dupSeen := false
+        DoCapture(CenterOf(pos, "capture.png"))
+        pend := {i: i, url: urls[i], tok: tok, t: A_TickCount}
+
+        ; 누른 직후에는 이 페이지에 잠깐 머문다 (페이지 쪽 수집 동작이 끝날 시간)
+        endT := A_TickCount + DWELL_MS
+        while (A_TickCount < endT) {
+            if HandleDupPopup(i)
+                FocusBrowser()
+            Sleep 50
+        }
+
+        phN++
+        phNav += lastNavMs
+        phLoad += t1 - t0 - lastNavMs
+        phWatch += A_TickCount - t1
+        i++
+    }
+
+    if pend {
+        SettlePending(pend, v, unconf)
+        UpdateRow(store)
+    }
+}
+
+; 확인을 기다리던 상품의 결과를 기록한다. 연속 미확인 수를 돌려준다
+SettlePending(p, v, unconf) {
+    global statDone, statDup, statFail
+
+    res := FinishPending(p)
+    if (res = 4) {
+        statFail++
+        Say(p.i " [미확인] 셀업에 안 들어감 → 다음 실행 때 다시 시도  " p.url)
+        return unconf + 1
+    }
+    if (res = 3)
+        statDup++
+    else
+        statDone++
+    RecordDone(p.url)
+    v.done++
+    return 0
+}
+
+; 반환값 : 2=확인됨 / 3=중복 / 4=확인 안 됨
+FinishPending(p) {
+    global dupSeen
+
+    if p.tok.already {
+        ; 이미 기록 창에 있던 상품 : 중복 팝업만 잠깐 기다린다
+        endT := p.t + 2500
+        while (A_TickCount < endT) {
+            if (dupSeen || HandleDupPopup(p.i)) {
+                dupSeen := false
+                FocusBrowser()
+                return 3
+            }
+            Sleep 80
+        }
+        return 2
+    }
+
+    endT := p.t + VERIFY_WAIT
+    loop {
+        if (dupSeen || HandleDupPopup(p.i)) {
+            dupSeen := false
+            FocusBrowser()
+            return 3
+        }
+        if ConfirmCheck(p.tok)
+            return 2
+        if (A_TickCount > endT)
+            return 4
+        Sleep 100
+    }
+}
+
+; ---------- 기록 창 영역의 화면 체크섬 ----------
+; 셀업 창 전체가 아니라 F7 때 마우스가 있던 곳 주변(가로 360, 세로 140)만 본다
+SigRegion() {
+    hwnd := sellupHwnd
+    w := 0
+    h := 0
+    try {
+        WinGetPos(&wx, &wy, &w, &h, "ahk_id " hwnd)
+    }
+    if (w <= 0 || h <= 0)
+        return 0
+
+    cx := Round(w * logRX)
+    cy := Round(h * logRY)
+    x1 := Max(0, cx - 180)
+    x2 := Min(w, cx + 180)
+    y1 := Max(0, cy - 70)
+    y2 := Min(h, cy + 70)
+    if (x2 <= x1 || y2 <= y1)
+        return 0
+
+    hdc := DllCall("GetWindowDC", "Ptr", hwnd, "Ptr")
+    mdc := DllCall("CreateCompatibleDC", "Ptr", hdc, "Ptr")
+    bmp := DllCall("CreateCompatibleBitmap", "Ptr", hdc, "Int", w, "Int", h, "Ptr")
+    old := DllCall("SelectObject", "Ptr", mdc, "Ptr", bmp, "Ptr")
+    DllCall("PrintWindow", "Ptr", hwnd, "Ptr", mdc, "UInt", 2)
+    DllCall("SelectObject", "Ptr", mdc, "Ptr", old, "Ptr")
+
+    bi := Buffer(40, 0)
+    NumPut("UInt", 40, bi, 0)
+    NumPut("Int", w, bi, 4)
+    NumPut("Int", -h, bi, 8)
+    NumPut("UShort", 1, bi, 12)
+    NumPut("UShort", 32, bi, 14)
+    bits := Buffer(w * h * 4, 0)
+    DllCall("GetDIBits", "Ptr", mdc, "Ptr", bmp, "UInt", 0, "UInt", h, "Ptr", bits, "Ptr", bi, "UInt", 0)
+
+    crc := 0
+    rowBytes := (x2 - x1) * 4
+    loop y2 - y1 {
+        off := ((y1 + A_Index - 1) * w + x1) * 4
+        crc := DllCall("ntdll\RtlComputeCrc32", "UInt", crc, "Ptr", bits.Ptr + off, "UInt", rowBytes, "UInt")
+    }
+
+    DllCall("DeleteObject", "Ptr", bmp)
+    DllCall("DeleteDC", "Ptr", mdc)
+    DllCall("ReleaseDC", "Ptr", hwnd, "Ptr", hdc)
+    return crc ? crc : 1
+}
+
+; 기록 창 영역이 0.5초 동안 그대로일 때까지 기다린다 (새 줄이 여러 번에 걸쳐 찍히는 것 대비, 최대 3초)
+WaitQuietRegion() {
+    last := SigRegion()
+    quietFrom := A_TickCount
+    endT := A_TickCount + 3000
+    while (A_TickCount < endT) {
+        Sleep 80
+        now := SigRegion()
+        if (now != last) {
+            last := now
+            quietFrom := A_TickCount
+        } else if (A_TickCount - quietFrom >= 500) {
+            return
+        }
+    }
 }
 
 ; 셀업 화면 변화가 QUIET_MS 동안 멈출 때까지 기다린다
