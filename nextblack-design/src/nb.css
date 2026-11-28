@@ -1,0 +1,20 @@
+/* 넥스트블랙 브랜드 — 무광 블랙 + 크롬 실버 + 라임 포인트 한 가지
+   효과는 3가지만: 필름 그레인 / 위에서 떨어지는 스포트라이트 / 큰 외곽선 배경 글자
+   배치는 좌우 대칭 기본 */
+@font-face{font-family:"Unb";font-weight:500;src:url("../fonts/Unbounded_500Medium.ttf")}
+@font-face{font-family:"Unb";font-weight:800;src:url("../fonts/Unbounded_800ExtraBold.ttf")}
+@font-face{font-family:"WS";font-weight:500;src:url("../fonts/WantedSans-Medium.otf")}
+@font-face{font-family:"WS";font-weight:700;src:url("../fonts/WantedSans-Bold.otf")}
+@font-face{font-family:"WS";font-weight:900;src:url("../fonts/WantedSans-ExtraBlack.otf")}
+:root{--bk:#0B0B0C;--ch:#1A1A1D;--lime:#C8FF2E;--gr:#8A8A92;--line:rgba(255,255,255,.12)}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"WS",sans-serif;font-weight:500;color:#fff;letter-spacing:-.02em;word-break:keep-all;-webkit-font-smoothing:antialiased}
+.unb{font-family:"Unb",sans-serif;letter-spacing:-.01em}
+.chrome{background:linear-gradient(180deg,#FFFFFF 0%,#F2F2F5 38%,#9C9CA4 52%,#E9E9EE 70%,#B8B8C0 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
+.lime{color:var(--lime)}
+/* 효과 1: 스포트라이트 */
+.spot{position:absolute;inset:0;pointer-events:none;background:radial-gradient(60% 75% at 50% -8%,rgba(255,255,255,.20),rgba(255,255,255,.05) 45%,transparent 70%)}
+/* 효과 2: 큰 외곽선 배경 글자 */
+.ghost{position:absolute;left:0;right:0;text-align:center;font-family:"Unb";font-weight:800;color:transparent;-webkit-text-stroke:1.5px rgba(255,255,255,.07);white-space:nowrap;line-height:1;pointer-events:none}
+/* 효과 3: 필름 그레인 */
+.grain{position:absolute;inset:0;pointer-events:none;opacity:.35;mix-blend-mode:overlay;background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 .6 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");background-size:220px}

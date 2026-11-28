@@ -12,7 +12,10 @@ def check(path, skip_bottom=0):
     h, w, _ = im.shape
     area = im[:h - skip_bottom] if skip_bottom else im
     ah = area.shape[0]
-    ink = ((area.max(2) - area.min(2)) > 90) | ((255 - area.mean(2)) > 110)
+    # 바탕색 = 테두리 픽셀의 중간값. 바탕과 색 차이가 큰 픽셀만 그림·글자로 본다 (밝은·어두운 바탕 모두)
+    edge = np.concatenate([area[0], area[-1], area[:, 0], area[:, -1]])
+    bg = np.median(edge, axis=0)
+    ink = np.abs(area - bg).sum(2) > 240
     ys, xs = np.nonzero(ink)
     if len(xs) == 0:
         return print(path, '그려진 부분 없음')
