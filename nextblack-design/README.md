@@ -13,3 +13,13 @@
 컬러: 블랙 #0B0B0C / 차콜 #1A1A1D / 라임 #C8FF2E / 그레이 #8A8A92
 글꼴: Unbounded(영문), Wanted Sans(한글) — 모두 OFL
 옵션표 머리줄 추천: 무광 블랙 RGB 11, 11, 12 (글씨 흰색)
+
+## 2차 (넷플릭스 느낌 탈피): 밝은 갤러리 톤
+아이보리 그레이(#ECEAE5) 바탕 + 검정 타이포, 로고는 N 대신 검은 원 + 은빛 고리(일식, 완전 대칭).
+효과 3가지: 창문 햇빛 그림자(gobo) / 종이 질감 / 눌러 찍은 질감의 블랙 카드.
+| 파일 | 내용 |
+|---|---|
+| `output/nextblack2_top_A.png` | 상단 A2: 일식 로고 + 큰 "넥스트블랙" + 검정 알약 2주 안내 (1000 × 547) |
+| `output/nextblack2_top_B.png` | 상단 B2: 가운데 블랙 멤버십 카드 + 슬로건 (1000 × 547) |
+| `output/nextblack2_profile_1300.png` | 프로필 |
+| `output/nextblack2_wm_corner_left.png` | 워터마크(왼쪽 위 모서리) |
