@@ -8,7 +8,7 @@ SetKeyDelay 40, 40
 SetMouseDelay 60
 
 ; ==========================================================
-;  셀업(SmartSellUp) 상품 자동 수집 v28  (v8 기반)
+;  셀업(SmartSellUp) 상품 자동 수집 v29  (v8 기반)
 ;  ---------------------------------------------------------
 ;  수집 동작은 v8 과 같은 순서(주소 이동 → CAPTURE 찾기 → 대기 → 고정 오프셋 클릭 →
 ;  중복팝업 No)이고, 주소 이동 뒤 "새 페이지로 바뀌었는지" 확인하는 단계가 추가됐습니다.
@@ -119,13 +119,15 @@ logLevel := 0          ; 마우스 아래 요소에서 몇 단계 위가 기록 
 dupSeen := false       ; 중복 팝업을 닫았는지 (미리 이동 방식에서 앞 상품의 것인지 가리는 데 씀)
 lastNavMs := 0
 logReadMs := 0         ; 기록 창을 한 번 읽는 데 걸린 시간
+cfN := 0, cfSum := 0   ; 누른 뒤 셀업에 수집완료가 찍히기까지 걸린 시간 (개수, 합계 ms)
+aheadRetried := Map()  ; 미확인이라 목록 뒤에 한 번 다시 넣은 주소
 
 ; ---------- 미리 이동 (실험) ----------
 ; A 상품의 버튼을 누른 뒤 셀업에 수집완료가 찍히기를 기다리는 동안 B 상품 페이지를 미리 열어 둔다.
 ; A 가 확인되면 곧바로 B 의 버튼을 누른다. 조작 창의 "미리 이동" 을 켜면 동작한다.
 ; ※ 버튼을 누른 직후 페이지를 떠나면 수집이 안 될 수 있어, 누른 뒤 최소 DWELL_MS 는 그 페이지에 머문다.
 ;   켠 뒤 누락(미확인)이 늘면 이 값을 올릴 것.
-DWELL_MS := 1000
+DWELL_MS := 700
 
 ; ---------- 상품 번호 확인 (url 방식) : 기다리지 않고 나중에 맞춰 보기 ----------
 ; 버튼을 누른 뒤 셀업 기록을 기다리며 멈추지 않는다. 수집은 속도 단계대로 계속 진행하고,
@@ -140,7 +142,7 @@ LOG_MIN_GAP := 2000        ; 기록 창을 읽는 최소 간격 ms (읽는 데 �
 
 ; ---------- 페이지 전환 확인 ----------
 ; 주소를 치고 Enter 를 눌러도 새 페이지가 뜨기 전까지는 이전 상품 화면과 노란 버튼이 그대로 남아 있다.
-; 그때 누르면 아무것도 수집되지 않는다 (v28 까지 누락의 원인).
+; 그때 누르면 아무것도 수집되지 않는다 (v29 까지 누락의 원인).
 ; 크롬 창 제목이 새 상품 이름으로 바뀐 것을 확인한 다음에만 버튼을 찾는다.
 PAGE_WAIT := 6000      ; 제목이 바뀌기를 기다리는 최대 ms
 PAGE_FALLBACK := 1500  ; 끝내 안 바뀌면(이름이 같은 상품 등) 이만큼 기다리고 진행
@@ -299,7 +301,7 @@ statNoTitle := 0    ; 창 제목이 안 바뀌어 고정 대기로 넘어간 횟
 ; ==========================================================
 ;  조작 창
 ; ==========================================================
-ui := Gui("+AlwaysOnTop", "셀업 자동 수집 v28")
+ui := Gui("+AlwaysOnTop", "셀업 자동 수집 v29")
 ui.SetFont("s9", "Malgun Gothic")
 ui.MarginX := 10
 ui.MarginY := 8
@@ -323,7 +325,7 @@ ui.Add("Text", "xs y+10", "속도")
 ddSpeed := ui.Add("DropDownList", "x+8 yp-3 w150 Choose2", ["안전", "보통", "빠름", "최고속"])
 chkRe   := ui.Add("Checkbox", "x+14 yp+3", "이미 모은 스토어도 주소 다시 모으기 (신상품 추가)")
 txtVerify := ui.Add("Text", "xs y+8 w570 cBlue", "")
-chkAhead := ui.Add("Checkbox", "xs y+6", "미리 이동 (실험) : '기록 창 화면' 확인 방식일 때만 해당. '상품 번호' 방식은 항상 기다리지 않고 진행")
+chkAhead := ui.Add("Checkbox", "xs y+6 Checked", "미리 이동 : 셀업 수집완료를 기다리는 동안 다음 상품 페이지를 미리 열어 두기 (끄면 확인 뒤에 이동)")
 
 btnStart := ui.Add("Button", "xs y+10 w128 h32", "▶ 수집 시작 (F1)")
 btnHarv  := ui.Add("Button", "x+6 w100 h32", "주소만 모으기")
@@ -599,7 +601,7 @@ InitStores() {
                 h.date := p[3]
             if (p.Length >= 4 && Trim(p[4]) != "")
                 h.state := Trim(p[4])
-            ; 5번째 칸이 2 가 아니면 v28 이전 방식(1쪽 80개만 읽힘)으로 모은 것 → 다시 모은다
+            ; 5번째 칸이 2 가 아니면 v29 이전 방식(1쪽 80개만 읽힘)으로 모은 것 → 다시 모은다
             if !(p.Length >= 5 && Trim(p[5]) = "2")
                 h.state := "partial"
             harv[Trim(p[1])] := h
@@ -1025,11 +1027,8 @@ CollectStore(store) {
     Say("수집 시작 (" StoreName(store) ") : 남은 " urls.Length "개")
     note[store] := "수집 중"
     UpdateRow(store)
-    if (VERIFY_MODE = "url" && SellupOk()) {
-        Say("상품 번호 확인 방식 : 속도 단계대로 수집하면서 셀업 기록을 나중에 맞춰 봅니다")
-        RunLoopAsync(store)
-    } else if (chkAhead.Value && VERIFY_MODE = "logpix" && SellupOk()) {
-        Say("미리 이동 방식으로 수집합니다 (누른 뒤 최소 " DWELL_MS "ms 머문 다음 다음 상품으로)")
+    if (chkAhead.Value && (VERIFY_MODE = "url" || VERIFY_MODE = "logpix") && SellupOk()) {
+        Say("누른 상품이 셀업에 수집완료로 찍힌 것을 확인한 뒤에만 다음 상품을 누릅니다 (기다리는 동안 다음 페이지를 미리 엶)")
         RunLoopAhead(store)
     } else {
         if chkAhead.Value
@@ -1684,7 +1683,7 @@ ShowVerify() {
     if (!sellupHwnd || !WinExist("ahk_id " sellupHwnd))
         txtVerify.Text := "셀업 확인 : 꺼짐  —  켜려면 마우스를 셀업 기록 창(수집완료 찍히는 곳)에 올리고 F7"
     else if (VERIFY_MODE = "url")
-        txtVerify.Text := "셀업 확인 : 켜짐 (상품 번호)  —  멈추지 않고 진행, 기록 창에 찍힌 것만 완료 처리, 안 찍히면 다시 수집"
+        txtVerify.Text := "셀업 확인 : 켜짐 (상품 번호)  —  이 상품이 셀업에 수집완료로 찍힌 뒤에만 다음 상품을 누름"
     else if (VERIFY_MODE = "logpix")
         txtVerify.Text := "셀업 확인 : 켜짐 (기록 창 화면)  —  기록 창에 새 줄이 찍힌 것을 확인하고 다음으로"
     else if (VERIFY_MODE = "none")
@@ -1938,14 +1937,16 @@ LogHas(id) {
 
 ; 셀업 기록 창의 글자
 SellupLog() {
+    global logReadMs
+    t0 := A_TickCount
+    t := ""
     if (LOG_SRC = "win") {
-        t := ""
         try t := WinGetText("ahk_id " sellupHwnd)
-        return t
+    } else if (LOG_SRC = "uia" && logEl) {
+        t := UiaText(logEl)
     }
-    if (LOG_SRC = "uia" && logEl)
-        return UiaText(logEl)
-    return ""
+    logReadMs := A_TickCount - t0
+    return t
 }
 
 ; 수집을 시작하기 직전 : uia 방식이면 기록 창 요소를 (다시) 잡아 둔다.
@@ -2323,9 +2324,7 @@ KeysOf(m) {
 ReadLogInto(seen) {
     global logReadMs
 
-    t0 := A_TickCount
     txt := SellupLog()
-    logReadMs := A_TickCount - t0
     if (txt = "")
         return
 
@@ -2347,21 +2346,23 @@ ReadLogInto(seen) {
 ; A 를 누른다 → DWELL_MS 머문다 → B 페이지를 연다 → A 가 셀업에서 확인되기를 기다린다 → B 를 누른다 ...
 ; 확인되지 않은 상품은 완료로 적지 않으므로 다음 실행 때 다시 시도한다.
 RunLoopAhead(store) {
-    global statDone, statDup, statFail, stopReq, dupSeen, phN, phNav, phLoad, phWatch
+    global statDone, statDup, statFail, stopReq, dupSeen, phN, phNav, phLoad, phWatch, aheadRetried, cfN, cfSum
+
+    aheadRetried := Map()
+    cfN := 0, cfSum := 0
 
     label := StoreName(store)
     v := StatOf(store)
-    total := urls.Length
     pend := 0          ; 누르고 확인을 기다리는 상품
     unconf := 0        ; 연속 미확인 수
     loadFail := 0
     i := 1
 
-    while (i <= total) {
+    while (i <= urls.Length) {
         if !Gate()
             break
 
-        UpdateUI(label, i, total)
+        UpdateUI(label, i, urls.Length)
         t0 := A_TickCount
         pos := OpenPage(urls[i], i)
         t1 := A_TickCount
@@ -2417,6 +2418,8 @@ RunLoopAhead(store) {
         phNav += lastNavMs
         phLoad += t1 - t0 - lastNavMs
         phWatch += A_TickCount - t1
+        if (Mod(i, 20) = 0 && cfN > 0)
+            WriteLog("[속도] 셀업 반영 평균 " Round(cfSum / cfN) "ms / 기록 창 읽기 " logReadMs "ms / 페이지 열기 평균 " Round(phLoad / phN) "ms")
         i++
     }
 
@@ -2428,18 +2431,30 @@ RunLoopAhead(store) {
 
 ; 확인을 기다리던 상품의 결과를 기록한다. 연속 미확인 수를 돌려준다
 SettlePending(p, v, unconf) {
-    global statDone, statDup, statFail
+    global statDone, statDup, statFail, cfN, cfSum
 
     res := FinishPending(p)
     if (res = 4) {
-        statFail++
-        Say(p.i " [미확인] 셀업에 안 들어감 → 다음 실행 때 다시 시도  " p.url)
+        if !aheadRetried.Has(p.url) {
+            ; 한 번은 목록 맨 뒤에 다시 넣는다. 실제로는 들어가 있었다면 그때 중복 팝업이 떠서 완료 처리된다
+            aheadRetried[p.url] := true
+            urls.Push(p.url)
+            Say(p.i " [미확인] " (VERIFY_WAIT // 1000) "초 안에 셀업에 안 찍힘 → 목록 뒤에 다시 넣음")
+        } else {
+            statFail++
+            v.fail++
+            FileAppend p.url "`n", FAILFILE, "UTF-8"
+            Say(p.i " [실패] 두 번 수집해도 셀업에 안 찍힘  " p.url)
+        }
         return unconf + 1
     }
-    if (res = 3)
+    if (res = 3) {
         statDup++
-    else
+    } else {
         statDone++
+        cfN++
+        cfSum += A_TickCount - p.t
+    }
     RecordDone(p.url)
     v.done++
     return 0
@@ -2609,6 +2624,8 @@ UpdateUI(label, i, total) {
         if (phN > 0)
             t .= "   [이동 " Round(phNav / phN / 1000, 1) " · 대기 " Round(phLoad / phN / 1000, 1)
                . " · 클릭후 " Round(phWatch / phN / 1000, 1) "]"
+        if (cfN > 0)
+            t .= "  셀업 반영 " Round(cfSum / cfN / 1000, 1) "초"
         txtSpeed.Text := t
     }
 }
