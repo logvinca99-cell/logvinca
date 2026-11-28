@@ -8,7 +8,7 @@ SetKeyDelay 40, 40
 SetMouseDelay 60
 
 ; ==========================================================
-;  셀업(SmartSellUp) 상품 자동 수집 v25  (v8 기반)
+;  셀업(SmartSellUp) 상품 자동 수집 v26  (v8 기반)
 ;  ---------------------------------------------------------
 ;  수집 동작은 v8 과 같은 순서(주소 이동 → CAPTURE 찾기 → 대기 → 고정 오프셋 클릭 →
 ;  중복팝업 No)이고, 주소 이동 뒤 "새 페이지로 바뀌었는지" 확인하는 단계가 추가됐습니다.
@@ -35,13 +35,13 @@ SetMouseDelay 60
 ;   - harvested_stores.txt  스토어별 주소 모은 기록
 ;
 ;  셀업 화면으로 수집 확인 (권장)
-;   1) 셀업 본체 창을 클릭하고 F7
-;   2) 아직 수집 안 한 상품 페이지에서 F3
-;   이후에는 버튼을 누른 뒤 셀업에 실제로 들어간 것을 확인하고 다음 상품으로 넘어갑니다.
+;   마우스를 셀업 오른쪽 아래 기록 창('상품정보 수집완료' 가 찍히는 곳)에 올려놓고 F7
+;   이후에는 버튼을 누른 뒤, 그 상품 번호가 셀업 기록 창에 수집완료로 찍힌 것을
+;   확인하고 다음 상품으로 넘어갑니다.
 ;
 ;  단축키
 ;   F1 수집 시작 / F2 즉시 종료 / F3 단발 테스트·셀업 인식 판별 / F4 일시정지·계속
-;   F7 셀업 본체 창 지정
+;   F7 셀업 기록 창 지정 (마우스를 기록 창에 올리고)
 ; ==========================================================
 
 ; ---------- 경로 ----------
@@ -88,15 +88,17 @@ lastX := 0
 lastY := 0
 
 ; ---------- 셀업 화면으로 수집 확인 ----------
-; 버튼을 누른 뒤 셀업 본체 창에 변화가 생겼는지 보고, 변화가 있어야 다음 상품으로 넘어간다.
-;   준비 1) 셀업 본체 창을 클릭하고 F7          (어느 창이 셀업인지 기억)
-;   준비 2) 아직 수집 안 한 상품 페이지에서 F3   (수집 1회 + 어떤 방식으로 감지되는지 자동 판별)
-; 판별 결과는 sellup_settings.ini 에 저장되어 다음 실행에도 그대로 쓴다.
-;   count = 셀업의 상품 개수(목록 줄 수 등)가 정확히 1 늘어나는 것을 본다  ← 가장 정확
-;           셀업 반영이 늦어도 "이 상품" 이 들어간 것을 개수로 확인하므로 밀리지 않는다
-;   text  = 셀업 창의 글자가 바뀌는 것을 본다
-;   pixel = 셀업 창 화면이 바뀌는 것을 본다 (다른 창에 가려져 있어도 됨. 최소화는 안 됨)
-;           text/pixel 은 "무언가 바뀜" 만 알 수 있어, 바뀐 뒤 화면이 잠잠해질 때까지 더 기다린다
+; 셀업 오른쪽 아래 기록 창에는 상품이 들어올 때마다
+;     url: https://smartstore.naver.com/스토어/products/번호
+;     상품명: ...
+;     상품정보 수집완료
+; 가 찍힌다. 버튼을 누른 뒤 "지금 연 상품의 번호" 가 이 기록 창에 찍힐 때까지 기다린다.
+; 번호로 확인하므로 셀업 반영이 늦거나 엇박으로 들어와도 밀리지 않는다.
+;
+;   준비 : 마우스를 셀업의 기록 창(수집완료가 찍히는 곳) 위에 올려놓고 F7
+;
+;   url   = 기록 창에 이 상품 번호가 찍혔는지 본다  ← 가장 정확 (F7 로 설정)
+;   count / text / pixel = 기록 창을 읽을 수 없을 때의 대안 (F3 으로 판별)
 ;   none  = 확인 안 함
 INIFILE := A_ScriptDir "\sellup_settings.ini"
 VERIFY_MODE := "none"
@@ -105,10 +107,16 @@ QUIET_MS    := 1200    ; text/pixel 방식 : 변화가 멈춘 뒤 이만큼 잠�
 QUIET_MAX   := 8000    ; 잠잠해지기를 기다리는 최대 ms
 sellupHwnd := 0
 counterCtl := ""       ; count 방식에서 개수를 읽는 컨트롤 이름
+LOG_SRC := ""          ; url 방식에서 기록 창 글자를 읽는 경로 : win(일반 창 글자) / uia(접근성)
+uia := 0               ; UI 자동화 객체
+logEl := 0             ; 기록 창 요소 (uia)
+logRX := 0.85          ; 기록 창 위치 (셀업 창 안에서의 비율) — F7 때 저장
+logRY := 0.88
+logLevel := 0          ; 마우스 아래 요소에서 몇 단계 위가 기록 창인지
 
 ; ---------- 페이지 전환 확인 ----------
 ; 주소를 치고 Enter 를 눌러도 새 페이지가 뜨기 전까지는 이전 상품 화면과 노란 버튼이 그대로 남아 있다.
-; 그때 누르면 아무것도 수집되지 않는다 (v25 까지 누락의 원인).
+; 그때 누르면 아무것도 수집되지 않는다 (v26 까지 누락의 원인).
 ; 크롬 창 제목이 새 상품 이름으로 바뀐 것을 확인한 다음에만 버튼을 찾는다.
 PAGE_WAIT := 6000      ; 제목이 바뀌기를 기다리는 최대 ms
 PAGE_FALLBACK := 1500  ; 끝내 안 바뀌면(이름이 같은 상품 등) 이만큼 기다리고 진행
@@ -267,7 +275,7 @@ statNoTitle := 0    ; 창 제목이 안 바뀌어 고정 대기로 넘어간 횟
 ; ==========================================================
 ;  조작 창
 ; ==========================================================
-ui := Gui("+AlwaysOnTop", "셀업 자동 수집 v25")
+ui := Gui("+AlwaysOnTop", "셀업 자동 수집 v26")
 ui.SetFont("s9", "Malgun Gothic")
 ui.MarginX := 10
 ui.MarginY := 8
@@ -330,21 +338,80 @@ F1:: StartRun(true, "run")
 F2:: ExitApp
 F4:: TogglePause()
 
-; F7 : 지금 활성 창을 셀업 본체로 지정
+; F7 : 마우스가 올라가 있는 곳을 셀업의 기록 창으로 지정하고, 글자를 읽을 수 있는지 바로 판별
 F7:: {
-    global sellupHwnd
-    h := WinExist("A")
-    if (!h || h = ui.Hwnd) {
-        MsgBox("셀업 본체 창을 마우스로 한 번 클릭한 다음 F7 을 눌러 주세요.", , 262144)
+    global sellupHwnd, VERIFY_MODE, LOG_SRC, logEl, logRX, logRY, logLevel
+
+    MouseGetPos &mx, &my, &h
+    if (!h || h = ui.Hwnd || WinGetProcessName("ahk_id " h) = "chrome.exe") {
+        MsgBox("마우스를 셀업의 기록 창(오른쪽 아래, '상품정보 수집완료' 가 찍히는 곳) 위에 올려놓고 F7 을 눌러 주세요.", , 262144)
         return
     }
     sellupHwnd := h
+    WinGetPos(&wx, &wy, &ww, &wh, "ahk_id " h)
+    logRX := Round((mx - wx) / ww, 4)
+    logRY := Round((my - wy) / wh, 4)
     IniWrite WinGetProcessName("ahk_id " h), INIFILE, "sellup", "exe"
     IniWrite WinGetClass("ahk_id " h), INIFILE, "sellup", "class"
+    IniWrite logRX, INIFILE, "sellup", "logx"
+    IniWrite logRY, INIFILE, "sellup", "logy"
+
+    src := ""
+    diag := "`n[F7 진단] 마우스 " mx "," my "  창 안 비율 " logRX "," logRY "`n"
+
+    ; 1) 일반 창 글자로 읽히는가
+    wtxt := ""
+    try wtxt := WinGetText("ahk_id " h)
+    diag .= "win text 길이 " StrLen(wtxt) " / 수집완료 " (InStr(wtxt, "수집완료") ? "있음" : "없음") "`n"
+    if (InStr(wtxt, "수집완료") || InStr(wtxt, "/products/"))
+        src := "win"
+
+    ; 2) 접근성(UI 자동화)으로 읽히는가 : 마우스 아래 요소부터 위로 올라가며 확인
+    if (src = "" && UiaInit()) {
+        el := UiaFromPoint(mx, my)
+        diag .= "uia 요소 " (el ? "찾음" : "못 찾음") "`n"
+        lv := 0
+        while (el && lv <= 4) {
+            t := UiaText(el)
+            diag .= "  단계 " lv " : 종류 " UiaInt(el, 30003) " 클래스 [" UiaProp(el, 30012) "] 글자길이 " StrLen(t)
+                  . " / 수집완료 " (InStr(t, "수집완료") ? "있음" : "없음") " / 앞부분 [" SubStr(StrReplace(t, "`n", " "), 1, 60) "]`n"
+            if (InStr(t, "수집완료") || InStr(t, "/products/")) {
+                logEl := el
+                logLevel := lv
+                src := "uia"
+                break
+            }
+            el := UiaParent(el)
+            lv++
+        }
+    } else if (src = "") {
+        diag .= "uia 초기화 실패`n"
+    }
+
     DumpSellup()
-    ShowVerify()
-    Say("셀업 창 지정 : '" SubStr(WinGetTitle("ahk_id " h), 1, 40) "'")
-    MsgBox("셀업 창을 기억했습니다.`n`n이제 캡처 브라우저에서 아직 수집하지 않은 상품 페이지를 열고`n그 창을 클릭한 뒤 F3 을 눌러 주세요.", , 262144)
+    FileAppend diag, A_ScriptDir "\sellup_inspect.txt", "UTF-8"
+
+    if (src != "") {
+        VERIFY_MODE := "url"
+        LOG_SRC := src
+        IniWrite "url", INIFILE, "sellup", "mode"
+        IniWrite src, INIFILE, "sellup", "src"
+        IniWrite logLevel, INIFILE, "sellup", "level"
+        ShowVerify()
+        Say("셀업 기록 창 인식 성공 (" src ")")
+        MsgBox("셀업 기록 창을 읽을 수 있습니다.`n`n"
+             . "앞으로 버튼을 누른 뒤, 지금 연 상품의 번호가 셀업 기록 창에`n"
+             . "'수집완료' 로 찍힌 것을 확인하고 다음 상품으로 넘어갑니다.`n"
+             . "셀업 반영이 늦어도 밀리지 않습니다.", , 262144)
+    } else {
+        ShowVerify()
+        Say("셀업 기록 창을 읽지 못함 → sellup_inspect.txt 를 보내 주세요")
+        MsgBox("셀업 기록 창의 글자를 읽지 못했습니다.`n`n"
+             . "확인할 것`n"
+             . "· 마우스가 기록 창(수집완료 글자가 있는 곳) 위에 있었는지`n"
+             . "· 기록 창에 '수집완료' 가 한 줄이라도 찍혀 있는지 (없으면 상품 하나를 직접 수집한 뒤 다시)`n`n"
+             . "그래도 안 되면 폴더의 sellup_inspect.txt 를 보내 주세요.", , 262144)
+    }
 }
 
 ; F3 : 단발 테스트. 셀업 창이 지정돼 있으면 수집이 셀업에서 어떻게 감지되는지도 판별한다
@@ -468,7 +535,7 @@ InitStores() {
                 h.date := p[3]
             if (p.Length >= 4 && Trim(p[4]) != "")
                 h.state := Trim(p[4])
-            ; 5번째 칸이 2 가 아니면 v25 이전 방식(1쪽 80개만 읽힘)으로 모은 것 → 다시 모은다
+            ; 5번째 칸이 2 가 아니면 v26 이전 방식(1쪽 80개만 읽힘)으로 모은 것 → 다시 모은다
             if !(p.Length >= 5 && Trim(p[5]) = "2")
                 h.state := "partial"
             harv[Trim(p[1])] := h
@@ -769,6 +836,7 @@ StartRun(fromHotkey, mode) {
     Say("=== " (mode = "run" ? "수집 시작" : "주소만 모으기") " / 스토어 " jobStores.Length "곳 / 속도 " ddSpeed.Text
       . " / 창 '" SubStr(WinGetTitle("ahk_id " browserHwnd), 1, 30) "' " bx "," by " " bw "x" bh " ===")
 
+    PrepareSellupLog()
     SetTimer RunAll, -50
 }
 
@@ -1098,7 +1166,7 @@ Collect(url, idx) {
         FocusBrowser()
         t2 := A_TickCount
         if (VERIFY_MODE != "none" && SellupOk()) {
-            r := CaptureVerified(pos, idx)
+            r := CaptureVerified(pos, idx, url)
         } else {
             DoCapture(CenterOf(pos, "capture.png"))
             r := WatchAfterCapture(idx)
@@ -1482,8 +1550,14 @@ WaitTitle(needle, ms) {
 
 ; 시작할 때 : 지난번에 지정한 셀업 창을 다시 찾는다
 InitSellup() {
-    global sellupHwnd, VERIFY_MODE, counterCtl
+    global sellupHwnd, VERIFY_MODE, counterCtl, LOG_SRC, logRX, logRY, logLevel
+    LOG_SRC := IniRead(INIFILE, "sellup", "src", "")
+    logRX := IniRead(INIFILE, "sellup", "logx", 0.85)
+    logRY := IniRead(INIFILE, "sellup", "logy", 0.88)
+    logLevel := IniRead(INIFILE, "sellup", "level", 0)
     VERIFY_MODE := IniRead(INIFILE, "sellup", "mode", "none")
+    if (VERIFY_MODE = "url" && LOG_SRC = "")
+        VERIFY_MODE := "none"
     counterCtl := IniRead(INIFILE, "sellup", "counter", "")
     if (VERIFY_MODE = "count" && counterCtl = "")
         VERIFY_MODE := "none"
@@ -1511,9 +1585,11 @@ InitSellup() {
 
 ShowVerify() {
     if (!sellupHwnd || !WinExist("ahk_id " sellupHwnd))
-        txtVerify.Text := "셀업 확인 : 꺼짐  —  켜려면 셀업 본체 창 클릭 후 F7, 그다음 상품 페이지에서 F3"
+        txtVerify.Text := "셀업 확인 : 꺼짐  —  켜려면 마우스를 셀업 기록 창(수집완료 찍히는 곳)에 올리고 F7"
+    else if (VERIFY_MODE = "url")
+        txtVerify.Text := "셀업 확인 : 켜짐 (상품 번호)  —  기록 창에 이 상품이 수집완료로 찍힌 것을 확인하고 다음으로"
     else if (VERIFY_MODE = "none")
-        txtVerify.Text := "셀업 확인 : 꺼짐  —  셀업 창은 지정됨. 수집 안 한 상품 페이지에서 F3 을 눌러 판별"
+        txtVerify.Text := "셀업 확인 : 꺼짐  —  마우스를 셀업 기록 창(수집완료 찍히는 곳)에 올리고 F7"
     else if (VERIFY_MODE = "count")
         txtVerify.Text := "셀업 확인 : 켜짐 (상품 개수)  —  셀업 개수가 1 늘어난 것을 확인하고 다음 상품으로"
     else
@@ -1649,7 +1725,10 @@ ReadCounter() {
 
 ; 버튼을 누르고 셀업에 반영될 때까지 기다린다. 반영이 없으면 한 번 더 누른다.
 ; 반환값 : 0=셀업에서 확인 안 됨 / 2=확인됨 / 3=중복이라 건너뜀
-CaptureVerified(pos, idx) {
+CaptureVerified(pos, idx, url := "") {
+    if (VERIFY_MODE = "url")
+        return CaptureByUrl(pos, idx, url)
+
     byCount := (VERIFY_MODE = "count")
 
     loop 2 {
@@ -1699,6 +1778,215 @@ CaptureVerified(pos, idx) {
     }
     Say(idx " [미확인] 두 번 눌러도 셀업에 반영되지 않음")
     return 0
+}
+
+; ---------- url 방식 : 기록 창에 이 상품 번호가 찍혔는지 ----------
+
+; 버튼을 누르고, 셀업 기록 창에 이 상품이 "수집완료" 로 찍힐 때까지 기다린다.
+; 반환값 : 0=확인 안 됨 / 2=확인됨 / 3=중복이라 건너뜀
+CaptureByUrl(pos, idx, url) {
+    id := ""
+    if RegExMatch(url, "/products/(\d+)", &m)
+        id := m[1]
+
+    ; 기록 창에 이미 찍혀 있는 상품이면(이번 세션에서 이미 수집) 누르면 중복 팝업이 뜬다
+    if (id = "" || LogHas(id)) {
+        DoCapture(CenterOf(pos, "capture.png"))
+        return WatchAfterCapture(idx)
+    }
+
+    loop 2 {
+        DoCapture(CenterOf(pos, "capture.png"))
+
+        endT := A_TickCount + VERIFY_WAIT
+        while (A_TickCount < endT) {
+            if HandleDupPopup(idx) {
+                FocusBrowser()
+                return 3
+            }
+            if LogHas(id)
+                return 2
+            Sleep 120
+        }
+
+        if (A_Index = 1) {
+            WriteLog(idx " [확인] " (VERIFY_WAIT // 1000) "초 동안 셀업 기록에 " id " 없음 → 한 번 더 클릭")
+            FocusBrowser()
+            p := FindImage("capture.png")
+            if p
+                pos := p
+        }
+    }
+    Say(idx " [미확인] 두 번 눌러도 셀업 기록에 " id " 가 찍히지 않음")
+    return 0
+}
+
+; 셀업 기록 창에 이 상품 번호가 있고, 그 뒤에 "수집완료" 가 찍혔는가
+LogHas(id) {
+    txt := SellupLog()
+    if (txt = "")
+        return false
+    needle := "/products/" id
+    p := InStr(txt, needle, , -1)
+    if !p
+        return false
+    ; 번호가 더 긴 다른 상품의 앞부분과 겹친 것이면 제외
+    nx := SubStr(txt, p + StrLen(needle), 1)
+    if (nx != "" && IsDigit(nx))
+        return false
+    return InStr(txt, "수집완료", , p) ? true : false
+}
+
+; 셀업 기록 창의 글자
+SellupLog() {
+    if (LOG_SRC = "win") {
+        t := ""
+        try t := WinGetText("ahk_id " sellupHwnd)
+        return t
+    }
+    if (LOG_SRC = "uia" && logEl)
+        return UiaText(logEl)
+    return ""
+}
+
+; 수집을 시작하기 직전 : uia 방식이면 기록 창 요소를 (다시) 잡아 둔다.
+; 요소는 화면 좌표로 찾으므로 셀업 창을 잠깐 앞으로 꺼냈다가 진행한다.
+PrepareSellupLog() {
+    global logEl, VERIFY_MODE
+
+    if (VERIFY_MODE != "url" || LOG_SRC != "uia")
+        return
+    if (logEl && UiaText(logEl) != "")
+        return
+    if (!SellupOk() || !UiaInit()) {
+        Say("셀업 기록 창을 잡지 못해 이번 실행은 확인 없이 진행합니다 (마우스를 기록 창에 올리고 F7 을 다시)")
+        VERIFY_MODE := "none"
+        ShowVerify()
+        return
+    }
+
+    WinActivate "ahk_id " sellupHwnd
+    WinWaitActive "ahk_id " sellupHwnd, , 2
+    Sleep 500
+    WinGetPos(&wx, &wy, &ww, &wh, "ahk_id " sellupHwnd)
+    el := UiaFromPoint(wx + Round(ww * logRX), wy + Round(wh * logRY))
+    loop logLevel {
+        if !el
+            break
+        el := UiaParent(el)
+    }
+    logEl := el
+    if !logEl {
+        Say("셀업 기록 창을 잡지 못해 이번 실행은 확인 없이 진행합니다 (마우스를 기록 창에 올리고 F7 을 다시)")
+        VERIFY_MODE := "none"
+        ShowVerify()
+    }
+}
+
+; ---------- UI 자동화(접근성) : 일반 창 글자로 안 읽히는 프로그램용 ----------
+UiaInit() {
+    global uia
+    if uia
+        return true
+    try {
+        uia := ComObject("{ff48dba4-60ef-4201-aa87-54103eef594e}", "{30cbe57d-d9d0-452a-ab13-7ac5ac4825ee}")
+        return true
+    } catch {
+        uia := 0
+        return false
+    }
+}
+
+; 화면 좌표의 요소 (IUIAutomation::ElementFromPoint)
+UiaFromPoint(x, y) {
+    el := 0
+    try {
+        if (A_PtrSize = 8)
+            ComCall(7, uia, "Int64", (y << 32) | (x & 0xFFFFFFFF), "Ptr*", &el)
+        else
+            ComCall(7, uia, "Int", x, "Int", y, "Ptr*", &el)
+    }
+    return el
+}
+
+; 부모 요소 (ControlViewWalker.GetParentElement)
+UiaParent(el) {
+    static walker := 0
+    p := 0
+    try {
+        if !walker
+            ComCall(14, uia, "Ptr*", &walker)
+        ComCall(3, walker, "Ptr", el, "Ptr*", &p)
+    }
+    return p
+}
+
+; 글자 속성 (IUIAutomationElement::GetCurrentPropertyValue)
+UiaProp(el, propId) {
+    v := Buffer(24, 0)
+    s := ""
+    try {
+        ComCall(10, el, "Int", propId, "Ptr", v)
+        if (NumGet(v, 0, "UShort") = 8) {
+            p := NumGet(v, 8, "Ptr")
+            if p
+                s := StrGet(p, "UTF-16")
+        }
+    }
+    try DllCall("oleaut32\VariantClear", "Ptr", v)
+    return s
+}
+
+; 숫자 속성
+UiaInt(el, propId) {
+    v := Buffer(24, 0)
+    n := ""
+    try {
+        ComCall(10, el, "Int", propId, "Ptr", v)
+        if (NumGet(v, 0, "UShort") = 3)
+            n := NumGet(v, 8, "Int")
+    }
+    try DllCall("oleaut32\VariantClear", "Ptr", v)
+    return n
+}
+
+; 문서 전체 글자 (TextPattern.DocumentRange.GetText)
+UiaDocText(el) {
+    s := ""
+    unk := 0
+    rng := 0
+    bstr := 0
+    try {
+        ComCall(16, el, "Int", 10014, "Ptr*", &unk)
+        if unk {
+            tp := ComObjQuery(unk, "{32eba289-3583-42c9-9c59-3b6d9a1e9b6a}")
+            ComCall(7, tp, "Ptr*", &rng)
+            if rng {
+                ComCall(12, rng, "Int", -1, "Ptr*", &bstr)
+                if bstr
+                    s := StrGet(bstr, "UTF-16")
+            }
+        }
+    }
+    if bstr
+        try DllCall("oleaut32\SysFreeString", "Ptr", bstr)
+    if rng
+        try ObjRelease(rng)
+    if unk
+        try ObjRelease(unk)
+    return s
+}
+
+; 요소의 글자 : 값 → 문서 글자 → 접근성 값 → 이름 순으로 시도
+UiaText(el) {
+    s := UiaProp(el, 30045)
+    if (s = "")
+        s := UiaDocText(el)
+    if (s = "")
+        s := UiaProp(el, 30093)
+    if (s = "")
+        s := UiaProp(el, 30005)
+    return s
 }
 
 ; 셀업 화면 변화가 QUIET_MS 동안 멈출 때까지 기다린다
