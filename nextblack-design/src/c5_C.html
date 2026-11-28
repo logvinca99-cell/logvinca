@@ -1,0 +1,28 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="c5.css"><style>
+body{background:#8FD0FF}
+.sh{position:absolute;z-index:2}
+.disc{position:absolute;left:50%;top:50%;border-radius:50%;background:#0B0B0B;z-index:3;transform:translate(-50%,-50%)}
+.c{color:#fff}
+.en{font-family:"UB";font-weight:800;letter-spacing:.1em;padding-left:.1em;color:#FFD12E}
+.big em{font-style:normal;color:#FFD12E}
+.sub{font-weight:700;color:#E8E8E8}
+/* PC: 가운데 원 + 좌우 대칭 도형 */
+.pc .disc{width:560px;height:560px}
+.pc .y{width:300px;height:300px;border-radius:50%;background:#FFD12E;top:50px}
+.pc .y.l{left:calc(50% - 660px)}.pc .y.r{right:calc(50% - 660px)}
+.pc .o{width:240px;height:120px;background:#FF5A2C;border-radius:120px 120px 0 0;bottom:0}
+.pc .o.l{left:calc(50% - 930px)}.pc .o.r{right:calc(50% - 930px)}
+.pc .w{width:120px;height:240px;background:#fff;top:-40px}
+.pc .w.l{left:calc(50% - 400px);border-radius:0 120px 120px 0;display:none}.pc .w.r{display:none}
+.pc .en{font-size:18px}.pc .ko{font-size:28px;margin-top:12px}.pc .big{font-size:62px;margin-top:8px;line-height:1.12}.pc .sub{font-size:21px;margin-top:12px}
+/* 모바일 */
+.m .disc{width:600px;height:600px;top:330px}
+.m .y{width:180px;height:180px;border-radius:50%;background:#FFD12E;top:-60px}.m .y.l{left:-60px}.m .y.r{right:-60px}
+.m .o{width:200px;height:100px;background:#FF5A2C;border-radius:100px 100px 0 0;bottom:0}.m .o.l{left:-40px}.m .o.r{right:-40px}
+.m .w{display:none}
+.m .c{top:60px}.m .en{font-size:20px}.m .ko{font-size:32px;margin-top:14px}.m .big{font-size:76px;margin-top:10px;line-height:1.12}.m .sub{font-size:24px;margin-top:16px;line-height:1.4}
+</style></head><body class="__SIZE__">
+<div class="sh y l"></div><div class="sh y r"></div><div class="sh o l"></div><div class="sh o r"></div><div class="sh w l"></div><div class="sh w r"></div>
+<div class="disc"></div>
+<div class="c"><div class="en">NEXT BLACK</div><div class="ko">알림받기 + 리뷰로</div><div class="big">최대 <em>3,000원</em><br>혜택</div><div class="sub">알림받기 1,000원 할인<span class="br"> · </span>리뷰 최대 2,000원</div></div>
+<div class="grain"></div><script>if(document.body.classList.contains('m'))document.querySelector('.br').outerHTML='<br>'</script></body></html>

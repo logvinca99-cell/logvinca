@@ -1,0 +1,25 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="c5.css"><style>
+body{background:radial-gradient(60% 120% at 50% 50%,#E6FF6A,#C8F52A)}
+.rings{position:absolute;left:50%;top:50%;width:2600px;height:2600px;margin:-1300px 0 0 -1300px;z-index:1;border-radius:50%;
+ background:repeating-radial-gradient(circle,transparent 0 46px,rgba(11,11,11,.08) 46px 50px)}
+.wrap{position:relative;display:flex;flex-direction:column;align-items:center}
+.cat{position:relative;z-index:2;display:block}
+.card{position:relative;z-index:3;background:#fff;border:5px solid #0B0B0B;border-radius:26px;display:flex;flex-direction:column;align-items:center;box-shadow:0 12px 30px rgba(60,80,0,.25)}
+.paws{position:absolute;top:-16px;left:50%;transform:translateX(-50%);display:flex;gap:var(--pg);z-index:4}
+.paws i{width:var(--pw);height:calc(var(--pw)*.62);background:#0B0B0B;border-radius:50% 50% 40% 40%}
+.en{font-family:"UB";font-weight:800;letter-spacing:.08em;padding-left:.08em}
+.big em{font-style:normal;background:#0B0B0B;color:#D7FF3E;padding:0 .14em;border-radius:.12em}
+.sub{font-weight:700;color:#333}
+.pc .cat{width:150px;margin-bottom:-26px}.pc .card{padding:30px 80px 26px;--pg:90px;--pw:40px}.pc .en{font-size:17px}.pc .ko{font-size:30px;margin-top:10px}.pc .big{font-size:84px;margin-top:8px}.pc .sub{font-size:23px;margin-top:14px}
+.m .cat{width:170px;margin-bottom:-30px}.m .card{padding:44px 40px 32px;width:620px;--pg:100px;--pw:46px}.m .en{font-size:19px}.m .ko{font-size:36px;margin-top:14px}.m .big{font-size:82px;margin-top:12px;line-height:1.15}.m .sub{font-size:25px;margin-top:16px;line-height:1.4}
+.pc .c{padding-top:8px}
+</style></head><body class="__SIZE__"><div class="rings"></div>
+<div class="c"><div class="wrap">
+<svg class="cat" viewBox="0 0 160 110"><path d="M22 110 C14 70 18 40 28 6 L58 34 C72 30 88 30 102 34 L132 6 C142 40 146 70 138 110Z" fill="#0B0B0B"/>
+<path d="M36 26 L52 38 L40 46Z M124 26 L108 38 L120 46Z" fill="#FF8FB1"/>
+<ellipse cx="56" cy="70" rx="15" ry="11" fill="#D7FF3E"/><ellipse cx="104" cy="70" rx="15" ry="11" fill="#D7FF3E"/>
+<ellipse cx="56" cy="70" rx="3.6" ry="10" fill="#0B0B0B"/><ellipse cx="104" cy="70" rx="3.6" ry="10" fill="#0B0B0B"/>
+<path d="M74 86 L86 86 L80 93Z" fill="#FF8FB1"/></svg>
+<div class="card"><div class="paws"><i></i><i></i></div><div class="en">NEXT BLACK</div><div class="ko">알림받기 + 리뷰로</div><div class="big">최대 <em>3,000원</em><span class="br"> </span>혜택</div><div class="sub">알림받기 1,000원 할인<span class="br2"> · </span>리뷰 적립 최대 2,000원</div></div>
+</div></div><div class="grain"></div>
+<script>if(document.body.classList.contains('m')){document.querySelector('.br').outerHTML='<br>';document.querySelector('.br2').outerHTML='<br>'}</script></body></html>
