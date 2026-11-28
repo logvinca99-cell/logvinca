@@ -8,10 +8,10 @@ SetKeyDelay 40, 40
 SetMouseDelay 60
 
 ; ==========================================================
-;  셀업(SmartSellUp) 상품 자동 수집 v22  (v8 기반)
+;  셀업(SmartSellUp) 상품 자동 수집 v23  (v8 기반)
 ;  ---------------------------------------------------------
-;  수집 동작(주소 이동 → CAPTURE 찾기 → 대기 → 고정 오프셋 클릭 →
-;  중복팝업 No)은 v8 과 같은 순서, 같은 방식입니다.
+;  수집 동작은 v8 과 같은 순서(주소 이동 → CAPTURE 찾기 → 대기 → 고정 오프셋 클릭 →
+;  중복팝업 No)이고, 주소 이동 뒤 "새 페이지로 바뀌었는지" 확인하는 단계가 추가됐습니다.
 ;
 ;  조작 창
 ;   · 스토어 목록 : 스토어별 모은 주소 / 완료 / 실패 / 남음 / 상태
@@ -20,7 +20,10 @@ SetMouseDelay 60
 ;                   (이미 모은 스토어는 다시 모으지 않고 바로 이어서 수집)
 ;   · 주소만 모으기 : 수집 없이 주소만 모음
 ;   · "이미 모은 스토어도 주소 다시 모으기" 를 켜면 신상품을 추가로 모음
-;   · 속도 4단계 : "안전" 은 v8 과 똑같은 대기시간, "최고속" 은 ARMED 확인 생략
+;   · 속도 4단계 (보통이 기본). "최고속" 은 ARMED 확인 생략
+;   · 셀업 엑셀로 검증 : 셀업에서 내려받은 엑셀과 맞춰 보고, 완료로 적혔지만
+;     셀업에 없는 상품을 다시 수집 대상으로 돌림
+;   · 새 페이지로 바뀐 것(창 제목)을 확인한 뒤에만 버튼을 누름
 ;   · 속도 줄 끝의 [이동 · 대기 · 클릭후] 는 상품 하나에서 각 구간에 걸린 평균 초
 ;
 ;  파일 (같은 폴더)
@@ -58,14 +61,14 @@ MAX_CONSEC := 3       ; 연속 실패 몇 회에 쉬어갈지
 ; ---------- 속도 단계 ----------
 ; 조작 창의 "속도" 에서 고릅니다. 숫자를 바꾸면 그 단계의 속도가 바뀝니다.
 ;   1,2 상품간격(최소,최대)   3 ARMED 본 뒤 대기   4 클릭 후 감시 최대
-;   5 클릭 전 대기            6,7,8 주소 입력 대기 (^l, ^a, ^v 뒤)
+;   5 새 페이지에 CAPTURE 버튼이 보인 뒤 클릭까지 대기  ← 누락이 많으면 이 값을 올릴 것
+;   6,7,8 주소 입력 대기 (^l, ^a, ^v 뒤)
 ;   9 키 입력 간격            10 ARMED 이미지 확인 (1=함, 0=안 함)
-; ARMED 확인을 끄면 클릭 후 4번 시간만큼 중복 팝업만 살피고 바로 넘어갑니다.
 PRESETS := [
-    [3000, 6000, 1500, 8000, 1200, 300, 150, 300, 40, 1],   ; 1 안전 = v8 그대로
-    [1000, 2000, 1000, 4000, 1200, 150,  80, 150, 40, 1],   ; 2 보통
-    [ 300,  800,  700, 2500, 1000, 120,  60, 120, 25, 1],   ; 3 빠름
-    [   0,  200,  600,  700,  900,  60,  30,  60, 10, 0]    ; 4 최고속
+    [3000, 6000, 1500, 8000, 1200, 300, 150, 300, 40, 1],   ; 1 안전
+    [1000, 2000, 1000, 4000,  900, 150,  80, 150, 40, 1],   ; 2 보통
+    [ 400,  900,  700, 2500,  700, 120,  60, 120, 25, 1],   ; 3 빠름
+    [ 200,  400,  600,  800,  500,  60,  30,  60, 10, 0]    ; 4 최고속
 ]
 GAP_MIN := 0, GAP_MAX := 0, ARMED_EXTRA := 0, WATCH_MS := 0, SETTLE := 0
 NAV1 := 0, NAV2 := 0, NAV3 := 0, KEYD := 40, USE_ARMED := 1
@@ -77,6 +80,37 @@ USE_REGION := true
 REGION_PAD := 160
 lastX := 0
 lastY := 0
+
+; ---------- 페이지 전환 확인 ----------
+; 주소를 치고 Enter 를 눌러도 새 페이지가 뜨기 전까지는 이전 상품 화면과 노란 버튼이 그대로 남아 있다.
+; 그때 누르면 아무것도 수집되지 않는다 (v23 까지 누락의 원인).
+; 크롬 창 제목이 새 상품 이름으로 바뀐 것을 확인한 다음에만 버튼을 찾는다.
+PAGE_WAIT := 6000      ; 제목이 바뀌기를 기다리는 최대 ms
+PAGE_FALLBACK := 1500  ; 끝내 안 바뀌면(이름이 같은 상품 등) 이만큼 기다리고 진행
+
+; 셀업 엑셀(.xlsx) 안에서 수집URL 을 뽑는 파워셸 스크립트 ("셀업 엑셀로 검증" 버튼이 사용)
+VERIFY_PS := "
+(
+param([string]$xlsx, [string]$outFile)
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$pat = '>(https://(?:smartstore|brand)\.naver\.com/[A-Za-z0-9_\-]+/products/\d+)<'
+$set = New-Object 'System.Collections.Generic.HashSet[string]'
+$zip = [System.IO.Compression.ZipFile]::OpenRead($xlsx)
+foreach ($e in $zip.Entries) {
+  if ($e.FullName -ne 'xl/sharedStrings.xml' -and $e.FullName -notlike 'xl/worksheets/*.xml') { continue }
+  $rd = New-Object System.IO.StreamReader($e.Open(), [System.Text.Encoding]::UTF8)
+  $buf = New-Object char[] 1048576
+  $tail = ''
+  while (($n = $rd.Read($buf, 0, $buf.Length)) -gt 0) {
+    $t = $tail + (New-Object string($buf, 0, $n))
+    foreach ($m in [regex]::Matches($t, $pat)) { [void]$set.Add($m.Groups[1].Value) }
+    if ($t.Length -gt 400) { $tail = $t.Substring($t.Length - 400) } else { $tail = $t }
+  }
+  $rd.Close()
+}
+$zip.Dispose()
+[System.IO.File]::WriteAllLines($outFile, [string[]]@($set))
+)"
 
 ; ---------- 연속 실패 시 휴식 ----------
 REST_MIN  := 10       ; 쉬는 시간(분)
@@ -203,11 +237,12 @@ statDup := 0
 statFail := 0
 statArmed := 0
 phN := 0, phNav := 0, phLoad := 0, phWatch := 0   ; 구간별 소요시간 합계 (속도 진단용)
+statNoTitle := 0    ; 창 제목이 안 바뀌어 고정 대기로 넘어간 횟수
 
 ; ==========================================================
 ;  조작 창
 ; ==========================================================
-ui := Gui("+AlwaysOnTop", "셀업 자동 수집 v22")
+ui := Gui("+AlwaysOnTop", "셀업 자동 수집 v23")
 ui.SetFont("s9", "Malgun Gothic")
 ui.MarginX := 10
 ui.MarginY := 8
@@ -228,13 +263,14 @@ btnDel := ui.Add("Button", "x+6 w74 h38", "선택 삭제")
 btnAll := ui.Add("Button", "x+6 w74 h38", "전체 체크")
 
 ui.Add("Text", "xs y+10", "속도")
-ddSpeed := ui.Add("DropDownList", "x+8 yp-3 w150 Choose3", ["안전 (v8 과 동일)", "보통", "빠름", "최고속"])
+ddSpeed := ui.Add("DropDownList", "x+8 yp-3 w150 Choose2", ["안전", "보통", "빠름", "최고속"])
 chkRe   := ui.Add("Checkbox", "x+14 yp+3", "이미 모은 스토어도 주소 다시 모으기 (신상품 추가)")
 
-btnStart := ui.Add("Button", "xs y+10 w150 h32", "▶ 수집 시작 (F1)")
-btnHarv  := ui.Add("Button", "x+6 w130 h32", "주소만 모으기")
-btnPause := ui.Add("Button", "x+6 w136 h32", "⏸ 일시정지 (F4)")
-btnStop  := ui.Add("Button", "x+6 w136 h32", "■ 중단")
+btnStart := ui.Add("Button", "xs y+10 w128 h32", "▶ 수집 시작 (F1)")
+btnHarv  := ui.Add("Button", "x+6 w100 h32", "주소만 모으기")
+btnVerify := ui.Add("Button", "x+6 w128 h32", "셀업 엑셀로 검증")
+btnPause := ui.Add("Button", "x+6 w100 h32", "⏸ 일시정지")
+btnStop  := ui.Add("Button", "x+6 w90 h32", "■ 중단")
 
 ui.SetFont("s10 bold")
 txtStage := ui.Add("Text", "xs y+12 w570", "대기 중")
@@ -249,6 +285,7 @@ btnStart.OnEvent("Click", (*) => StartRun(false, "run"))
 btnHarv.OnEvent("Click", (*) => StartRun(false, "harvest"))
 btnPause.OnEvent("Click", (*) => TogglePause())
 btnStop.OnEvent("Click", (*) => RequestStop())
+btnVerify.OnEvent("Click", (*) => VerifyExcel())
 btnAdd.OnEvent("Click", (*) => AddStores())
 btnDel.OnEvent("Click", (*) => DelStores())
 btnAll.OnEvent("Click", (*) => ToggleAll())
@@ -307,7 +344,7 @@ InitStores() {
                 h.date := p[3]
             if (p.Length >= 4 && Trim(p[4]) != "")
                 h.state := Trim(p[4])
-            ; 5번째 칸이 2 가 아니면 v22 이전 방식(1쪽 80개만 읽힘)으로 모은 것 → 다시 모은다
+            ; 5번째 칸이 2 가 아니면 v23 이전 방식(1쪽 80개만 읽힘)으로 모은 것 → 다시 모은다
             if !(p.Length >= 5 && Trim(p[5]) = "2")
                 h.state := "partial"
             harv[Trim(p[1])] := h
@@ -479,6 +516,83 @@ SaveHarv() {
 }
 
 ; ==========================================================
+;  셀업 엑셀로 검증
+;   셀업에서 내려받은 엑셀의 "수집URL" 과 done_urls.txt 를 맞춰 본다.
+;   · 완료로 적혀 있는데 셀업에 없는 주소 → done_urls.txt 에서 빼서 다시 수집 대상으로
+;   · 셀업에 있는데 완료에 없는 주소     → 완료로 추가 (다시 들어가지 않게)
+;   엑셀에 한 건도 없는 스토어는 건드리지 않는다 (일부만 내보낸 엑셀 대비)
+; ==========================================================
+VerifyExcel() {
+    if running {
+        Say("작업 중에는 검증할 수 없습니다. 중단한 뒤 눌러 주세요.")
+        return
+    }
+
+    ui.Opt("+OwnDialogs")
+    path := FileSelect(1, , "셀업에서 내려받은 엑셀 파일을 고르세요", "엑셀 (*.xlsx)")
+    if (path = "")
+        return
+
+    ps  := A_Temp "\sellup_verify.ps1"
+    out := A_Temp "\sellup_captured.txt"
+    try FileDelete ps
+    try FileDelete out
+    FileAppend VERIFY_PS, ps, "UTF-8"
+
+    SetStage("엑셀 읽는 중...")
+    try RunWait('powershell.exe -NoProfile -ExecutionPolicy Bypass -File "' ps '" "' path '" "' out '"', , "Hide")
+    cap := LoadLines(out, false)
+    if (cap.Count = 0) {
+        SetStage("대기 중")
+        Say("엑셀에서 수집URL 을 찾지 못했습니다. 셀업에서 내려받은 .xlsx 파일인지 확인하세요.")
+        return
+    }
+
+    ; 엑셀에 들어 있는 스토어
+    capStores := Map()
+    for u, _ in cap
+        capStores[SubStr(u, 1, InStr(u, "/products/") - 1)] := true
+
+    ; 완료 목록을 다시 쓴다
+    kept := Map()
+    buf := ""
+    missing := 0
+    if FileExist(DONEFILE) {
+        for line in StrSplit(FileRead(DONEFILE, "UTF-8"), "`n", "`r") {
+            line := Trim(line)
+            if (line = "" || kept.Has(line))
+                continue
+            st := SubStr(line, 1, InStr(line, "/products/") - 1)
+            if (capStores.Has(st) && !cap.Has(line)) {
+                missing++
+                continue
+            }
+            kept[line] := true
+            buf .= line "`n"
+        }
+    }
+    added := 0
+    for u, _ in cap {
+        if !kept.Has(u) {
+            kept[u] := true
+            buf .= u "`n"
+            added++
+        }
+    }
+
+    if FileExist(DONEFILE)
+        FileCopy DONEFILE, A_ScriptDir "\done_urls_backup.txt", true
+    try FileDelete DONEFILE
+    FileAppend buf, DONEFILE, "UTF-8"
+
+    RefreshStats()
+    UpdateAllRows()
+    SetStage("검증 완료")
+    Say("=== 검증 : 셀업 엑셀 " cap.Count "개 / 누락 " missing "개를 다시 수집 대상으로 / 완료에 추가 " added "개 ===")
+    Say("이전 완료 목록은 done_urls_backup.txt 에 보관했습니다. 수집 시작을 누르면 누락분을 다시 수집합니다.")
+}
+
+; ==========================================================
 ;  시작 / 일시정지 / 중단
 ; ==========================================================
 StartRun(fromHotkey, mode) {
@@ -525,7 +639,7 @@ StartRun(fromHotkey, mode) {
     stopReq := false
     statStart := 0
     statDone := 0, statDup := 0, statFail := 0, statArmed := 0
-    btnPause.Text := "⏸ 일시정지 (F4)"
+    btnPause.Text := "⏸ 일시정지"
 
     WinGetPos &bx, &by, &bw, &bh, "ahk_id " browserHwnd
     Say("=== " (mode = "run" ? "수집 시작" : "주소만 모으기") " / 스토어 " jobStores.Length "곳 / 속도 " ddSpeed.Text
@@ -539,7 +653,7 @@ TogglePause() {
     if !running
         return
     paused := !paused
-    btnPause.Text := paused ? "▶ 계속 (F4)" : "⏸ 일시정지 (F4)"
+    btnPause.Text := paused ? "▶ 계속" : "⏸ 일시정지"
     Say(paused ? "일시정지 (지금 하던 상품까지 처리하고 멈춥니다)" : "계속")
 }
 
@@ -582,10 +696,10 @@ Wait(ms) {
 ;  전체 흐름 : 체크한 스토어마다  (필요하면) 주소 모으기 → 상품 수집
 ; ==========================================================
 RunAll() {
-    global running, phN, phNav, phLoad, phWatch
+    global running, phN, phNav, phLoad, phWatch, statNoTitle
 
     SetKeyDelay KEYD, KEYD
-    phN := 0, phNav := 0, phLoad := 0, phWatch := 0
+    phN := 0, phNav := 0, phLoad := 0, phWatch := 0, statNoTitle := 0
 
     try {
         known := LoadLines(URLFILE, false)
@@ -636,7 +750,7 @@ RunAll() {
     SetStage(stopReq ? "중단됨 (다시 시작하면 이어서 합니다)" : "완료")
     txtItem.Text := ""
     Say("=== " (stopReq ? "중단" : "완료") " : 수집 " statDone " / 중복 " statDup " / 실패 " statFail
-      . " / ARMED " statArmed " ===")
+      . " / 제목 미확인 " statNoTitle " ===")
     if !stopReq
         SoundBeep 880, 300
 }
@@ -813,7 +927,7 @@ RunLoop(store) {
 
 ; 반환값 : 0=실패 / 1=수집실행(ARMED 미확인) / 2=ARMED 확인 / 3=중복이라 건너뜀
 Collect(url, idx) {
-    global phN, phNav, phLoad, phWatch
+    global phN, phNav, phLoad, phWatch, statNoTitle
 
     loop 3 {
         ; 늦게 뜬 중복 팝업이 남아 있으면 먼저 닫는다 (안 닫으면 이후 수집이 전부 무시됨)
@@ -822,10 +936,18 @@ Collect(url, idx) {
         if !FocusBrowser()
             return 0
 
+        oldTitle := WinGetTitle("ahk_id " browserHwnd)
         t0 := A_TickCount
         if !GotoUrl(url)
             return 0
         t1 := A_TickCount
+
+        ; ★ 새 페이지로 실제로 바뀔 때까지 기다린다 (이전 페이지의 버튼을 누르지 않도록)
+        if !WaitNewPage(oldTitle, PAGE_WAIT) {
+            statNoTitle++
+            WriteLog(idx " [정보] 창 제목이 바뀌지 않음 → " PAGE_FALLBACK "ms 대기 후 진행")
+            Sleep PAGE_FALLBACK
+        }
 
         if !WaitImage("capture.png", LOAD_WAIT) {
             Say(idx " [경고] 로딩 확인 실패 → 재시도")
@@ -840,8 +962,13 @@ Collect(url, idx) {
 
         pos := FindImage("capture.png")
         if !pos {
-            Say(idx " [경고] 클릭 직전 버튼 소실 → 재시도")
-            continue
+            WriteLog(idx " [경고] 클릭 직전 버튼 소실 → 다시 기다림")
+            if !WaitImage("capture.png", 5000)
+                continue
+            Sleep SETTLE
+            pos := FindImage("capture.png")
+            if !pos
+                continue
         }
 
         FocusBrowser()
@@ -856,6 +983,19 @@ Collect(url, idx) {
         return r
     }
     return 0
+}
+
+; 크롬 창 제목이 이전 상품과 다른 "진짜 제목" 으로 바뀔 때까지 기다린다.
+; 로딩 중에는 제목 자리에 주소(smartstore.naver.com/...)가 보이므로 그것은 건너뛴다.
+WaitNewPage(oldTitle, ms) {
+    endT := A_TickCount + ms
+    while (A_TickCount < endT) {
+        t := WinGetTitle("ahk_id " browserHwnd)
+        if (t != "" && t != oldTitle && !InStr(t, "naver.com/") && !InStr(t, "제목 없음") && !InStr(t, "Untitled"))
+            return true
+        Sleep 40
+    }
+    return false
 }
 
 DoCapture(c) {
@@ -1016,7 +1156,7 @@ WaitImage(file, timeout) {
     while (A_TickCount < endT) {
         if FindImage(file)
             return true
-        Sleep 350
+        Sleep 80
     }
     return false
 }
