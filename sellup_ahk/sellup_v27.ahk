@@ -2081,16 +2081,16 @@ ConfirmStart(url) {
         id := ""
         if RegExMatch(url, "/products/(\d+)", &m)
             id := m[1]
-        return {kind: "url", id: id, base: 0, already: (id = "" || LogHas(id))}
+        return {kind: "url", id: id, sig: 0, already: (id = "" || LogHas(id))}
     }
     WaitQuietRegion()
-    return {kind: "pix", id: "", base: SigRegion(), already: false}
+    return {kind: "pix", id: "", sig: SigRegion(), already: false}
 }
 
 ConfirmCheck(tok) {
     if (tok.kind = "url")
         return LogHas(tok.id)
-    if (SigRegion() != tok.base) {
+    if (SigRegion() != tok.sig) {
         WaitQuietRegion()
         return true
     }
