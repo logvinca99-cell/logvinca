@@ -15,7 +15,7 @@ const MAX_H = 2000;           // 장당 최대 세로(px, 출력 기준)
 const SCALE = 1000 / 860;     // 860px 디자인 → 가로 1000px 출력
 
 const jobs = [
-  { file: 'bottom4.html', out: 'nextblack_bottom', width: 860, scale: SCALE, split: true },
+  { file: 'bottomB.html', out: 'nextblack_bottom', width: 860, scale: SCALE, split: true },
 ];
 
 function compress(file) {

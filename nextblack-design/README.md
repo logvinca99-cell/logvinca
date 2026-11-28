@@ -47,3 +47,10 @@
 - 상단 `src/top4.html` → `output/nextblack4_top.png` (2주 안내를 금색 띠로)
 - 하단 `src/bottom4.html` + `src/nb4_page.css` (요약 3칸·문자 상담을 금색 바탕으로)
 - 스토어 `src/s4_*.html` + `src/store4.css` → `output/store4/` (`node render_store4.js`)
+
+## 5차 최종 = B안 (라임 + 검은 고양이) — "검은 바탕 싫고 특이하고 재밌게"
+- 컬러: 라임 #D7FF3E / 검정 #0B0B0B / 분홍 포인트 #FF8FB1 (리뷰왕 배너 바탕) / 흰 카드
+- 캐릭터: `src/nbcat.js` (peek 빼꼼 · happy 웃음 · crown 왕관 · face 프로필)
+- 효과: 퍼지는 원 무늬 / 종이 결 / 카드 그림자, 강조는 검정 칸 라임 글자 + 라임 형광펜
+- 상단 `src/topB.html`, 워터마크 `src/wmB.html`, 스토어 `src/sB_*.html` → `node render_storeB.js`
+- 하단 `src/bottomB.html` + `src/nbB_page.css` → `node render_page.js` (6장)
