@@ -159,6 +159,8 @@ DEFAULTS = {
     # 상세 이미지 주소가 이미 네이버 이미지 서버(pstatic.net)면 그대로 둠 (시간·용량 크게 절약)
     "keep_pstatic_detail_images": True,
     "detail_video": "keep",
+    # 상세 동영상 열림 확인: 수집처에서 지워졌거나 막힌(403·404·410·AccessDenied) 동영상만 올릴 때 뺌 (열림·모름은 그대로)
+    "video_check": True,
     # 상세 옵션표 모양 (어느 쪽이든 늘 2열 표): strong = 제목 색 띠 + 옵션 이름 굵게 + 색 테두리, basic = 원본 모양
     "option_table_style": "strong",
     "option_table_color": "#1F2937",

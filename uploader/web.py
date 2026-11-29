@@ -12,7 +12,7 @@ import uuid
 from flask import Flask, Response, jsonify, request, send_from_directory
 
 from . import custom
-from . import VERSION, activity, adopt, aiwords, baseprice, bulkedit, srcedit, chem, chrome, clean, eye, excel, mail, nvstate, srctags, ctxkw, templates, trash, config, convert, engine, inventory, keywords, lexicon, naver, optimage, orders, watermark
+from . import VERSION, activity, adopt, aiwords, baseprice, bulkedit, srcedit, chem, chrome, clean, eye, excel, mail, nvstate, srctags, ctxkw, templates, trash, config, convert, engine, inventory, keywords, lexicon, naver, optimage, orders, videocheck, watermark
 from .db import DB
 from .tasks import Tasks
 
@@ -261,6 +261,8 @@ def create_app(db=None):
         opts = {k: request.form.get(k, "1") == "1" for k in ("price", "code", "info", "store_tag")}
         opts["tags"] = request.form.get("tags") or ""
         opts["skip_img_dup"] = request.form.get("img_dup") == "drop"
+        opts["eye"] = request.form.get("eye") == "1"          # 수집 상품 넣기 → 상세 정리: 검수 완료로 넣기
+        opts["mode"] = request.form.get("mode") or ""         # ready: 이름 완성 상품 넣기 → 상세 정리
 
         def job(**kw):
             try:
@@ -286,18 +288,81 @@ def create_app(db=None):
     @app.post("/api/clean/<int:bid>/tags")
     def clean_tags(bid):
         b = body()
-        return jsonify(clean.set_batch_tags(db, bid, b.get("tags"), b.get("store_tag", True)))
+        return jsonify(clean.set_batch_tags(db, bid, b.get("tags"), b.get("store_tag", True), b.get("remove")))
+
+    @app.get("/api/clean/last_tags")
+    def clean_last_tags():
+        return jsonify({"tags": clean.last_tags(db)})
 
     @app.get("/api/clean/batches")
     def clean_batches():
-        return jsonify(clean.batches(db))
+        return jsonify(clean.batches(db, 200 if request.args.get("done") == "1" else 50, done=request.args.get("done") == "1"))
 
     @app.get("/api/clean/<int:bid>")
     def clean_batch(bid):
-        b = db.one("SELECT * FROM clean_batch WHERE id=?", (bid,))
+        b = db.one(f"SELECT {clean.BATCH_COLS} FROM clean_batch WHERE id=?", (bid,))
         if not b:
             return fail("정리함 묶음이 없습니다.", 404)
-        return jsonify({**b, "counts": clean.counts(db, bid)})
+        return jsonify({**b, "done": bool(b["done_at"]), "counts": clean.counts(db, bid)})
+
+    @app.post("/api/clean/<int:bid>/finish")
+    def clean_finish(bid):
+        try:
+            clean.finish(db, bid)
+        except ValueError as e:
+            return fail(str(e))
+        return jsonify({"ok": True})
+
+    @app.post("/api/clean/<int:bid>/reopen")
+    def clean_reopen(bid):
+        try:
+            clean.reopen(db, bid)
+        except ValueError as e:
+            return fail(str(e))
+        return jsonify({"ok": True})
+
+    @app.get("/api/clean/<int:bid>/videos")
+    def clean_videos(bid):
+        """이 묶음 상세 동영상의 열림·막힘·모름 (막힌 것은 수집 날짜별)."""
+        cfg = config.load()
+        return jsonify({**videocheck.stats(db, clean.video_urls(db, bid)), "enabled": videocheck.enabled(cfg),
+                        "removing": cfg.get("detail_video") == "remove"})
+
+    @app.post("/api/clean/<int:bid>/videos/recheck")
+    def clean_videos_recheck(bid):
+        """[지금 다시 확인]: 7일 기다리지 않고 이 묶음 동영상을 모두 다시 확인."""
+        urls = clean.video_urls(db, bid)
+        if not urls:
+            return fail("이 묶음 상세에 확인할 동영상이 없습니다.")
+        try:
+            return jsonify({"task": tasks.start("clean_video", f"상세 정리 · 동영상 다시 확인 · 묶음 #{bid}",
+                                                lambda **kw: {"checked": videocheck.ensure_checked(db, urls, force=True, **kw), "batch_id": bid})})
+        except RuntimeError as e:
+            return fail(str(e))
+
+    _CLEAN_EDIT = __import__("re").compile(r"^/api/clean/(?:(\d+)/(?:send|apply|common/remove|category|chem|tags)|item/(\d+)/(?:detail|revert)|items/(?:delete|restore|chem)|phones/remove)$")
+
+    @app.before_request
+    def clean_done_guard():
+        """끝난 묶음은 보기만 (고치기·넣기·반영은 [다시 열기] 뒤에) — 다른 묶음과 섞이지 않게."""
+        if request.method != "POST" or not request.path.startswith("/api/clean/"):
+            return None
+        m = _CLEAN_EDIT.match(request.path)
+        if not m:
+            return None
+        bid = int(m.group(1)) if m.group(1) else None
+        if bid is None:
+            iid = int(m.group(2)) if m.group(2) else None
+            if iid is None:
+                b = body()
+                ids = b.get("ids") or [p.get("id") for p in (b.get("picks") or []) if isinstance(p, dict)]
+                iid = int(ids[0]) if ids and str(ids[0]).isdigit() else None
+            if iid is None:
+                return None
+            bid = (db.one("SELECT batch_id FROM clean_item WHERE id=?", (iid,)) or {}).get("batch_id")
+        if bid and clean.is_done(db, bid):
+            return fail(f"끝난 묶음 #{bid}입니다 — 보기만 할 수 있어요. 고치려면 [다시 열기]를 누르세요.")
+        return None
 
     @app.get("/api/clean/<int:bid>/items")
     def clean_items(bid):
@@ -427,11 +492,20 @@ def create_app(db=None):
 
     @app.post("/api/clean/from_sources")
     def clean_from_sources():
-        """원본 상품·복사본 화면에서 고른 원본 → 상세 정리 새 묶음 (상세만 정리해 [원본에 반영])."""
+        """원본 상품·복사본 화면에서 고른 원본 → 상세 정리 새 묶음 (상세만 정리해 [원본에 반영]). 작업으로 돌려 바로 진행 창을 보여 줌."""
+        t0 = time.time()
         sids = _ctx_sources(body())
+        if not sids:
+            return fail("고른 원본이 없습니다.")
+        pick_s = time.time() - t0
+
+        def job(progress=None, should_stop=None):
+            r = clean.from_sources(db, sids, progress=progress, should_stop=should_stop)
+            r["pick_seconds"] = round(pick_s, 2)
+            return r
         try:
-            return jsonify(clean.from_sources(db, sids))
-        except ValueError as e:
+            return jsonify({"task": tasks.start("clean_from", f"상세 정리로 보내기 · 원본 {len(sids):,}개", job), "total": len(sids)})
+        except RuntimeError as e:
             return fail(str(e))
 
     @app.post("/api/clean/<int:bid>/apply_preview")
@@ -1387,6 +1461,7 @@ def create_app(db=None):
         try:
             cfg = config.load()
             row, _ = runner._banner().strip_row(row)
+            row, _ = videocheck.strip_row(db, row, cfg, check=False)   # 막힌 동영상도 올릴 때처럼 뺌 (저장된 확인 결과로)
             look = convert.option_look(cfg, None)
             opt_urls = []
             for box in convert.option_boxes(row, cfg, None):
@@ -2291,6 +2366,7 @@ def create_app(db=None):
         row = db.source_row(l["source_id"])
         try:   # 기억한 배너(다른 스토어 상하단)는 올릴 때처럼 빼고 보여 줌 (원본은 그대로)
             row, _ = runner._banner().strip_row(row)
+            row, _ = videocheck.strip_row(db, row, cfg, check=False)
         except Exception:  # noqa: BLE001 - 미리보기만
             pass
         cats = naver.cached_categories() or {}

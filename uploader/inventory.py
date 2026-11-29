@@ -184,7 +184,10 @@ def import_products(db, fileobj, filename, progress=None, should_stop=None, src_
     try:   # 넣은 원본의 상하단 자리 그림 해시를 뒤에서 미리 받아 둠 (상세 정리 그림 비교가 바로 나오게)
         from . import banner
         sids = sorted(set(refs.values()))
-        banner.prefetch_async(db, [(db.source_row(s) or {}).get("상세설명") for s in sids[:20000]])
+        hs = [(db.source_row(s) or {}).get("상세설명") for s in sids[:20000]]
+        banner.prefetch_async(db, hs)
+        from . import videocheck   # 동영상 열림도 뒤에서 미리 확인 (등록할 때 기다리지 않게)
+        videocheck.prefetch_async(db, hs)
     except Exception:  # noqa: BLE001
         pass
     return st

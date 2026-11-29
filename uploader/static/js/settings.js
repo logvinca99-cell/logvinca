@@ -77,6 +77,7 @@ const SETTING_SECTIONS = [
     ["reupload_detail_images", "상세페이지 이미지도 네이버 서버에 올림", "check"],
     ["keep_pstatic_detail_images", "상세 이미지가 이미 네이버 이미지 서버(pstatic.net) 주소면 그대로 둠 (시간 크게 절약)", "check"],
     ["detail_video", "상세페이지 동영상", "select", { options: [["keep", "원래 주소 그대로 둠"], ["remove", "지우고 등록"]] }],
+    ["video_check", "상세 동영상 열림 확인 — 수집처에서 지워졌거나 막힌(403·404) 동영상만 빼고 올림 (열리는 것·모르는 것은 그대로, 막힌 기록은 7일 뒤 다시 확인)", "check"],
     ["detail_bad_image", "상세 속 이미지를 못 받거나 그림이 아닐 때 (WEBP·AVIF 등 형식은 자동으로 JPG로 바꿈)", "select", { options: [["skip", "그 한 장만 빼고 올림"], ["fail", "그 상품 실패로 둠"]] }],
     ["option_table_style", "상세 옵션표 모양 (2열 그림으로 만들어 올림 · 스토어 템플릿에서 스토어마다 따로)", "select", { options: OPT_STYLES }],
     ["option_table_color", "옵션표 강조색 (공통)", "color", { hint: "스토어 템플릿에서 스토어마다 따로 고를 수 있음" }],

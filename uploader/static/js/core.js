@@ -531,6 +531,8 @@ const App = {
         + (r.rule_imgs ? ` · 기억한 공통 이미지 뺌 ${num(r.rule_imgs)}장` : "") + " · 상세 정리 화면에서 이어서",
       clean_chem: () => `생활화학 판정 끝: 인증 대상 카테고리 상품 ${num(r.target)}개 · 물건 ${num(r.tool)} · 화학제품 ${num(r.chemical)} · 애매 ${num(r.unclear)}`
         + (r.chemical + r.unclear ? " (보류 목록에서 검수)" : "") + (r.error ? ` · ${r.error}` : ""),
+      clean_from: () => `상세 정리로 보내기 끝: 원본 ${num(r.total)}개 → 묶음 #${r.batch_id}` + (r.moved ? ` · 다른 진행 중 묶음에서 옮겨 옴 ${num(r.moved)}개` : ""),
+      clean_video: () => `동영상 다시 확인 끝: ${num(r.checked)}개 확인 (상세 정리 '동영상 확인'에서 결과)`,
       clean_send: () => `원본 상품으로 넣기 끝: 새 원본 ${num(r.added)}개` + (r.dup ? ` · 상품명 중복이라 안 넣음 ${num(r.dup)}개 (정리함에 남음)` : "")
         + (r.invalid ? ` · 검사 오류 ${num(r.invalid)}개 (원본 상품 화면에서 확인)` : "") + " · 이어서 상품명 변경 → 복사",
       chem: () => `생활화학 판정 끝: 물건 ${num(r.tool)}개(인증 대상 아님으로 올림) · 화학제품 ${num(r.chemical)}개(보류) · 애매 ${num(r.unclear)}개`
@@ -851,18 +853,82 @@ const App = {
     const ready = mode === "ready";
     this.openModal({
       title: ready ? "이름 완성 상품 넣기" : "수집 상품 넣기",
-      body: `<p><b>${esc(file.name)}</b> → 원본. ${ready
+      body: `<p><b>${esc(file.name)}</b> → <b>상세 정리</b> → 원본. ${ready
           ? "파일 상품명(이미 바꿔 둔 이름)이 업스타 기준상품명이자 <b>후보상품명①번</b>이 됩니다 — 복사하면 바로 올릴 준비(AI 비용 없음)."
           : "파일 상품명은 <b>타스토어 원본 상품명</b>으로 두고, 올릴 이름은 AI 키워드로 만듭니다."}
           상품명이 완전히 같은 원본${ready ? "이나 이미 쓰는 상품명" : ""}은 넣지 않습니다.</p>
+        <p class="small muted" style="margin:0 0 8px">파일은 먼저 <b>상세 정리</b> 새 묶음이 되고, 화면이 상세 정리로 넘어갑니다 — 공통 이미지(다른 스토어 배너)·전화번호 등을 정리한 뒤
+          맨 아래 <b>[원본 상품으로 넣기]</b>를 누르면 원본이 됩니다. 기억한 배너·추적 그림 빼기는 어느 길이든 똑같이 합니다.</p>
         ${this.tagFields("is", { value: ymdToday() })}
-        <label class="check"><input type="checkbox" id="is-eye"><span><b>검수 완료로 넣기</b> <span class="muted small">(이미 검수한 파일일 때만 — 끄면 업스타 눈검수 뒤에 올라감)</span></span></label>`,
+        <label class="check"><input type="checkbox" id="is-eye"><span><b>검수 완료로 넣기</b> <span class="muted small">(이미 검수한 파일일 때만 — 끄면 업스타 눈검수 뒤에 올라감)</span></span></label>
+        <details class="small" id="is-fix" style="margin-top:6px"><summary>상세 정리에서 올릴 때 자동으로 (기본: 모두 켬)</summary>
+          <label class="check"><input type="checkbox" id="is-o-price" checked><span>가격을 <b>손님 가격 한 칸</b>으로 (판매가 − 할인가, 할인가 비움)</span></label>
+          <label class="check"><input type="checkbox" id="is-o-code" checked><span>상품코드(판매자코드) 비우기</span></label>
+          <label class="check"><input type="checkbox" id="is-o-info" checked><span>브랜드·제조사·모델명·원산지 '상세페이지 참조'</span></label></details>
+        <label class="check small" style="margin-top:8px"><input type="checkbox" id="is-skip"><span>상세 정리 건너뛰고 바로 넣기 <span class="muted">(예전처럼 바로 원본으로)</span></span></label>`,
       buttons: [{ label: "취소" }, { label: "확인해 보기", primary: true, noConfirm: true, onClick: () => {
-        this.upload("/api/sources/import", file, { ...this.tagValues("is"), always: "1", mode, eye: $("#is-eye").checked ? "1" : "0" });
+        const extra = { ...this.tagValues("is"), always: "1", mode, eye: $("#is-eye").checked ? "1" : "0" };
         this._srcTags = null;
+        if ($("#is-skip").checked) { this.upload("/api/sources/import", file, extra); return; }
+        for (const k of ["price", "code", "info"]) extra[k] = $(`#is-o-${k}`).checked ? "1" : "0";
+        this.upload("/api/clean/import", file, extra).then((r) => {
+          if (!r?.task) return;
+          setTimeout(() => this.taskModal(r.task, {
+            title: `${ready ? "이름 완성 상품 넣기" : "수집 상품 넣기"} → 상세 정리`,
+            doneText: (t) => `상세 정리 묶음 #${t.result.batch_id}를 만들었습니다 — 정리 중 ${num(t.result.total)}개`
+              + (t.result.dup ? ` · 상품명 중복이라 안 넣음 ${num(t.result.dup)}개` : "") + (t.result.img_skipped ? ` · 대표 이미지 겹쳐서 버림 ${num(t.result.img_skipped)}개` : ""),
+            go: (t) => this.goClean(t.result.batch_id), goLabel: "상세 정리 화면으로 가기", autoGo: true,
+          }), 60);
+        });
       } }],
     });
     this.bindTagFields("is");
+    this.api("/api/clean/last_tags").then((d) => { const i = $("#is-tags"); if (i && d.tags?.length) i.value = d.tags.join(", "); }).catch(() => {});
+  },
+
+  goClean(bid) {
+    this._cleanBid = bid;
+    if (location.hash === "#clean") this.emit("clean-open", bid); else location.hash = "#clean";
+  },
+
+  /* 작업 진행 창: 바로 열리고 n/N 진행, 끝나면 결과·[바로 가기], 실패하면 이유 (닫으면 오른쪽 아래 알림으로) */
+  taskModal(tid, { title, doneText, go, goLabel = "", autoGo = false } = {}) {
+    this._rnQuiet = this._rnQuiet || new Set();
+    this._rnQuiet.add(tid);
+    let alive = true;
+    this.openModal({
+      title, buttons: [{ label: "닫기" }],
+      body: `<div id="tm-box"><p><span class="spin"></span> <span id="tm-msg">시작하는 중…</span></p><div class="bar"><div class="bar-indef" id="tm-bar"></div></div>
+        <p class="small muted" style="margin:8px 0 0">창을 닫아도 작업은 계속됩니다 (오른쪽 아래에서 진행 상황).</p></div>`,
+      onClose: () => { if (alive) { alive = false; this._rnQuiet.delete(tid); } },
+    });
+    const tick = async () => {
+      if (!alive) return;
+      let t;
+      try { t = (await this.api("/api/tasks")).find((x) => x.id === tid); } catch (e) { /* 다음에 */ }
+      if (!alive) return;
+      if (!t || t.status === "running") {
+        if (t) {
+          $("#tm-msg").textContent = (t.message || "진행 중…") + (t.total && !/\d\/\d/.test(t.message || "") ? ` · ${num(t.done)}/${num(t.total)}` : "");
+          const bar = $("#tm-bar");
+          if (bar && t.total) { bar.className = "bar-ok"; bar.style.width = `${Math.min(100, (t.done / t.total) * 100)}%`; }
+        }
+        setTimeout(tick, 400);
+        return;
+      }
+      alive = false;
+      this.taskSeen[tid] = t.status;
+      this.emit("task-done", t);
+      if (t.status === "done" && go && autoGo) { this.closeModal(); go(t); this.toast(doneText ? doneText(t) : this.taskMsg(t)); return; }
+      const ok = t.status === "done";
+      this.openModal({
+        title,
+        body: ok ? `<p>${esc(doneText ? doneText(t) : this.taskMsg(t))}</p>`
+          : `<div class="notice warn"><b>${t.status === "stopped" ? "중단됨" : "실패"}</b>${t.error ? ` — ${esc(t.error)}` : ""}</div>`,
+        buttons: [{ label: "닫기" }, ...(ok && go ? [{ label: goLabel || "바로 가기", primary: true, noConfirm: true, onClick: () => { go(t); } }] : [])],
+      });
+    };
+    tick();
   },
 
   // ── 등록 진행 상황
@@ -1336,12 +1402,20 @@ const App = {
   /* 이미 들어온 원본의 상세 정리: 고른 원본(복사본이면 그 원본)을 상세 정리 새 묶음으로 → 상세만 정리해 [원본에 반영] */
   async sendToClean(target, what) {
     if (!await this.yes("상세 정리로 보내기", `${what}을(를) 상세 정리로 보냅니다.\n상세 정리에서 공통 이미지(다른 스토어 배너)·전화번호·상세를 정리한 뒤 [원본에 반영]을 누르면 원본 상세만 바뀌고, 판매 중 복사본은 네이버 상세만 바꿉니다(지우지 않음 — 상품번호·리뷰 그대로). 상품명·가격·옵션은 그대로입니다.`, { label: "보내기" })) return;
-    try {
-      const r = await this.api("/api/clean/from_sources", { json: target });
-      this.toast(`원본 ${num(r.total)}개를 상세 정리로 보냈습니다` + (r.rule_imgs ? ` (기억한 공통 이미지 ${num(r.rule_imgs)}장은 미리 뺌)` : ""));
-      this._cleanBid = r.batch_id;
-      location.hash = "#clean";
-    } catch (e) { this.toast(e.message, true); }
+    await new Promise((r) => setTimeout(r, 0));   // 확인 창이 다 닫힌 뒤에 진행 창을 엶
+    this.openModal({ title: "상세 정리로 보내기", body: '<p><span class="spin"></span> 고른 원본을 모으는 중…</p>', buttons: [{ label: "닫기" }] });
+    let r;
+    try { r = await this.api("/api/clean/from_sources", { json: target }); } catch (e) {
+      this.openModal({ title: "상세 정리로 보내기", body: `<div class="notice warn"><b>보내지 못했습니다</b> — ${esc(e.message)}</div>`, buttons: [{ label: "닫기" }] });
+      return;
+    }
+    this.taskModal(r.task, {
+      title: `상세 정리로 보내기 · 원본 ${num(r.total)}개`,
+      doneText: (t) => `원본 ${num(t.result.total)}개를 상세 정리 묶음 #${t.result.batch_id}로 보냈습니다`
+        + (t.result.rule_imgs ? ` · 기억한 공통 이미지 ${num(t.result.rule_imgs)}장은 미리 뺌` : "")
+        + (t.result.moved ? ` · 다른 진행 중 묶음에 있던 ${num(t.result.moved)}개는 이 묶음으로 옮김` : ""),
+      go: (t) => this.goClean(t.result.batch_id), goLabel: "상세 정리 화면으로 가기",
+    });
   },
 
   async eyeSet(target, done, what, after) {
@@ -1545,15 +1619,14 @@ const App = {
         <p class="muted small">수집 상품: 셀업 양식 엑셀(타스토어 원본 상품명). 상품명이 완전히 같은 원본이 이미 있으면 넣지 않습니다(덮어쓰지 않음). 이름을 이미 바꾼 파일은 원본 상품 화면의 [이름 완성 상품 넣기]로.<br>
         상품명: 외부 AI 도구 등에서 만든 새 상품명 파일. 판매자코드(또는 업스타 기준상품명) 열과 상품명 열이 있어야 합니다.<br>
         판매 이력: 아바닛 등 주문 수집 웹에서 내려받은 주문 파일. 판매된 복사본은 최신화·내리기에서 빠집니다.</p>
-        <div class="card pad" style="margin-top:8px"><div class="small" style="margin-bottom:4px"><b>수집 상품으로</b> 넣을 때 붙일 태그</div>${this.tagFields("af", { value: ymdToday() })}</div>`,
+        `,
       buttons: [
         { label: "취소" },
         { label: "판매 이력으로", onClick: () => this.upload("/api/orders/import", file) },
         { label: "상품명 후보로", onClick: () => this.upload("/api/names/import", file) },
-        { label: "수집 상품으로", primary: true, onClick: () => { this.upload("/api/sources/import", file, this.tagValues("af")); this._srcTags = null; } },
+        { label: "수집 상품으로", primary: true, noConfirm: true, onClick: () => { setTimeout(() => this.importSources(file), 0); } },
       ],
     });
-    this.bindTagFields("af");
   },
 
   bind() {

@@ -12,7 +12,7 @@ import os
 import re
 import time
 
-from . import banner, config, convert, excel, srctags
+from . import banner, config, convert, excel, srctags, videocheck
 from .db import pack, unpack
 
 REFER = "상세페이지 참조"
@@ -61,7 +61,15 @@ CREATE TABLE IF NOT EXISTS clean_rule (
 
 NEW_COLUMNS = {"clean_batch": [("tags", "TEXT NOT NULL DEFAULT ''"), ("store_tag", "INTEGER NOT NULL DEFAULT 1"),
                                # excel: 셀업 엑셀을 올림(→ 원본 상품으로 넣기) · sources: 업스타 원본에서 가져옴(→ 원본에 반영, 상세만)
-                               ("kind", "TEXT NOT NULL DEFAULT 'excel'")]}
+                               ("kind", "TEXT NOT NULL DEFAULT 'excel'"),
+                               # 끝난 묶음(다 넣음·다 반영함·[묶음 끝내기]) — 목록에서 숨기고 '지난 묶음'으로
+                               ("done_at", "REAL NOT NULL DEFAULT 0"),
+                               # 원본에서 가져온 묶음: [원본에 반영] 때 원본 출처 태그에서 뺄 태그 (tags = 더할 태그)
+                               ("tags_rm", "TEXT NOT NULL DEFAULT ''"),
+                               # 수집 상품 넣기 → 상세 정리: 검수 완료로 넣기 · 넣은 방법(ready = 이름 완성 상품 넣기)
+                               ("eye", "INTEGER NOT NULL DEFAULT 0"), ("mode", "TEXT NOT NULL DEFAULT ''")],
+               # 원본에서 가져온 항목: 가져올 때 그 원본의 출처 태그 (원본마다 그대로 남음)
+               "clean_item": [("src_tags", "TEXT NOT NULL DEFAULT ''")]}
 
 
 def ensure(db):
@@ -73,6 +81,7 @@ def ensure(db):
                 if name not in have:
                     c.execute(f"ALTER TABLE {t} ADD COLUMN {name} {decl}")
     banner.ensure(db)   # 그림 해시 캐시·기억 규칙 열쇠
+    videocheck.ensure(db)   # 동영상 열림 확인 기록
 
 
 # ───────────────────────── 이미지·글자 다루기
@@ -187,8 +196,9 @@ def import_excel(db, path, filename, opts=None, progress=None, should_stop=None)
     total_hint = excel.count_rows(path, filename)
     rule_srcs = banner.Remover(db)   # 기억한 배너 (주소 열쇠 + 받아 둔 그림 해시, 내 템플릿 이미지는 절대 안 뺌)
     now = time.time()
-    bid = db.x("INSERT INTO clean_batch(created_at, file_name, tags, store_tag) VALUES(?,?,?,?)",
-               (now, filename, srctags.join(srctags.parse(opts.get("tags"))), int(opts.get("store_tag", True))))
+    bid = db.x("INSERT INTO clean_batch(created_at, file_name, tags, store_tag, eye, mode) VALUES(?,?,?,?,?,?)",
+               (now, filename, srctags.join(srctags.parse(opts.get("tags"))), int(opts.get("store_tag", True)),
+                int(bool(opts.get("eye"))), "ready" if opts.get("mode") == "ready" else ""))
     cols, n = [], 0
     st = {"total": 0, "price": 0, "code": 0, "rule_imgs": 0, "trackers": 0, "skipped_empty": 0, "img_skipped": 0, "dup": 0}
     from . import inventory
@@ -198,10 +208,10 @@ def import_excel(db, path, filename, opts=None, progress=None, should_stop=None)
 
     def flush():
         with db.tx() as c:
-            for ord_, row in batch:
-                c.execute("""INSERT INTO clean_item(batch_id, ord, name, price, thumb, category, row, updated_at)
-                    VALUES(?,?,?,?,?,?,?,?)""", (bid, ord_, str(row.get("상품명") or ""), convert.to_int(row.get("판매가")),
-                                                (convert.thumbnails(row) or [""])[0], str(row.get("카테고리") or ""), pack(row), now))
+            c.executemany("""INSERT INTO clean_item(batch_id, ord, name, price, thumb, category, row, updated_at)
+                VALUES(?,?,?,?,?,?,?,?)""", [(bid, ord_, str(row.get("상품명") or ""), convert.to_int(row.get("판매가")),
+                                             (convert.thumbnails(row) or [""])[0], str(row.get("카테고리") or ""), pack(row), now)
+                                            for ord_, row in batch])
         batch.clear()
 
     for i, row in excel.iter_rows(path, filename, lines=True):   # i = 엑셀 실제 행 번호
@@ -242,40 +252,106 @@ def import_excel(db, path, filename, opts=None, progress=None, should_stop=None)
     return {**st, "batch_id": bid, "file": filename}
 
 
-def _prefetch_batch(db, bid):
-    """묶음 상세의 상하단 자리 그림 해시를 뒤에서 미리 받아 둠."""
-    try:
-        banner.prefetch_async(db, [unpack(r["row"]).get("상세설명") for r in _rows(db, bid)])
-    except Exception:  # noqa: BLE001
-        pass
+def _prefetch_batch(db, bid, htmls=None):
+    """묶음 상세의 상하단 자리 그림 해시·동영상 열림을 뒤에서 미리 받아 둠 (묶음 만들기를 기다리게 하지 않음)."""
+    import threading
+
+    def run():
+        try:
+            hs = htmls if htmls is not None else [unpack(r["row"]).get("상세설명") for r in _rows(db, bid)]
+            banner.prefetch_async(db, hs)
+            videocheck.prefetch_async(db, hs)
+        except Exception:  # noqa: BLE001
+            pass
+    threading.Thread(target=run, daemon=True).start()
 
 
-def set_batch_tags(db, bid, tags, store_tag):
-    """정리함 묶음의 출처 태그 바꾸기 (아직 원본으로 안 넣은 상품에 적용 — 넣은 것은 원본 상품 화면에서)."""
-    db.x("UPDATE clean_batch SET tags=?, store_tag=? WHERE id=?", (srctags.join(srctags.parse(tags)), int(bool(store_tag)), bid))
+def last_tags(db):
+    """엑셀 묶음에 지난번 적은 출처 태그 (날짜 모양은 오늘 날짜로) — 새 엑셀 올릴 때 미리 채움."""
+    b = db.one("SELECT tags FROM clean_batch WHERE kind='excel' AND tags!='' ORDER BY id DESC LIMIT 1")
+    out = []
+    for t in srctags.split((b or {}).get("tags")):
+        t = srctags.today() if re.fullmatch(r"\d{4}-\d{2}-\d{2}", t) else t
+        if t not in out:
+            out.append(t)
+    return out or [srctags.today()]
+
+
+def set_batch_tags(db, bid, tags, store_tag, remove=None):
+    """정리함 묶음의 출처 태그 바꾸기 (아직 원본으로 안 넣은·반영 안 한 상품에 적용 — 넣은 것은 원본 상품 화면에서).
+    원본에서 가져온 묶음: tags = 모두에 더할 태그, remove = 모두에서 뺄 태그 (원본마다 있던 태그는 그대로 남음)."""
+    add = srctags.parse(tags)
+    rm = [t for t in srctags.parse(remove or []) if t not in add]
+    db.x("UPDATE clean_batch SET tags=?, store_tag=?, tags_rm=? WHERE id=?", (srctags.join(add), int(bool(store_tag)), srctags.join(rm), bid))
     return batch_tags(db, bid)
 
 
 def batch_tags(db, bid):
-    """묶음의 출처 태그와 수집URL로 붙을 스토어 (많은 순)."""
+    """묶음의 출처 태그와 수집URL로 붙을 스토어 (많은 순). 원본에서 가져온 묶음은 원본마다 있던 태그 수도."""
     from collections import Counter
-    b = db.one("SELECT tags, store_tag FROM clean_batch WHERE id=?", (bid,)) or {}
+    b = db.one("SELECT tags, store_tag, tags_rm, kind FROM clean_batch WHERE id=?", (bid,)) or {}
+    if b.get("kind") == "sources":
+        have = Counter()
+        n = 0
+        for r in db.q("SELECT src_tags FROM clean_item WHERE batch_id=? AND status IN ('new','hold')", (bid,)):
+            n += 1
+            have.update(srctags.split(r["src_tags"]))
+        return {"kind": "sources", "tags": srctags.split(b.get("tags")), "remove": srctags.split(b.get("tags_rm")), "items": n,
+                "have": [{"tag": t, "count": c} for t, c in have.most_common()], "store_tag": False, "stores": []}
     stores = Counter()
     for r in db.q("SELECT row FROM clean_item WHERE batch_id=? AND status IN ('new','hold')", (bid,)):
         stores[srctags.store_of(unpack(r["row"])) or ""] += 1
-    return {"tags": srctags.split(b.get("tags")), "store_tag": bool(b.get("store_tag", 1)),
+    return {"kind": "excel", "tags": srctags.split(b.get("tags")), "store_tag": bool(b.get("store_tag", 1)),
             "stores": [{"store": s, "count": n} for s, n in stores.most_common()]}
 
 
 # ───────────────────────── 정리함 보기
 
-def batches(db, limit=50):
+BATCH_COLS = "id, created_at, file_name, total, note, tags, store_tag, kind, done_at, tags_rm, eye, mode"
+
+
+def batches(db, limit=50, done=False):
+    """진행 중 묶음(done=False) 또는 지난(끝난) 묶음(done=True), 새것부터."""
     out = []
-    for b in db.q("SELECT * FROM clean_batch ORDER BY id DESC LIMIT ?", (limit,)):
+    for b in db.q(f"SELECT {BATCH_COLS} FROM clean_batch WHERE {'done_at>0' if done else 'done_at=0'} ORDER BY id DESC LIMIT ?", (limit,)):
         c = db.one("""SELECT SUM(status='new') AS new, SUM(status='hold') AS hold, SUM(status='deleted') AS deleted,
             SUM(status='sent') AS sent FROM clean_item WHERE batch_id=?""", (b["id"],))
-        out.append({**b, **{k: c[k] or 0 for k in ("new", "hold", "deleted", "sent")}})
+        out.append({**b, "done": bool(b["done_at"]), **{k: c[k] or 0 for k in ("new", "hold", "deleted", "sent")}})
     return out
+
+
+def finish_if_empty(db, bid):
+    """정리 중·보류가 하나도 안 남았으면 끝난 묶음으로. 끝났으면 True."""
+    left = db.one("SELECT COUNT(*) AS n FROM clean_item WHERE batch_id=? AND status IN ('new','hold')", (bid,))["n"]
+    if left:
+        return False
+    db.x("UPDATE clean_batch SET done_at=? WHERE id=? AND done_at=0", (time.time(), bid))
+    return True
+
+
+def finish(db, bid):
+    """[묶음 끝내기]: 남은 상품이 있어도 끝난 묶음으로 (지난 묶음에서 다시 열 수 있음)."""
+    if not db.one("SELECT 1 FROM clean_batch WHERE id=?", (bid,)):
+        raise ValueError("정리함 묶음이 없습니다.")
+    db.x("UPDATE clean_batch SET done_at=? WHERE id=? AND done_at=0", (time.time(), bid))
+
+
+def reopen(db, bid):
+    if not db.one("SELECT 1 FROM clean_batch WHERE id=?", (bid,)):
+        raise ValueError("정리함 묶음이 없습니다.")
+    db.x("UPDATE clean_batch SET done_at=0 WHERE id=?", (bid,))
+
+
+def is_done(db, bid):
+    return bool((db.one("SELECT done_at FROM clean_batch WHERE id=?", (bid,)) or {}).get("done_at"))
+
+
+def video_urls(db, bid):
+    """묶음 상세의 확인할 동영상 주소들 (정리 중·보류)."""
+    out = []
+    for r in _rows(db, bid):
+        out += videocheck.urls_in(unpack(r["row"]).get("상세설명"))
+    return list(dict.fromkeys(out))
 
 
 def counts(db, bid):
@@ -769,12 +845,14 @@ def to_sources(db, bid, ids=None, progress=None, should_stop=None):
         rows = db.q("SELECT id, row, chem FROM clean_item WHERE batch_id=? AND status='new' ORDER BY ord", (bid,))
     if not rows:
         raise ValueError("원본으로 넣을 상품이 없습니다 (정리 중인 상품만 넣습니다 — 생활화학 보류는 빼고).")
-    b = db.one("SELECT file_name, tags, store_tag FROM clean_batch WHERE id=?", (bid,)) or {}
+    b = db.one("SELECT file_name, tags, store_tag, eye, mode FROM clean_batch WHERE id=?", (bid,)) or {}
     chem_of = {r["id"]: r["chem"] for r in rows}
+    ready = b.get("mode") == "ready"   # 이름 완성 상품 넣기 → 상세 정리: 파일 상품명이 후보상품명①번
     st = inventory.import_rows(db, ((r["id"], unpack(r["row"])) for r in rows), f"상세 정리 · {b.get('file_name') or ''}",
                                total_hint=len(rows), progress=progress, should_stop=should_stop,
                                src_tags=srctags.split(b.get("tags")), store_tag=bool(b.get("store_tag")),
-                               method="collect", file=b.get("file_name") or "", via="상세 정리")
+                               ready=ready, mark_eye=bool(b.get("eye")),
+                               method="ready" if ready else "collect", file=b.get("file_name") or "", via="상세 정리")
     now = time.time()
     tools = 0
     with db.tx() as c:
@@ -784,31 +862,40 @@ def to_sources(db, bid, ids=None, progress=None, should_stop=None):
                 tools += 1
                 c.execute("UPDATE sources SET chem_judge='tool', chem_reason='상세 정리에서 판정' WHERE id=?", (sid,))
     st["chem_tool"] = tools
+    st["batch_id"] = bid
+    st["finished"] = finish_if_empty(db, bid)   # 남은 것이 없으면 끝난 묶음 (지난 묶음으로)
     return st
 
 
 # ───────────────────────── 업스타 원본에서 가져와 상세만 정리 → 원본에 반영
 
-def from_sources(db, sids):
-    """고른 원본을 정리함 새 묶음으로 (업스타 원본에서 가져옴). 항목 = 원본 데이터 복사 + 원본 번호.
+def from_sources(db, sids, progress=None, should_stop=None):
+    """고른 원본을 정리함 새 묶음으로 (업스타 원본에서 가져옴). 항목 = 원본 데이터 복사 + 원본 번호 + 그 원본의 출처 태그.
     원본의 가격·판매자코드·브랜드 등은 건드리지 않는다(자동 고침 없음). '다음에도 빼기'로 기억한 공통 이미지는 뺌(처음 상세는 남겨 되돌릴 수 있음).
-    → {batch_id, total, rule_imgs}"""
+    같은 원본이 진행 중인 다른 '원본에서 가져온 묶음'에 남아 있으면 거기서는 빼고 새 묶음으로 옮김 (두 묶음이 같은 원본을 덮어쓰며 섞이지 않게).
+    그림 해시·동영상 확인 미리 받기는 뒤에서 (기다리지 않음). → {batch_id, total, rule_imgs, moved}"""
     sids = sorted({int(s) for s in sids})
     if not sids:
         raise ValueError("고른 원본이 없습니다.")
     rule_srcs = banner.Remover(db)
     now = time.time()
-    rows = []
-    for i in range(0, len(sids), 900):
-        ch = sids[i:i + 900]
-        rows += db.q(f"SELECT id, name, data FROM sources WHERE id IN ({','.join('?' * len(ch))}) ORDER BY id", ch)
-    if not rows:
-        raise ValueError("고른 원본이 없습니다 (그새 지워졌을 수 있음).")
-    bid = db.x("INSERT INTO clean_batch(created_at, file_name, kind, store_tag) VALUES(?,?,?,0)",
-               (now, f"업스타 원본에서 가져옴 · {len(rows):,}개", "sources"))
-    cols, n_rule = [], 0
-    with db.tx() as c:
-        for k, s in enumerate(rows, 1):
+    total = len(sids)
+    if progress:
+        progress(0, total, "원본 읽는 중")
+    bid = None
+    cols, n_rule, k, htmls = [], 0, 0, []
+    CH = 500
+    for i in range(0, len(sids), CH):
+        if should_stop and should_stop():
+            break
+        ch = sids[i:i + CH]
+        rows = db.q(f"SELECT id, name, data, src_tags FROM sources WHERE id IN ({','.join('?' * len(ch))}) ORDER BY id", ch)
+        if bid is None and rows:
+            bid = db.x("INSERT INTO clean_batch(created_at, file_name, kind, store_tag) VALUES(?,?,?,0)",
+                       (now, f"업스타 원본에서 가져옴 · {total:,}개", "sources"))
+        vals = []
+        for s in rows:
+            k += 1
             row = unpack(s["data"])
             for key in row:
                 if key not in cols:
@@ -819,14 +906,32 @@ def from_sources(db, sids):
                 if n:
                     orig, n_rule = row.get("상세설명") or "", n_rule + n
                     row = {**row, "상세설명": html}
-            c.execute("""INSERT INTO clean_item(batch_id, ord, name, price, thumb, category, row, orig_detail, edited, source_id, updated_at)
-                VALUES(?,?,?,?,?,?,?,?,?,?,?)""", (bid, k, str(s["name"] or ""), convert.to_int(row.get("판매가")),
-                                                 (convert.thumbnails(row) or [""])[0], str(row.get("카테고리") or ""), pack(row),
-                                                 pack(orig) if orig is not None else None, int(orig is not None), s["id"], now))
-    note = "원본 상세만 정리 → [원본에 반영]" + (f" · 기억한 공통 이미지 뺌 {n_rule:,}장" if n_rule else "")
-    db.x("UPDATE clean_batch SET columns=?, total=?, note=? WHERE id=?", (json.dumps(cols, ensure_ascii=False), len(rows), note, bid))
-    _prefetch_batch(db, bid)
-    return {"batch_id": bid, "total": len(rows), "rule_imgs": n_rule}
+            htmls.append(row.get("상세설명"))
+            vals.append((bid, k, str(s["name"] or ""), convert.to_int(row.get("판매가")), (convert.thumbnails(row) or [""])[0],
+                         str(row.get("카테고리") or ""), pack(row), pack(orig) if orig is not None else None, int(orig is not None),
+                         s["id"], s["src_tags"] or "", now))
+        if vals:
+            with db.tx() as c:
+                c.executemany("""INSERT INTO clean_item(batch_id, ord, name, price, thumb, category, row, orig_detail, edited, source_id, src_tags, updated_at)
+                    VALUES(?,?,?,?,?,?,?,?,?,?,?,?)""", vals)
+        if progress:
+            progress(min(i + CH, total), total, "원본을 정리함에 담는 중")
+    if bid is None:
+        raise ValueError("고른 원본이 없습니다 (그새 지워졌을 수 있음).")
+    # 같은 원본이 진행 중인 다른 묶음에 있으면 거기서는 뺌 (새 묶음 것만 남김)
+    moved = 0
+    with db.tx() as c:
+        moved = c.execute("""UPDATE clean_item SET status='deleted', updated_at=? WHERE batch_id!=? AND status IN ('new','hold')
+            AND source_id IN (SELECT source_id FROM clean_item WHERE batch_id=?)
+            AND batch_id IN (SELECT id FROM clean_batch WHERE kind='sources' AND done_at=0)""", (now, bid, bid)).rowcount
+    if moved:
+        for r in db.q("SELECT id FROM clean_batch WHERE kind='sources' AND done_at=0 AND id!=?", (bid,)):
+            finish_if_empty(db, r["id"])
+    note = "원본 상세만 정리 → [원본에 반영]" + (f" · 기억한 공통 이미지 뺌 {n_rule:,}장" if n_rule else "") + (f" · 다른 진행 중 묶음에서 옮겨 옴 {moved:,}개" if moved else "")
+    db.x("UPDATE clean_batch SET columns=?, total=?, note=?, file_name=? WHERE id=?",
+         (json.dumps(cols, ensure_ascii=False), k, note, f"업스타 원본에서 가져옴 · {k:,}개", bid))
+    _prefetch_batch(db, bid, htmls)
+    return {"batch_id": bid, "total": k, "rule_imgs": n_rule, "moved": moved}
 
 
 def _apply_targets(db, bid, ids=None):
@@ -855,6 +960,8 @@ def apply_preview(db, bid, ids=None):
         st["changed"] += 1
         st["live"] += db.one("SELECT COUNT(*) AS n FROM listings WHERE source_id=? AND origin_no!='' AND status!='deleted'", (r["source_id"],))["n"]
         st["unsent"] += db.one("SELECT COUNT(*) AS n FROM listings WHERE source_id=? AND origin_no=''", (r["source_id"],))["n"]
+    b = db.one("SELECT tags, tags_rm FROM clean_batch WHERE id=?", (bid,)) or {}
+    st["tags_add"], st["tags_rm"] = srctags.split(b.get("tags")), srctags.split(b.get("tags_rm"))   # 반영할 때 출처 태그도
     return st
 
 
@@ -870,7 +977,7 @@ def apply_to_sources(db, bid, ids=None, progress=None, should_stop=None):
     if not rows:
         raise ValueError("반영할 상품이 없습니다 (지운 상품·이미 반영한 상품은 빼고).")
     st = {"applied": 0, "same": 0, "busy": 0, "gone": 0, "busy_ids": []}
-    changed_sids = []
+    changed_sids, done_sids = [], []
     now = time.time()
     for k, r in enumerate(rows, 1):
         if should_stop and should_stop():
@@ -884,6 +991,7 @@ def apply_to_sources(db, bid, ids=None, progress=None, should_stop=None):
         if new == str(cur_row.get("상세설명") or ""):
             st["same"] += 1
             db.x("UPDATE clean_item SET status='sent', updated_at=? WHERE id=?", (now, r["id"]))
+            done_sids.append(r["source_id"])
             continue
         if db.one("SELECT 1 FROM listings WHERE source_id=? AND status IN ('queued','running')", (r["source_id"],)):
             st["busy"] += 1
@@ -897,12 +1005,20 @@ def apply_to_sources(db, bid, ids=None, progress=None, should_stop=None):
         srcedit._write(db, r["source_id"], {**cur_row, "상세설명": new}, "상세(상세 정리)", before, f"상세 정리 묶음 #{bid}에서 반영")
         db.x("UPDATE clean_item SET status='sent', updated_at=? WHERE id=?", (now, r["id"]))
         changed_sids.append(r["source_id"])
+        done_sids.append(r["source_id"])
         st["applied"] += 1
         if progress and (k % 20 == 0 or k == len(rows)):
             progress(k, len(rows), f"원본에 반영 {k:,}/{len(rows):,}")
+    # 출처 태그: 원본마다 있던 태그는 그대로 두고, 묶음에서 정한 '더할 태그'·'뺄 태그'만 반영 (반영한·바뀐 것 없던 원본)
+    b = db.one("SELECT tags, tags_rm FROM clean_batch WHERE id=?", (bid,)) or {}
+    add, rm = srctags.split(b.get("tags")), srctags.split(b.get("tags_rm"))
+    if (add or rm) and done_sids:
+        st["tags_changed"] = srctags.apply(db, done_sids, add, rm)
     lids = engine.mark_detail_push(db, changed_sids) if changed_sids else []
     st["detail_push"] = lids
     st["live"] = len(lids)
+    st["batch_id"] = bid
+    st["finished"] = finish_if_empty(db, bid)   # 남은 것이 없으면 끝난 묶음 (지난 묶음으로)
     return st
 
 

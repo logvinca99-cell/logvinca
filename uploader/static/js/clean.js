@@ -19,7 +19,9 @@ App.page("clean", {
   async mount(el) {
     el.innerHTML = `<div class="page">
       <header class="page-head"><h1>상세 정리</h1>
-        <div class="head-actions"><select id="cl-batch" class="sel" title="정리함 묶음 (올린 엑셀마다 하나)"></select></div></header>
+        <div class="head-actions"><select id="cl-batch" class="sel" title="진행 중인 묶음 (올린 엑셀·원본에서 가져온 것마다 하나)"></select>
+          <button class="btn sm" id="cl-past" title="다 넣었거나·다 반영했거나·[묶음 끝내기]를 누른 묶음 (보기만, 다시 열 수 있음)">지난 묶음</button></div></header>
+      <div id="cl-cur" class="cl-cur"></div>
       <p class="muted small" style="margin:0">셀업 엑셀을 올려 정리한 뒤 <b>원본 상품으로 넣기</b>를 누르면 원본이 됩니다 → 이어서 상품명 변경 → 복사·등록.
         정리하는 동안은 원본에 들어가지 않습니다. 방문 알림·http 동영상 빼기, PC 폭 맞추기, 옵션표 2열 그림은 올릴 때 자동으로 합니다.</p>
       <section class="card pad cl-step"><div class="sec-head"><h2><span class="cl-n">1</span> 엑셀 올리기</h2></div>
@@ -35,29 +37,93 @@ App.page("clean", {
     </div>`;
     $("#cl-file").addEventListener("change", (e) => { const f = e.target.files[0]; e.target.value = ""; if (f) this.upload(f); });
     App.bindTagFields("cl");
-    $("#cl-batch").addEventListener("change", (e) => { this.bid = +e.target.value || null; this.isSrc = ((this.batchList || []).find((b) => b.id === this.bid) || {}).kind === "sources"; this.renderSteps(); this.refresh(); });
+    App.api("/api/clean/last_tags").then((d) => { const i = $("#cl-tags"); if (i && d.tags?.length) i.value = d.tags.join(", "); }).catch(() => {});   // 지난번 태그 (날짜는 오늘)
+    $("#cl-batch").addEventListener("change", (e) => this.openBatch(+e.target.value || null));
+    $("#cl-past").addEventListener("click", () => this.showPast());
     $("#cl-sum").addEventListener("click", (e) => { if (e.target.closest("[data-filter=deleted]")) this.showDeleted(); });
     this.onDone = (t) => {
-      if (t.kind === "clean_import" && t.result?.batch_id) { this.bid = t.result.batch_id; this.loadBatches().then(() => { this.renderSteps(); this.refresh(); }); }
+      if (t.status !== "done") return;
+      if (["clean_import", "clean_from"].includes(t.kind) && t.result?.batch_id) this.openBatch(t.result.batch_id);
       if (t.kind === "clean_chem") { this.refresh(); this.loadHold(); this.checkCats(); }
-      if (t.kind === "clean_send") this.refresh();
+      if (t.kind === "clean_video" && t.result?.batch_id === this.bid) this.loadVideos();
+      if (t.kind === "clean_send") {
+        if (t.result?.finished && t.result.batch_id === this.bid) App.toast(`묶음 #${t.result.batch_id}: 남은 상품이 없어 끝난 묶음으로 옮겼습니다 ('지난 묶음'에서 다시 볼 수 있음)`);
+        this.loadBatches().then(() => this.renderCur());
+        this.refresh();
+      }
     };
+    this.onOpen = (bid) => { App._cleanBid = null; this.openBatch(bid); };
     App.on("task-done", this.onDone);
+    App.on("clean-open", this.onOpen);
     if (App._cleanBid) { this.bid = App._cleanBid; App._cleanBid = null; }   // 원본·복사본 화면에서 [상세 정리로 보내기]
     await this.loadBatches();
     this.renderSteps();
     await this.refresh();
   },
-  unmount() { if (this.onDone) App.off("task-done", this.onDone); },
+  unmount() { if (this.onDone) App.off("task-done", this.onDone); if (this.onOpen) App.off("clean-open", this.onOpen); },
+
+  /* 묶음 바꾸기: 앞 묶음에서 보던 결과·편집·고른 것은 모두 비움 (다른 묶음과 섞이지 않게) */
+  async openBatch(bid) {
+    this.bid = bid;
+    this.ed = null; this._groups = null; this._edgePick = new Set(); this.catAll = false;
+    await this.loadBatches();
+    this.renderSteps();
+    await this.refresh();
+  },
+
+  /* 지금 보는 묶음 한 줄: 묶음 #12 · 원본에서 가져옴/파일명 · N개 · 진행 중 [묶음 끝내기] */
+  renderCur() {
+    const box = $("#cl-cur");
+    const b = this.cur;
+    if (!box) return;
+    if (!b) { box.innerHTML = ""; return; }
+    const left = (b.new || 0) + (b.hold || 0);
+    box.innerHTML = `<div class="cl-cur-in ${b.done ? "done" : ""}"><b>묶음 #${b.id}</b> · ${b.kind === "sources" ? "원본에서 가져옴" : esc(b.file_name)} · ${num(b.total)}개
+      · <span class="badge ${b.done ? "s-deleted" : "s-planned"}">${b.done ? "끝남 — 보기만" : "진행 중"}</span>
+      <span class="muted small">${when(b.created_at)} · 남은 ${num(left)} · ${b.kind === "sources" ? "반영함" : "넣음"} ${num(b.sent || 0)}</span>
+      ${b.done ? '<button class="btn sm" id="cl-reopen">다시 열기</button>' : '<button class="btn sm" id="cl-finish" title="남은 상품이 있어도 이 묶음을 끝내고 지난 묶음으로 (다시 열 수 있음)">묶음 끝내기</button>'}</div>`;
+    $("#cl-finish")?.addEventListener("click", async () => {
+      if (!await App.yes("묶음 끝내기", `묶음 #${b.id}를 끝낼까요? 남은 ${num(left)}개는 ${b.kind === "sources" ? "반영하지" : "원본으로 넣지"} 않고 그대로 둡니다.\n목록에서 숨기고 '지난 묶음'으로 옮깁니다 (보기만 — 다시 열 수 있음).`, { label: "끝내기" })) return;
+      await App.api(`/api/clean/${b.id}/finish`, { json: {} });
+      App.toast(`묶음 #${b.id}를 끝냈습니다`);
+      const next = (this.batchList || []).find((x) => x.id !== b.id);
+      this.openBatch(next ? next.id : null);
+    });
+    $("#cl-reopen")?.addEventListener("click", async () => {
+      await App.api(`/api/clean/${b.id}/reopen`, { json: {} });
+      App.toast(`묶음 #${b.id}를 다시 열었습니다`);
+      this.openBatch(b.id);
+    });
+  },
+
+  async showPast() {
+    const bs = await App.api("/api/clean/batches?done=1");
+    App.openModal({
+      title: `지난 묶음 ${num(bs.length)}개`, wide: true,
+      body: bs.length ? `<p class="small muted" style="margin:0 0 6px">끝난 묶음은 보기만 합니다. 고치려면 연 뒤 [다시 열기].</p>
+        <table class="grid"><thead><tr><th>묶음</th><th>가져온 곳</th><th class="num">상품</th><th class="num">넣음·반영</th><th class="num">남음</th><th>끝난 때</th><th></th></tr></thead><tbody>
+        ${bs.map((b) => `<tr><td>#${b.id}</td><td class="small">${b.kind === "sources" ? "원본에서 가져옴" : esc(b.file_name)}</td><td class="num">${num(b.total)}</td>
+          <td class="num">${num(b.sent)}</td><td class="num">${num(b.new + b.hold)}</td><td class="small">${when(b.done_at)}</td>
+          <td><button class="btn sm" data-past="${b.id}">보기</button></td></tr>`).join("")}</tbody></table>` : '<p class="muted">지난 묶음이 없습니다.</p>',
+      buttons: [{ label: "닫기" }],
+    });
+    $$("[data-past]").forEach((x) => x.addEventListener("click", () => { App.closeModal(); this.openBatch(+x.dataset.past); }));
+  },
   onFile(f) { this.upload(f); },   // 이 화면에서 끌어다 놓은 파일은 정리함으로 (다른 화면은 '무엇으로 불러올까요?')
 
   async loadBatches() {
-    const bs = await App.api("/api/clean/batches");
+    const bs = await App.api("/api/clean/batches");   // 진행 중인 묶음만 (끝난 것은 '지난 묶음')
     if (!this.bid && bs.length) this.bid = bs[0].id;
-    this.isSrc = (bs.find((b) => b.id === this.bid) || {}).kind === "sources";
+    let cur = bs.find((b) => b.id === this.bid) || null;
+    if (this.bid && !cur) { try { const b = await App.api(`/api/clean/${this.bid}`); cur = { ...b, ...b.counts }; } catch (e) { this.bid = bs[0]?.id || null; cur = bs[0] || null; } }
+    this.cur = cur;
+    this.isSrc = cur?.kind === "sources";
+    this.done = !!cur?.done;
     this.batchList = bs;
-    $("#cl-batch").innerHTML = bs.length ? bs.map((b) => `<option value="${b.id}" ${b.id === this.bid ? "selected" : ""}>#${b.id} ${esc(b.file_name)} · ${when(b.created_at)} · 정리 중 ${num(b.new)}</option>`).join("")
-      : '<option value="">정리함이 비었습니다 — 엑셀을 올리세요</option>';
+    $("#cl-batch").innerHTML = (cur && cur.done ? `<option value="${cur.id}" selected>#${cur.id} (지난 묶음) ${esc(cur.file_name)}</option>` : "")
+      + (bs.length ? bs.map((b) => `<option value="${b.id}" ${b.id === this.bid ? "selected" : ""}>#${b.id} ${esc(b.file_name)} · ${when(b.created_at)} · 정리 중 ${num(b.new)}</option>`).join("")
+        : (cur ? "" : '<option value="">진행 중인 묶음이 없습니다 — 엑셀을 올리세요</option>'));
+    this.renderCur();
   },
 
   async upload(file) {
@@ -72,7 +138,9 @@ App.page("clean", {
 
   async refresh() {
     if (!this.bid) { $("#cl-sum").innerHTML = ""; return; }
-    const b = await App.api(`/api/clean/${this.bid}`);
+    const bid = this.bid;
+    const b = await App.api(`/api/clean/${bid}`);
+    if (bid !== this.bid) return;
     this.counts = b.counts;
     $("#cl-sum").innerHTML = tilesHtml(this.isSrc ? [
       { key: "new", label: "정리 중 (원본에 반영할 것)", dot: "var(--info)" }, { key: "edited", label: "고친 상품", dot: "var(--accent)" },
@@ -84,13 +152,17 @@ App.page("clean", {
     ], b.counts, "") + `<div class="small muted" style="grid-column:1/-1">${esc(b.file_name)} · ${esc(b.note || "")}</div>`;
     const s = $("#cl-send-n");
     if (s) s.textContent = num(b.counts.new);
+    if (this.cur && this.cur.id === b.id) { Object.assign(this.cur, b.counts, { done: b.done, total: b.total }); this.done = !!b.done; this.renderCur(); }
   },
 
   /* 이 묶음의 출처 태그 (원본으로 넣을 때 붙음) */
   async loadTags() {
     const box = $("#cl-btags");
-    if (!this.bid || this.isSrc) { box.innerHTML = ""; return; }   // 원본에서 가져온 묶음은 출처 태그를 바꾸지 않음
-    const t = await App.api(`/api/clean/${this.bid}/tags`);
+    if (!this.bid) { box.innerHTML = ""; return; }
+    const bid = this.bid;
+    const t = await App.api(`/api/clean/${bid}/tags`);
+    if (bid !== this.bid) return;
+    if (t.kind === "sources") { box.innerHTML = ""; return this.srcTagsBox(t); }
     const st = t.stores.filter((s) => s.store);
     const noUrl = t.stores.find((s) => !s.store)?.count || 0;
     box.innerHTML = `<b>이 묶음의 출처 태그</b> <span class="muted">(원본으로 넣을 때 붙음)</span>: ${srcTagChips(t.tags) || '<span class="muted">없음</span>'}
@@ -112,16 +184,72 @@ App.page("clean", {
     });
   },
 
+  /* 원본에서 가져온 묶음의 출처 태그: 원본마다 있던 태그는 그대로 — 모두에 더할 태그·모두에서 뺄 태그만 정해 [원본에 반영] 때 같이 바꿈 */
+  srcTagsBox(t) {
+    const box = $("#cl-sbtags");
+    if (!box) return;
+    const rm = new Set(t.remove);
+    box.innerHTML = `<b>출처 태그</b> <span class="muted">(원본마다 있던 태그는 그대로 이어받음 — 아래에서 고친 것만 [원본에 반영] 때 같이 바뀜)</span>
+      <div class="tag-pick" style="margin-top:6px">${t.have.length ? '<span class="muted small">이 묶음 원본들의 태그 (눌러서 모두에서 빼기):</span>' + t.have.map((x) => `<button type="button" class="stag ${rm.has(x.tag) ? "off" : ""}" data-srt="${esc(x.tag)}" title="${rm.has(x.tag) ? "뺄 태그 — 다시 누르면 그대로 둠" : "누르면 모두에서 뺌"}">${rm.has(x.tag) ? "− " : ""}${esc(x.tag)} <span class="muted">${num(x.count)}</span></button>`).join("") : '<span class="muted small">이 묶음 원본에는 출처 태그가 없습니다.</span>'}</div>
+      <label class="field" style="margin-top:6px">모두에 더할 태그 <span class="muted small">(쉼표로 여러 개)</span><input id="cl-sadd" value="${esc(t.tags.join(", "))}" placeholder="예) ${ymdToday()}, 배너 정리"></label>
+      <div class="cl-row"><button class="btn sm" id="cl-stag-save">태그 저장</button>
+        <span class="small">${t.tags.length || t.remove.length ? `반영할 때: ${t.tags.length ? `<b>+ ${t.tags.map(esc).join(", ")}</b>` : ""} ${t.remove.length ? `<b class="c-err">− ${t.remove.map(esc).join(", ")}</b>` : ""}` : '<span class="muted">태그는 바꾸지 않음</span>'}</span></div>`;
+    $$("[data-srt]", box).forEach((b) => b.addEventListener("click", () => {
+      const v = b.dataset.srt;
+      if (rm.has(v)) rm.delete(v); else rm.add(v);
+      b.classList.toggle("off", rm.has(v));
+      b.firstChild.textContent = (rm.has(v) ? "− " : "") + v + " ";
+    }));
+    $("#cl-stag-save").addEventListener("click", async () => {
+      if (this.done) return App.toast("끝난 묶음입니다 — [다시 열기] 뒤에 고치세요.", true);
+      try {
+        const r = await App.api(`/api/clean/${this.bid}/tags`, { json: { tags: $("#cl-sadd").value, remove: [...rm], store_tag: false } });
+        App.toast("출처 태그를 저장했습니다 ([원본에 반영] 때 같이 바뀜)");
+        this.srcTagsBox(r);
+      } catch (e) { App.toast(e.message, true); }
+    });
+  },
+
+  /* 동영상 확인: 이 묶음 상세 동영상이 열리는지 (막힌 것만 올릴 때 뺌) */
+  async loadVideos() {
+    const box = $("#cl-video");
+    if (!box || !this.bid) return;
+    const bid = this.bid;
+    let d;
+    try { d = await App.api(`/api/clean/${bid}/videos`); } catch (e) { box.innerHTML = `<p class="small c-err">${esc(e.message)}</p>`; return; }
+    if (bid !== this.bid) return;
+    if (!d.total) { box.innerHTML = '<p class="small muted">이 묶음 상세에는 확인할 동영상이 없습니다 (네이버에 올라간 동영상은 확인하지 않음).</p>'; return; }
+    box.innerHTML = `<div class="cl-row small">동영상 <b>${num(d.total)}</b>개 ·
+        <span class="badge s-success">열림 ${num(d.ok)}</span> <span class="badge s-fail">막힘 ${num(d.dead)}</span>
+        <span class="badge s-planned">모름 ${num(d.unknown)}</span>${d.unchecked ? ` <span class="badge">확인 전 ${num(d.unchecked)}</span>` : ""}
+        ${d.busy ? '<span class="muted"><span class="spin"></span> 뒤에서 확인 중…</span>' : ""}${d.last ? `<span class="muted">마지막 확인 ${when(d.last)}</span>` : ""}
+        <button class="btn sm" id="cl-video-re" title="7일 기다리지 않고 이 묶음 동영상을 모두 지금 다시 확인">지금 다시 확인</button>
+        <button class="btn sm" id="cl-video-ref">새로 보기</button></div>
+      ${d.removing ? '<p class="small c-err" style="margin:6px 0 0">설정 \'상세페이지 동영상\'이 \'지우고 등록\'이라 동영상은 모두 빠집니다.</p>' : !d.enabled ? '<p class="small muted" style="margin:6px 0 0">설정 \'상세 동영상 열림 확인\'이 꺼져 있어 막힌 동영상도 그대로 올라갑니다.</p>' : ""}
+      ${d.dead_days.length ? `<p class="small" style="margin:6px 0 2px">막힌 동영상 — 수집 날짜별 (주소 앞 8자리):</p><div class="cl-row small">${d.dead_days.map(([day, n]) => `<span class="stag">${esc(day)} <b>${num(n)}</b></span>`).join("")}</div>` : ""}`;
+    $("#cl-video-ref").addEventListener("click", () => this.loadVideos());
+    $("#cl-video-re").addEventListener("click", async () => {
+      if (!await App.yes("동영상 지금 다시 확인", `이 묶음 동영상 ${num(d.total)}개를 지금 다시 확인합니다 (7일 기다리지 않음). 열리면 '열림'으로 바뀌어 올릴 때 그대로 남습니다.`, { label: "다시 확인" })) return;
+      const r = await App.startTask(App.api(`/api/clean/${bid}/videos/recheck`, { json: {} }));
+      if (r?.task) box.querySelector(".cl-row").insertAdjacentHTML("beforeend", '<span class="muted"><span class="spin"></span> 확인 중…</span>');
+    });
+    if (d.busy || d.unchecked) { clearTimeout(this._vT); this._vT = setTimeout(() => { if (bid === this.bid && $("#cl-video")) this.loadVideos(); }, 4000); }
+  },
+
   renderSteps() {
+    this.ed = null;
     this.loadTags();
     const box = $("#cl-steps");
     if (!this.bid) { box.innerHTML = '<p class="muted pad">엑셀을 먼저 올리세요.</p>'; return; }
     const step = (n, title, inner, note = "") => `<section class="card pad cl-step"><div class="sec-head"><h2><span class="cl-n">${n}</span> ${title}</h2>
       ${note ? `<span class="muted small">${note}</span>` : ""}</div>${inner}</section>`;
     box.innerHTML = [
+      ...(this.done ? [`<div class="notice warn" style="margin-bottom:12px"><b>끝난 묶음 #${this.bid}</b> — 보기만 합니다. 고치거나 넣으려면 위 <b>[다시 열기]</b>를 누르세요.</div>`] : []),
       ...(this.isSrc ? [`<div class="notice" style="margin-bottom:12px"><b>업스타 원본에서 가져온 묶음</b>입니다 — 상세만 정리합니다.
         다 고쳤으면 맨 아래 <b>[원본에 반영]</b>: 원본 상세만 바뀌고(상품명·가격·옵션·카테고리 그대로, 원본 상세 창에서 되돌리기 가능),
         아직 안 올린 복사본은 올릴 때 새 상세로, <b>판매 중 복사본은 네이버 상세만 바꿉니다</b>(지우지 않음 — 상품번호·리뷰 그대로).</div>`] : []),
+      `<section class="card pad cl-step"><div class="sec-head"><h2>동영상 확인</h2><span class="muted small">수집처에서 지워졌거나 막힌(403·404) 동영상만 올릴 때 뺍니다 — 열리는 것·모르는 것(시간 초과 등)은 그대로</span></div><div id="cl-video"><p class="small muted"><span class="spin"></span> 읽는 중…</p></div></section>`,
+      ...(this.isSrc ? [`<section class="card pad cl-step"><div id="cl-sbtags" class="cl-btags small"></div></section>`] : []),
       step(2, "공통 이미지 찾기·제거", `<div class="cl-row">몇 개 이상 상품에 공통이면 보여 줄까요? <input id="cl-min" type="number" min="2" value="2" style="width:70px">
         <label class="check" title="주소가 달라도 같은 그림이면 한 묶음으로 (상세 이미지를 내려받아 비교 — 한 번 받은 것은 다시 받지 않음)"><input type="checkbox" id="cl-hash" checked><span>그림으로도 비교</span></label>
         <select id="cl-scope" class="sel" title="비교할 자리"><option value="edge">상하단 자리만 (위 3장·아래 3장, 빠름)</option><option value="all">전체 이미지 (느림)</option></select>
@@ -158,7 +286,9 @@ App.page("clean", {
     ].join("");
     this.bind();
     this.loadRules();
+    this.loadVideos();
     if (!this.isSrc) this.loadHold();
+    if (this.done) ["#cl-send", "#cl-apply", "#cl-ed-save", "#cl-ed-revert", "#cl-ed-del", "#cl-chem-go"].forEach((q) => { const x = $(q); if (x) { x.disabled = true; x.title = "끝난 묶음 — [다시 열기] 뒤에"; } });
   },
 
   bind() {
@@ -195,14 +325,16 @@ App.page("clean", {
     if (!this.counts?.new) return App.toast("반영할 상품이 없습니다 (정리 중인 상품만).", true);
     let p;
     try { p = await App.api(`/api/clean/${this.bid}/apply_preview`, { json: {} }); } catch (e) { return App.toast(e.message, true); }
-    if (!p.changed) return App.toast(`원본과 상세가 다른 상품이 없습니다 (바뀐 것 없음 ${num(p.same)}${p.busy ? ` · 등록 중 ${num(p.busy)}` : ""}).`, true);
+    const tagTxt = (p.tags_add.length ? `+ ${p.tags_add.join(", ")}` : "") + (p.tags_rm.length ? ` − ${p.tags_rm.join(", ")}` : "");
+    if (!p.changed && !tagTxt) return App.toast(`원본과 상세가 다른 상품이 없습니다 (바뀐 것 없음 ${num(p.same)}${p.busy ? ` · 등록 중 ${num(p.busy)}` : ""}).`, true);
     const ok = await App.ask({
       title: "원본에 반영 (상세만)",
       body: `<b>원본 ${num(p.changed)}개</b>의 상세를 정리한 상세로 바꿉니다 (상품명·가격·옵션·카테고리 그대로, 원본 상세 창에서 되돌리기 가능).
         <ul class="small" style="margin:6px 0 0;padding-left:18px">
           <li>판매 중 복사본 <b>${num(p.live)}건</b>: 네이버 <b>상세만</b> 바로 바꿈 (지우지 않음 — 상품번호·리뷰·판매 기록 그대로)</li>
           <li>아직 안 올린 복사본 ${num(p.unsent)}건: 올릴 때 새 상세로</li>
-          ${p.same ? `<li class="muted">바뀐 것 없는 ${num(p.same)}개는 건너뜀</li>` : ""}${p.busy ? `<li class="c-err">지금 등록 중인 원본 ${num(p.busy)}개는 건너뜀 (끝난 뒤 다시 누르면 반영)</li>` : ""}${p.gone ? `<li class="muted">원본이 없어진 ${num(p.gone)}개는 건너뜀</li>` : ""}</ul>`,
+          ${tagTxt ? `<li>출처 태그: <b>${esc(tagTxt)}</b> (원본마다 있던 다른 태그는 그대로)</li>` : ""}
+          ${p.same ? `<li class="muted">상세가 바뀐 것 없는 ${num(p.same)}개는 상세는 그대로${tagTxt ? " (태그만 바꿈)" : ""}</li>` : ""}${p.busy ? `<li class="c-err">지금 등록 중인 원본 ${num(p.busy)}개는 건너뜀 (끝난 뒤 다시 누르면 반영)</li>` : ""}${p.gone ? `<li class="muted">원본이 없어진 ${num(p.gone)}개는 건너뜀</li>` : ""}</ul>`,
       label: "원본에 반영", confirm: `원본 ${num(p.changed)}개 상세 반영 · 판매 중 ${num(p.live)}건 네이버 상세만 바꿈`, run: () => true,
     });
     if (ok) await App.startTask(App.api(`/api/clean/${this.bid}/apply`, { json: {} }));
@@ -251,7 +383,9 @@ App.page("clean", {
     try {
       if (fresh && $("#cl-hash")?.checked) await this._hashFirst(scope);
     } catch (e) { App.toast(e.message, true); }
-    const d = await App.api(`/api/clean/${this.bid}/common`, { json: { min, scope } });
+    const bid = this.bid;
+    const d = await App.api(`/api/clean/${bid}/common`, { json: { min, scope } });
+    if (bid !== this.bid) return;
     const box = $("#cl-common");
     const hinfo = d.hashed ? `<span class="muted small">그림 비교: 이미지 ${num(d.hashed.keys)}종 중 ${num(d.hashed.hashed)}종 받음</span>` : "";
     if (!d.images.length) { box.innerHTML = `<p class="muted small">상품 ${num(d.total)}개 중 ${num(min)}개 이상에 공통인 이미지가 없습니다. ${hinfo}<br>눈으로 보이는데 안 잡히면 <b>[상하단 자리 모아 보기]</b>에서 직접 고르세요.</p>`; return; }
@@ -284,7 +418,9 @@ App.page("clean", {
   async edgeView(page = 1) {
     const box = $("#cl-common");
     let d;
-    try { d = await App.api(`/api/clean/${this.bid}/edges?page=${page}&size=40`); } catch (e) { return App.toast(e.message, true); }
+    const bid = this.bid;
+    try { d = await App.api(`/api/clean/${bid}/edges?page=${page}&size=40`); } catch (e) { return App.toast(e.message, true); }
+    if (bid !== this.bid) return;
     this._edgePick = this._edgePick || new Set();
     const pages = Math.max(1, Math.ceil(d.total / d.size));
     const cell = (x) => x.template
@@ -337,7 +473,9 @@ App.page("clean", {
 
   // ③ 전화번호
   async findPhones() {
-    const rows = await App.api(`/api/clean/${this.bid}/phones`, { json: {} });
+    const bid = this.bid;
+    const rows = await App.api(`/api/clean/${bid}/phones`, { json: {} });
+    if (bid !== this.bid) return;
     const box = $("#cl-phone");
     if (!rows.length) { box.innerHTML = '<p class="muted small">찾은 전화번호가 없습니다.</p>'; return; }
     const n = rows.reduce((a, r) => a + r.hits.length, 0);
@@ -365,7 +503,9 @@ App.page("clean", {
   // ④ 상세 편집
   async openEditor(ord) {
     let it;
-    try { it = await App.api(`/api/clean/item?batch_id=${this.bid}&ord=${ord}`); } catch (e) { return App.toast(e.message, true); }
+    const bid = this.bid;
+    try { it = await App.api(`/api/clean/item?batch_id=${bid}&ord=${ord}`); } catch (e) { return App.toast(e.message, true); }
+    if (bid !== this.bid || it.batch_id !== bid) return;   // 그새 다른 묶음으로 바꿈 → 섞지 않음
     this.ed = it;
     $("#cl-ord").value = it.ord;
     const r = it.row;
@@ -381,6 +521,7 @@ App.page("clean", {
   armEditor(fr) {
     const doc = fr.contentDocument;
     if (!doc) return;
+    if (this.done) return;   // 끝난 묶음은 보기만
     doc.designMode = "on";
     const unsel = () => doc.querySelectorAll("img.cl-sel").forEach((x) => x.classList.remove("cl-sel"));
     doc.addEventListener("click", (e) => {
@@ -438,7 +579,9 @@ App.page("clean", {
   },
 
   async findBroken() {
-    const d = await App.api(`/api/clean/${this.bid}/broken`, { json: {} });
+    const bid = this.bid;
+    const d = await App.api(`/api/clean/${bid}/broken`, { json: {} });
+    if (bid !== this.bid) return;
     const box = $("#cl-broken");
     box.innerHTML = `<h3 class="sec-title">① 글자수 한도로 잘린 상세 ${num(d.cut.length)}개</h3>${this.listHtml(d.cut, "잘린 상세", (r) => `${num(r.length)}자`)}
       <h3 class="sec-title">② 빈 상세 ${num(d.empty.length)}개</h3>${this.listHtml(d.empty, "빈 상세")}
@@ -448,7 +591,9 @@ App.page("clean", {
 
   async findMissing() {
     const cols = $$("[data-mcol]:checked").map((c) => c.dataset.mcol);
-    const rows = await App.api(`/api/clean/${this.bid}/missing`, { json: { cols } });
+    const bid = this.bid;
+    const rows = await App.api(`/api/clean/${bid}/missing`, { json: { cols } });
+    if (bid !== this.bid) return;
     const box = $("#cl-miss");
     box.innerHTML = `<p class="small">${num(rows.length)}개</p>${this.listHtml(rows, "빈 칸 상품", (r) => `비어 있음: ${r.missing.join(", ")}`)}
       ${rows.length ? '<div class="cl-row" style="margin-top:8px"><button class="btn danger" data-del-picked>고른 상품 지우기</button></div>' : ""}`;
@@ -469,7 +614,9 @@ App.page("clean", {
   async checkCats() {
     const box = $("#cl-cat");
     if (!box) return;
-    const d = await App.api(`/api/clean/${this.bid}/categories`, { json: {} });
+    const bid = this.bid;
+    const d = await App.api(`/api/clean/${bid}/categories`, { json: {} });
+    if (bid !== this.bid) return;
     if (!d.have_categories) { box.innerHTML = '<div class="notice warn">네이버 카테고리 목록이 아직 없습니다. 원본 상품 → 카테고리 맞추기에서 목록을 받아 주세요.</div>'; return; }
     const bad = d.groups.filter((g) => !["ok", "mapped"].includes(g.status));
     this.catAll = this.catAll || false;
@@ -494,7 +641,9 @@ App.page("clean", {
   async loadHold() {
     const box = $("#cl-hold");
     if (!box || !this.bid) return;
-    const rows = await App.api(`/api/clean/${this.bid}/hold`);
+    const bid = this.bid;
+    const rows = await App.api(`/api/clean/${bid}/hold`);
+    if (bid !== this.bid) return;
     if (!rows.length) { box.innerHTML = ""; return; }
     box.innerHTML = `<h3 class="sec-title c-err" style="margin-top:14px">생활화학 보류 ${num(rows.length)}개 — 검수해 주세요</h3>
       <p class="small muted" style="margin:0 0 6px">화학제품(세제·방향제·살충제·코팅제·접착제·양초 등)은 신고번호 없이 올리면 안 됩니다. 다른 카테고리로 옮겨 올리면 네이버 카테고리 회피 제재·화학제품안전법 위반 위험이 있습니다.

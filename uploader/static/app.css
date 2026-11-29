@@ -782,6 +782,14 @@ button.stag:hover { filter: brightness(0.95); outline: 1px solid currentColor; }
 .tag-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; }
 .cl-btags { margin-top: 10px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .s-tag-add { display: inline-flex; gap: 4px; margin-left: 6px; }
+#cl-sbtags { display: block; margin-top: 0; }
+.stag.off { background: var(--err-soft); color: var(--err); text-decoration: line-through; }
+/* 상세 정리: 지금 보는 묶음 한 줄 */
+.cl-cur { margin: 4px 0 10px; }
+.cl-cur-in { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 12px; border-radius: 10px;
+  background: var(--info-soft, #e8f0fe); border: 1px solid var(--line); font-size: 14px; }
+.cl-cur-in.done { background: var(--line); }
+.cl-cur-in .btn { margin-left: auto; }
 .s-tag-add input { padding: 2px 6px; border: 1px solid var(--line); border-radius: 6px; font-size: 12.5px; }
 
 /* 눈검수 (복사본 썸네일 그리드) — 한 쪽이 화면에 꽉 차게, 오른쪽에 큰 버튼 */

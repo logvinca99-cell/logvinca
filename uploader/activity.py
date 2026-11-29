@@ -29,7 +29,7 @@ CREATE INDEX IF NOT EXISTS activity_started ON activity(started_at);
 """
 
 # 오래 걸리는 작업 종류 → 묶음
-TASK_GROUP = {"mail": "메일함", "srctags": "원본", "baseprice": "원본", "adopt": "원본", "adopt_check": "원본", "clean_import": "상세 정리", "clean_hash": "상세 정리", "clean_chem": "상세 정리", "clean_send": "상세 정리", "chem": "원본", "rename": "상품명", "names": "상품명", "ctxkw": "AI 키워드", "plan": "복사·등록", "import": "원본", "custom": "맞춤 상품",
+TASK_GROUP = {"mail": "메일함", "srctags": "원본", "baseprice": "원본", "adopt": "원본", "adopt_check": "원본", "clean_import": "상세 정리", "clean_hash": "상세 정리", "clean_chem": "상세 정리", "clean_send": "상세 정리", "clean_from": "상세 정리", "clean_video": "상세 정리", "chem": "원본", "rename": "상품명", "names": "상품명", "ctxkw": "AI 키워드", "plan": "복사·등록", "import": "원본", "custom": "맞춤 상품",
               "revalidate": "원본", "orders": "주문", "nvcheck": "복사·등록", "keywords": "상품명", "kipris": "금지어·사전",
               "lexicon": "금지어·사전", "dictfile": "금지어·사전"}
 
@@ -212,7 +212,7 @@ ACTIONS = {
     "run_control": ("복사·등록", None),   # 제목은 action으로
     "settings_reapply": ("설정", "설정을 기존 상품에 다시 적용"),
     "names_import": ("상품명", "상품명 파일 가져오기"),
-    "clean_from_sources": ("상세 정리", lambda b, r: ("상세 정리로 보내기 (업스타 원본에서)", r.get("total"), f"묶음 #{r.get('batch_id', '')}")),
+    "clean_from_sources": ("상세 정리", lambda b, r: ("상세 정리로 보내기 (업스타 원본에서)", r.get("total"), "진행 창에서 묶음 번호")),
     "clean_items_delete": ("상세 정리", lambda b, r: ("정리함에서 지움", r.get("count"), "")),
     "clean_items_restore": ("상세 정리", lambda b, r: ("정리함에서 되살림", r.get("count"), "")),
     "clean_common_remove": ("상세 정리", lambda b, r: ("공통 이미지 지움" + (" (다음에도 빼기)" if b.get("remember") else ""), r.get("items"),

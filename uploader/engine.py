@@ -12,7 +12,7 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 
-from . import activity, apiuse, config, convert, imgfix, naver, nvstate, optimage, orders, templates, watermark
+from . import activity, apiuse, config, convert, imgfix, naver, nvstate, optimage, orders, templates, videocheck, watermark
 
 IMAGE_DOWNLOAD_THREADS = 16
 DETAIL_SCOPE = 0
@@ -797,6 +797,9 @@ class Runner:
                 notes.append(f"상세 이미지 {len(failed)}장 빼고 올림 (못 받음·그림 아님)")
             if n_trk:
                 notes.append(f"추적 그림 {n_trk}개 뺌")
+            n_vid = self.__dict__.get("_vid_n", {}).pop(lid, 0)
+            if n_vid:
+                notes.append(f"열리지 않는 동영상 {n_vid}개 뺌")
             iss = convert.mobile_issues(body["originProduct"]["detailContent"])
             if iss:   # 스토어 상단·하단 HTML 등에 남은 것
                 notes.append("모바일에서 흐린 캡처로 보일 수 있음: " + ", ".join(iss))
@@ -863,6 +866,8 @@ class Runner:
         sid, lid = store["id"], t["id"]
         row = self.db.source_row(t["source_id"])
         row, _ = self._banner().strip_row(row)   # 기억한 배너(다른 스토어 상하단)는 보낼 상세에서 뺌 — 원본은 그대로, 내 템플릿은 안 뺌
+        row, nv = videocheck.strip_row(self.db, row, cfg)   # 열리지 않는(지워진·막힌) 동영상은 뺌 — 열리는 것·모르는 것은 그대로
+        self.__dict__.setdefault("_vid_n", {})[lid] = nv
         cat_id, _ = convert.find_category(row.get("카테고리"), categories, cfg)
         if not cat_id:
             raise convert.ConvertError(f"카테고리 '{row.get('카테고리')}'를 스마트스토어에서 찾지 못했습니다.")
@@ -1075,6 +1080,7 @@ def push_details(db, lids=None, store_id=None, progress=None, should_stop=None):
                 if row is None:
                     raise naver.ApiError("원본이 없습니다")
                 row, _ = helper._banner().strip_row(row)   # 기억한 배너는 보낼 상세에서 뺌
+                row, _ = videocheck.strip_row(db, row, cfg)   # 열리지 않는 동영상도 뺌
                 cat_id, _ = convert.find_category(row.get("카테고리"), categories, cfg)
                 if t["store_id"] not in tpl:
                     tpl[t["store_id"]] = templates.html(db, client, store, None)

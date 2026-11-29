@@ -385,6 +385,8 @@ def build(db, cid, client, progress=None):
     if not c["follow_rules"]:                   # 원산지·브랜드 등 직접 넣은 값으로
         cfg["info_force"] = False
         cfg["origin_force"] = False
+    from . import videocheck
+    row, n_vid = videocheck.strip_row(db, row, cfg)   # 열리지 않는(지워진·막힌) 동영상은 뺌
     up = _Up(db, progress)
     if progress:
         progress(0, None, "스토어 상단·하단 이미지 준비")
@@ -415,6 +417,8 @@ def build(db, cid, client, progress=None):
     if failed:
         body["originProduct"]["detailContent"] = engine.drop_images(body["originProduct"]["detailContent"], failed)
         notes.append(f"상세 이미지 {len(failed)}장 빼고 올림 (못 받음·그림 아님)")
+    if n_vid:
+        notes.append(f"열리지 않는 동영상 {n_vid}개 뺌")
     body["originProduct"]["stockQuantity"] = int(c["stock"])
     body["originProduct"]["name"] = c["name"][:100]          # 상품명은 적은 그대로 (아무것도 붙이지 않음)
     body.setdefault("smartstoreChannelProduct", {})
