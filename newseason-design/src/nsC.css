@@ -1,0 +1,30 @@
+/* 뉴시즌 C — 네온 그린 × 네이비. 효과: 좌우 대칭 큰 원 / 카드 그림자 / 종이 결 */
+@font-face{font-family:"PP";font-weight:700;src:url("../fonts/Poppins-700.woff2")}
+@font-face{font-family:"PP";font-weight:800;src:url("../fonts/Poppins-800.woff2")}
+@font-face{font-family:"PT";font-weight:500;src:url("../fonts/Pretendard-Medium.otf")}
+@font-face{font-family:"PT";font-weight:600;src:url("../fonts/Pretendard-SemiBold.otf")}
+@font-face{font-family:"PT";font-weight:700;src:url("../fonts/Pretendard-Bold.otf")}
+@font-face{font-family:"PT";font-weight:800;src:url("../fonts/Pretendard-ExtraBold.otf")}
+@font-face{font-family:"PT";font-weight:900;src:url("../fonts/Pretendard-Black.otf")}
+:root{--n:#13204A;--g:#2BD66B;--g2:#00B85C;--sky:#7FD3FF;--soft:#E9FBF0}
+*{box-sizing:border-box;margin:0;padding:0}
+body{position:relative;font-family:"PT",sans-serif;word-break:keep-all;-webkit-font-smoothing:antialiased;color:var(--n);background:#fff}
+.pp{font-family:"PP";font-weight:800;line-height:1}
+.lab{font-family:"PP";font-weight:700;letter-spacing:.2em;padding-left:.2em;line-height:1}
+.wm .s{color:var(--g2)}
+.navybg .wm .s,.navybg .s{color:var(--g)}
+.c{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;z-index:5}
+.shapes{position:absolute;inset:0;overflow:hidden;z-index:0;pointer-events:none}
+.shapes i{position:absolute;border-radius:50%}
+.navybg{background:var(--n);color:#fff}
+.greenbg{background:var(--g)}
+.big{font-weight:900;letter-spacing:-.05em;line-height:1.08}
+.ko{font-weight:800;letter-spacing:-.03em;line-height:1.25}
+.chip{display:inline-block;border-radius:999px;font-weight:700;background:var(--g);color:var(--n)}
+.chip b{font-weight:900}
+.navybg .chip{background:var(--g);color:var(--n)}
+.tag{display:inline-block;border-radius:10px;font-weight:900;background:var(--n);color:#fff;padding:0 .25em}
+.gk{color:var(--g2)}
+.navybg .gk{color:var(--g)}
+.card{position:relative;z-index:3;border-radius:30px;box-shadow:0 18px 40px rgba(19,32,74,.18)}
+.grain{position:absolute;inset:0;z-index:9;pointer-events:none;opacity:.1;mix-blend-mode:multiply;background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='240' height='240'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 .5 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>")}
