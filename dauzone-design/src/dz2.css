@@ -1,0 +1,17 @@
+@import url("dz.css");
+.V{--ink:#1D1A4D;--pw:#7083FF;--pk:#FF4FA3;--y:#FFE14D;--mint:#9BF07A}
+.V .bg{position:absolute;inset:0;background:radial-gradient(70% 120% at 50% 0%,#9AA8FF,#7083FF 55%,#5A6BF2)}
+.V .stars{position:absolute;inset:0;z-index:1}
+.V .stars i{position:absolute;width:var(--s);height:var(--s);background:var(--y);clip-path:polygon(50% 0,61% 39%,100% 50%,61% 61%,50% 100%,39% 61%,0 50%,39% 39%)}
+.V .card{background:#fff;border-radius:30px;border:5px solid var(--ink);box-shadow:0 12px 0 var(--ink)}
+.V .hl{color:var(--pk)}
+.V .chip{background:var(--ink);color:#fff}.V .chip b{color:var(--y)}
+.V .band{background:var(--ink);color:#fff}.V .band em{color:var(--y);font-style:normal}
+.V .wm{color:#fff;text-shadow:0 6px 0 var(--ink)}
+.V .kr{color:#fff}
+/* 3: 원근 바닥 격자 */
+.grid{position:absolute;left:-50%;right:-50%;bottom:0;height:46%;z-index:1;transform:perspective(320px) rotateX(58deg);transform-origin:50% 100%;
+ background-image:linear-gradient(rgba(255,255,255,.55) 2px,transparent 2px),linear-gradient(90deg,rgba(255,255,255,.55) 2px,transparent 2px);background-size:70px 50px;background-position:center bottom;
+ -webkit-mask:linear-gradient(transparent,#000 40%);mask:linear-gradient(transparent,#000 40%)}
+.horizon{position:absolute;left:0;right:0;bottom:46%;height:120px;margin-bottom:-60px;z-index:1;background:radial-gradient(50% 50% at 50% 50%,rgba(255,79,163,.55),transparent 70%)}
+.neon{filter:drop-shadow(0 0 10px rgba(255,79,163,.9)) drop-shadow(0 0 26px rgba(255,79,163,.6))}
