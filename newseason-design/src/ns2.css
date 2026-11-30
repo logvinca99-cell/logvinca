@@ -1,0 +1,46 @@
+@font-face{font-family:"PP";font-weight:700;src:url("../fonts/Poppins-700.woff2")}
+@font-face{font-family:"PP";font-weight:800;src:url("../fonts/Poppins-800.woff2")}
+@font-face{font-family:"PT";font-weight:500;src:url("../fonts/Pretendard-Medium.otf")}
+@font-face{font-family:"PT";font-weight:700;src:url("../fonts/Pretendard-Bold.otf")}
+@font-face{font-family:"PT";font-weight:800;src:url("../fonts/Pretendard-ExtraBold.otf")}
+@font-face{font-family:"PT";font-weight:900;src:url("../fonts/Pretendard-Black.otf")}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{overflow:hidden}
+body{position:relative;font-family:"PT",sans-serif;word-break:keep-all;-webkit-font-smoothing:antialiased;color:var(--ink)}
+.pp{font-family:"PP";font-weight:800;line-height:1}
+.lab{font-family:"PP";font-weight:700;letter-spacing:.2em;padding-left:.2em;line-height:1}
+.c{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;z-index:5}
+.grain{position:absolute;inset:0;z-index:9;pointer-events:none;opacity:.12;mix-blend-mode:multiply;background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='240' height='240'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 .5 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>")}
+.card{position:relative;background:#fff;display:flex;flex-direction:column;align-items:center}
+.big{font-weight:900;letter-spacing:-.05em;line-height:1.05}
+/* ===== A 그린 × 핑크 스티커 ===== */
+.A{--ink:#111;--g:#00B44B;--g2:#00963E;--pk:#FF5FA2;--acc:#FF3D8B}
+.A .bg{position:absolute;inset:0;background:var(--g)}
+.A .fx{position:absolute;inset:0;background-image:radial-gradient(circle,rgba(255,255,255,.95) 0 30%,transparent 32%);background-size:24px 24px;background-position:center;
+ -webkit-mask:radial-gradient(60% 110% at 50% 50%,transparent 42%,#000 100%);mask:radial-gradient(60% 110% at 50% 50%,transparent 42%,#000 100%);opacity:.5}
+.A .card{border:6px solid var(--ink);border-radius:30px;box-shadow:0 12px 0 var(--ink)}
+.A .wm{color:#fff;-webkit-text-stroke:0;text-shadow:0 7px 0 var(--ink),4px 0 0 var(--ink),-4px 0 0 var(--ink),0 -4px 0 var(--ink),4px 4px 0 var(--ink),-4px 4px 0 var(--ink),4px 7px 0 var(--ink),-4px 7px 0 var(--ink),4px -4px 0 var(--ink),-4px -4px 0 var(--ink)}
+.A .band{background:var(--ink);color:#fff}.A .band em{color:var(--pk)}
+.A .hl{color:var(--acc)}
+.A .chip{background:var(--ink);color:#fff}.A .chip b{color:#FF8CC0}
+/* ===== B 레트로 체커 + 티켓 ===== */
+.B{--ink:#0B3D23;--g:#13A050;--mint:#A8F0C6;--y:#FFE14D;--acc:#13A050}
+.B .bg{position:absolute;inset:-40px;background-color:#13A050;background-image:conic-gradient(#22B862 25%,transparent 0 50%,#22B862 0 75%,transparent 0);background-size:80px 80px;background-position:center}
+.B .card{border-radius:6px;-webkit-mask:radial-gradient(circle at 0 50%,transparent 30px,#000 31px) left/51% 100% no-repeat,radial-gradient(circle at 100% 50%,transparent 30px,#000 31px) right/51% 100% no-repeat}
+.B .cw{filter:drop-shadow(0 14px 22px rgba(0,50,20,.35))}
+.B .in{position:absolute;inset:14px 46px;border:3px dashed #13A050;border-radius:4px;pointer-events:none}
+.B .wm{color:var(--y);text-shadow:0 6px 0 var(--ink)}
+.B .band{background:var(--ink);color:#fff}.B .band em{color:var(--y)}
+.B .hl{background:var(--y);color:var(--ink);padding:0 .12em;border-radius:.1em}
+.B .chip{background:var(--g);color:#fff}.B .chip b{color:var(--y)}
+/* ===== C 네온 그린 × 네이비 도형 ===== */
+.C{--ink:#13204A;--g:#2BD66B;--g2:#00B85C;--sky:#7FD3FF;--acc:#00A851}
+.C .bg{position:absolute;inset:0;background:#fff}
+.C .fx{position:absolute;inset:0}
+.C .fx i{position:absolute;border-radius:50%}
+.C .card{border-radius:32px;background:var(--ink);color:#fff}
+.C .wm{color:var(--ink)}.C .wm span{color:var(--g2)}
+.C .band{background:var(--g);color:var(--ink)}.C .band em{color:#fff;background:var(--ink);padding:0 .25em;border-radius:6px}
+.C .hl{color:var(--g)}
+.C .chip{background:var(--g);color:var(--ink)}.C .chip b{color:var(--ink);font-weight:900}
+.chip{display:inline-block;border-radius:999px;font-weight:700}

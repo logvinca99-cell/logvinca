@@ -1,0 +1,30 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><link rel="stylesheet" href="ns2.css"><style>
+body.board{width:1200px;height:640px}body.prof{width:640px;height:640px}body.top{width:860px;height:560px}body.ban{width:1920px;height:400px}
+.kr{font-weight:900;letter-spacing:.4em;padding-left:.4em}
+.A .kr{color:#fff}.B .kr{color:#fff}.C .kr{color:var(--ink)}
+.sw{display:flex;gap:18px;justify-content:center;margin-top:40px}
+.sw div{text-align:center;font-family:"PP";font-weight:700;font-size:15px}
+.A .sw div,.B .sw div{color:#fff}.C .sw div{color:#333}
+.sw i{display:block;width:80px;height:80px;border-radius:50%;margin:0 auto 10px;border:4px solid var(--ink)}
+.topband{position:absolute;left:0;right:0;bottom:0;height:140px;display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:6}
+.topband small{font-size:23px;font-weight:700;opacity:.85}
+.topband b{margin-top:8px;font-size:34px;font-weight:900;letter-spacing:-.03em}
+.topband em{font-style:normal}
+</style></head><body><script>
+const q=new URLSearchParams(location.search),V=q.get('v'),P=q.get('p');document.body.className=V+' '+P;
+const PAL={A:[['#00B44B','GREEN'],['#FF5FA2','PINK'],['#FFFFFF','WHITE'],['#111111','INK']],
+ B:[['#13A050','GREEN'],['#A8F0C6','MINT'],['#FFE14D','YELLOW'],['#0B3D23','FOREST']],
+ C:[['#2BD66B','NEON'],['#7FD3FF','SKY'],['#FFFFFF','WHITE'],['#13204A','NAVY']]};
+const fx={A:'<div class="bg"></div><div class="fx"></div>',B:'<div class="bg"></div>',C:'<div class="bg"></div><div class="fx"></div>'}[V];
+const wm=(s)=>V==='C'?`<div class="wm pp" style="font-size:${s}px">NEW <span>SEASON</span></div>`:`<div class="wm pp" style="font-size:${s}px">NEW SEASON</div>`;
+const logo=(mw,ws,ks,g)=>`<span class="mk" data-m="${V}" style="display:block;width:${mw}px"></span><div style="margin-top:${g}px">${wm(ws)}</div><div class="kr" style="font-size:${ks}px;margin-top:${g*.8}px">뉴시즌</div>`;
+const cardStyle={A:'padding:30px 80px 28px',B:'padding:34px 110px 30px',C:'padding:32px 84px 30px'}[V];
+const amt=V==='B'?'<span class="hl">3,000원</span>':'<span class="hl">3,000원</span>';
+let h='';
+if(P==='board')h=fx+`<div class="c">${logo(130,86,26,22)}<div class="sw">${PAL[V].map(([c,n])=>`<div><i style="background:${c}"></i>${n}<br>${c}</div>`).join('')}</div></div><div class="grain"></div>`;
+if(P==='prof'){const bg={A:'background:var(--g)',B:'background:#13A050',C:'background:#fff'}[V];h=`<div style="position:absolute;inset:0;${bg}"></div><div class="c"><span class="mk" data-m="${V}" style="display:block;width:${V==='C'?420:380}px"></span></div>`;}
+if(P==='top')h=fx+`<div class="c" style="bottom:140px">${logo(90,78,22,14)}</div><div class="topband band"><small>주문 후 준비되어 발송되는 상품으로</small><b>받아보시기까지 <em>약 2주</em> 소요됩니다</b></div><div class="grain"></div>`;
+if(P==='ban'){const inner=`${V==='B'?'<div class="in"></div>':''}<div class="lab" style="font-size:16px;color:${V==='C'?'#2BD66B':'var(--acc)'}">NEW SEASON EVENT</div><div style="font-size:32px;font-weight:800;margin-top:14px">알림받기 + 리뷰로</div><div class="big" style="font-size:92px;margin-top:6px">최대 ${amt} 혜택</div><div style="display:flex;gap:12px;margin-top:20px"><span class="chip" style="font-size:24px;padding:8px 24px">알림받기 <b>1,000원</b> 할인</span><span class="chip" style="font-size:24px;padding:8px 24px">리뷰 적립 <b>최대 2,000원</b></span></div>`;
+ h=fx+`<div class="c">${V==='B'?`<div class="cw"><div class="card" style="${cardStyle}">${inner}</div></div>`:`<div class="card" style="${cardStyle}">${inner}</div>`}</div><div class="grain"></div>`;}
+document.body.innerHTML=h;
+</script><script src="marks2.js"></script></body></html>
