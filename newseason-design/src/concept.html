@@ -1,0 +1,37 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><link rel="stylesheet" href="ns.css"><style>
+body.board{width:1200px;height:640px}
+body.prof{width:640px;height:640px}
+body.top{width:860px;height:560px}
+body.ban{width:1920px;height:400px}
+.wm{font-size:var(--ws,76px);letter-spacing:.02em}
+.kr{font-weight:800;letter-spacing:.5em;padding-left:.5em}
+.sw{display:flex;gap:18px;justify-content:center;margin-top:46px}
+.sw div{text-align:center;font-family:"PP";font-weight:700;font-size:15px;color:#555}
+.sw i{display:block;width:84px;height:84px;border-radius:50%;margin:0 auto 10px;box-shadow:0 6px 16px rgba(0,0,0,.12)}
+.topband{position:absolute;left:0;right:0;bottom:0;height:150px;display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:6}
+.topband small{font-size:23px;font-weight:700;opacity:.8}
+.topband b{margin-top:10px;font-size:35px;font-weight:800;letter-spacing:-.03em}
+.topband .wb{background:#fff;color:var(--ink);border-radius:8px;padding:2px 12px}
+.card{background:#fff;border-radius:28px;box-shadow:0 18px 40px rgba(20,20,60,.14);display:flex;flex-direction:column;align-items:center}
+.B .card{border:4px solid var(--ink)}
+.C .card{background:rgba(255,255,255,.78);border:1.5px solid rgba(255,255,255,.9);backdrop-filter:blur(6px)}
+.big{font-weight:900;letter-spacing:-.05em;line-height:1.05}
+.chip{display:inline-block;border-radius:999px;font-weight:700;color:#fff;background:var(--ink)}
+.chip b{font-weight:900}
+.A .chip b{color:#FFB3C6}.B .chip b{color:var(--y)}.C .chip b{color:var(--aq)}
+.prof .bg2{position:absolute;inset:0}
+.A.prof .bg2{background:#fff}.B.prof .bg2{background:linear-gradient(180deg,#FFF1E8,#FFD9C2)}.C.prof .bg2{background:linear-gradient(135deg,#0E8586,#0B6E6F 55%,#084F50)}
+</style></head><body><script>
+const q=new URLSearchParams(location.search), V=q.get('v'), P=q.get('p'); document.body.className=V+' '+P;
+const PAL={A:[['#FF8FAB','SPRING'],['#38B6F0','SUMMER'],['#FFA23C','AUTUMN'],['#3E4FC4','WINTER'],['#1B1F3B','INK']],
+ B:[['#FFC94D','SUN'],['#FF8A4C','GLOW'],['#FF5B3A','CORAL'],['#FFF1E8','PEACH'],['#1C1F33','INK']],
+ C:[['#3FD0C9','AQUA'],['#0B8C8C','TEAL'],['#0B6E6F','DEEP'],['#EAF8F7','ICE'],['#0B3B3C','INK']]};
+const fx={A:'<div class="bg"></div>',B:'<div class="bg"></div><div class="rays"></div>',C:'<div class="bg"></div><div class="waves"></div>'}[V];
+const logo=(mw,ws,ks,gap)=>`<span class="mk" data-m="${V}" style="display:block;width:${mw}px"></span><div class="wm pp" style="--ws:${ws}px;margin-top:${gap}px">NEW SEASON</div><div class="kr" style="font-size:${ks}px;margin-top:${gap*.7}px">뉴시즌</div>`;
+let h='';
+if(P==='board') h=fx+`<div class="c">${logo(120,84,24,22)}<div class="sw">${PAL[V].map(([c,n])=>`<div><i style="background:${c}"></i>${n}<br>${c}</div>`).join('')}</div></div><div class="grain"></div>`;
+if(P==='prof') h=`<div class="bg2"></div><div class="c"><span class="mk" data-m="${V}" ${V==='C'?'data-w="1"':''} style="display:block;width:360px"></span></div>`;
+if(P==='top') h=fx+`<div class="c" style="bottom:150px">${logo(84,74,21,16)}</div><div class="topband band"><small>대표 사진이 아닌</small><b><span class="wb">옵션명과 옵션 이미지</span>를 꼭 확인해 주세요</b></div><div class="grain"></div>`;
+if(P==='ban') h=fx+`<div class="c"><div class="card" style="padding:30px 80px 28px"><div class="lab hl" style="font-size:16px">NEW SEASON EVENT</div><div style="font-size:32px;font-weight:800;margin-top:14px">알림받기 + 리뷰로</div><div class="big" style="font-size:92px;margin-top:6px">최대 <span class="hl">3,000원</span> 혜택</div><div style="display:flex;gap:12px;margin-top:20px"><span class="chip" style="font-size:24px;padding:8px 24px">알림받기 <b>1,000원</b> 할인</span><span class="chip" style="font-size:24px;padding:8px 24px">리뷰 적립 <b>최대 2,000원</b></span></div></div></div><div class="grain"></div>`;
+document.body.innerHTML=h;
+</script><script src="marks.js"></script></body></html>
