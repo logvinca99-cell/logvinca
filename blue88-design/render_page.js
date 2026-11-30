@@ -2,13 +2,13 @@
 const { chromium } = require('playwright'); const { execFileSync } = require('child_process');
 const fs = require('fs'); const path = require('path');
 const OUT = path.join(__dirname, 'output'); const SCALE = 1000 / 860, MAX = 2000;
-const jobs = [{ file: 'top.html', out: 'blue88_top' }, { file: 'bottom.html', out: 'blue88_bottom' }];
+const jobs = [{ file: 'top2.html', out: 'blue88v2_top' }, { file: 'bottom2.html', out: 'blue88v2_bottom' }];
 (async () => { const b = await chromium.launch();
   for (const j of jobs) {
     const p = await b.newPage({ viewport: { width: 860, height: 400 }, deviceScaleFactor: SCALE });
     await p.goto('file://' + path.join(__dirname, 'src', j.file)); await p.evaluate(() => document.fonts.ready); await p.waitForTimeout(200);
     const { total, cuts } = await p.evaluate(() => {
-      const cuts = []; const els = [...document.querySelectorAll('body > .sec, .blk, ul.l > li, .frame > .pill')];
+      const cuts = []; const els = [...document.querySelectorAll('.wrap > .sec, body > .cs, .rows > li')];
       for (const el of els) { const r = el.getBoundingClientRect(); cuts.push(r.top + window.scrollY - 1); }
       return { total: document.documentElement.scrollHeight, cuts: [...new Set(cuts)].sort((a, b) => a - b) };
     });
