@@ -1,0 +1,154 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>DAWZONE 하단</title><link rel="stylesheet" href="dw.css"><style>
+html,body{overflow:visible}
+body{width:860px;font-size:26px;line-height:1.6;letter-spacing:-.02em;background:#fff}
+.sec{position:relative}
+.wrap{padding:0 56px}
+.gap{height:96px;position:relative}
+.gap::after{content:"";position:absolute;left:56px;right:56px;top:50%;height:5px;margin-top:-2px;background:repeating-linear-gradient(90deg,var(--o) 0 34px,transparent 34px 60px);opacity:.45}
+/* 머리 */
+.hero{position:relative;overflow:hidden;padding:70px 56px 64px;text-align:center;color:#fff}
+.hero .oblock{inset:0}
+.hero>*:not(.oblock){position:relative;z-index:2}
+.hero .sg{width:170px;margin:0 auto}
+.hero .t{margin-top:26px;font-size:60px;color:#fff;text-shadow:0 5px 0 rgba(20,20,20,.25)}
+.hero p{margin-top:10px;font-size:25px;font-weight:800;color:#FFE9DA}
+.sum{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-top:40px}
+.sum>div{background:#fff;color:var(--k);border:4px solid var(--k);border-radius:22px;padding:22px 6px 20px;box-shadow:0 8px 0 var(--k)}
+.sum .sg{width:118px;margin:0 auto}
+.sum b{display:block;margin-top:12px;font-size:24px;font-weight:900;line-height:1.35}
+/* 섹션 표지판 머리 */
+.hd{display:flex;flex-direction:column;align-items:center;text-align:center}
+.hd .no{font-family:"BG";font-size:18px;color:var(--o);letter-spacing:.2em;padding-left:.2em}
+.hd .pl{width:440px;margin-top:12px}
+.rows{list-style:none;margin-top:34px;border-top:4px solid var(--k)}
+.rows li{position:relative;padding:19px 0 19px 38px;border-bottom:1.5px solid #E6E6E4}
+.rows li::before{content:"";position:absolute;left:4px;top:30px;width:18px;height:18px;border-radius:50%;background:#fff;border:5px solid var(--o)}
+.rows b{font-weight:900;background:linear-gradient(transparent 60%,#FFD4B8 60% 95%,transparent 95%)}
+/* 도로 */
+.road{position:relative;margin-top:44px;height:190px}
+.asphalt{position:absolute;left:0;right:0;top:46px;height:74px;border-radius:16px;background:linear-gradient(180deg,#3A3A3D,#2A2A2C);box-shadow:0 8px 0 rgba(20,20,20,.15)}
+.asphalt::before{content:"";position:absolute;left:24px;right:24px;top:50%;height:5px;margin-top:-2px;background:repeating-linear-gradient(90deg,#FFC531 0 30px,transparent 30px 52px)}
+.asphalt::after{content:"";position:absolute;inset:8px 0;border-top:3px solid rgba(255,255,255,.65);border-bottom:3px solid rgba(255,255,255,.65)}
+.stops{position:absolute;inset:0;display:grid;grid-template-columns:repeat(6,1fr);text-align:center}
+.stops>div{position:relative;padding-top:20px}
+.stops i{display:grid;place-items:center;width:66px;height:66px;margin:23px auto 0;border-radius:50%;background:#fff;border:5px solid var(--k);font-style:normal;font-family:"BG";font-size:24px;position:relative;z-index:2}
+.stops .end i{background:var(--o);color:#fff}
+.stops span{display:block;margin-top:18px;font-size:23px;font-weight:900}
+.dist{margin-top:30px;display:flex;justify-content:center}
+.dist .pl{width:600px}
+/* 제한 표지 */
+.lims{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:40px;text-align:center}
+.lims .sg{width:150px;margin:0 auto}
+.lims span{display:block;margin-top:12px;font-size:21px;font-weight:800;line-height:1.35;color:#333}
+/* 경고 패널 */
+.warn{margin-top:36px;display:flex;align-items:center;justify-content:center;gap:20px;padding:24px 20px;border:4px solid var(--k);border-radius:20px;background:#FFF6D6;box-shadow:0 8px 0 var(--k)}
+.warn .sg{width:74px;flex:none}
+.warn b{font-family:"Black Han Sans";font-weight:400;font-size:32px;line-height:1.3}
+.warn b em{font-style:normal;color:var(--o)}
+/* 교환 */
+.ret{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:38px}
+.ret>div{border:4px solid var(--k);border-radius:22px;padding:24px 10px 22px;text-align:center;box-shadow:0 8px 0 var(--k)}
+.ret>div:first-child{background:#EAF1FF}.ret>div:last-child{background:#FFEDE2}
+.ret .sg{width:76px;margin:0 auto}
+.ret small{display:block;margin-top:10px;font-size:21px;font-weight:800;color:#444}
+.ret b{display:block;margin-top:4px;font-family:"Black Han Sans";font-weight:400;font-size:34px;line-height:1.25}
+/* 신호등 */
+.light{margin:40px auto 0;width:100%;display:grid;grid-template-columns:repeat(3,1fr);background:linear-gradient(180deg,#2E2E30,#202022);border:5px solid var(--k);border-radius:80px;padding:22px 26px;box-shadow:0 10px 0 rgba(20,20,20,.2)}
+.light>div{text-align:center;color:#fff}
+.light i{display:block;width:96px;height:96px;margin:0 auto;border-radius:50%;border:4px solid #111;position:relative}
+.light i::after{content:"";position:absolute;left:18%;top:14%;width:34%;height:24%;border-radius:50%;background:rgba(255,255,255,.55);transform:rotate(-25deg)}
+.light .g i{background:radial-gradient(circle at 40% 35%,#7CF2A4,#22C55E 60%);box-shadow:0 0 24px rgba(34,197,94,.8)}
+.light .r i{background:radial-gradient(circle at 40% 35%,#FF8A80,#FF3B30 60%);box-shadow:0 0 24px rgba(255,59,48,.8)}
+.light .y i{background:radial-gradient(circle at 40% 35%,#FFE38A,#FFC531 60%);box-shadow:0 0 24px rgba(255,197,49,.8)}
+.light small{display:block;margin-top:14px;font-size:21px;font-weight:800;color:#D6D6D6}
+.light b{display:block;margin-top:2px;font-family:"Black Han Sans";font-weight:400;font-size:31px}
+/* 개인정보 표 */
+.pt{margin-top:28px;border-top:4px solid var(--k);font-size:23px}
+.pt div{display:grid;grid-template-columns:180px 1fr;border-bottom:1.5px solid #E6E6E4}
+.pt b{padding:14px 16px;font-weight:900;background:#F6F6F4}
+.pt span{padding:14px 16px}
+.small{font-size:22px;color:#444}
+/* 고객센터: 고속도로 안내판 */
+.cs{position:relative;margin:0 56px;padding:46px 30px 44px;text-align:center;color:#fff;border-radius:26px;background:linear-gradient(180deg,#1F7A4B,#16613A);border:5px solid var(--k);box-shadow:0 10px 0 var(--k)}
+.cs::before{content:"";position:absolute;inset:12px;border:4px solid #fff;border-radius:16px;pointer-events:none}
+.cs .lab{font-family:"BG";font-size:18px;letter-spacing:.2em;padding-left:.2em}
+.cs .t{margin-top:12px;font-size:40px}
+.cs .tel{margin-top:20px;font-family:"BG";font-size:60px;color:#FFC531;line-height:1}
+.cs p{margin-top:18px;font-size:23px;font-weight:700;color:#E2F3E9}
+.cs .arr{position:absolute;top:50%;width:60px;margin-top:-30px}
+.cs .arr.l{left:36px}.cs .arr.r{right:36px;transform:scaleX(-1)}
+.rights{padding:56px 56px 70px;text-align:center;font-size:20px;color:#777}
+</style></head><body>
+
+<div class="sec hero"><div class="oblock"><div class="ht"></div></div>
+<span class="sg sh" data-sg="circ"></span>
+<div class="t bh">다우존 이용 안내</div><p>즐거운 쇼핑을 위해 한 번만 확인해 주세요</p>
+<div class="sum">
+<div><span class="sg" data-sg="circ" data-t="2주" data-sub="" data-fs="54"></span><b>배송 기간<br>약 2주</b></div>
+<div><span class="sg" data-sg="circ" data-t="7일" data-sub="" data-fs="54"></span><b>교환·반품<br>문자 접수</b></div>
+<div><span class="sg" data-sg="circ" data-t="발주 전" data-sub="" data-fs="34"></span><b>주문 취소<br>전액 가능</b></div>
+</div></div>
+
+<div class="gap"></div>
+<div class="sec wrap"><div class="hd"><div class="no">ROUTE 01</div><span class="pl" data-sg="plate" data-t="배송 안내" data-sub="DELIVERY"></span></div>
+<div class="road"><div class="asphalt"></div><div class="stops">
+<div><i>1</i><span>주문</span></div><div><i>2</i><span>발주</span></div><div><i>3</i><span>입고</span></div><div><i>4</i><span>검수</span></div><div><i>5</i><span>출고</span></div><div class="end"><i>6</i><span>도착</span></div></div></div>
+<div class="dist"><span class="pl sh" data-sg="plate" data-w="600" data-h="130" data-bgc="#1F7A4B" data-t="도착까지 약 2주" data-sub="7~15 BUSINESS DAYS" data-fs="50"></span></div>
+<ul class="rows">
+<li>재고를 쌓아두지 않고 주문이 들어오면 발주해 준비하는 상품이라, 일반 상품보다 배송 기간이 깁니다.</li>
+<li>입고된 상품은 검수를 마친 뒤 발송하며, 이 과정에서 상품 박스가 개봉될 수 있습니다. 반품 사유에 해당하지 않습니다.</li>
+<li>배송 조회는 <b>택배 출고 이후부터</b> 가능합니다.</li>
+<li>입고 지연·명절·기상 상황 등으로 늦어질 수 있고, 여러 상품을 함께 주문하시면 따로 도착할 수 있습니다.</li></ul></div>
+
+<div class="gap"></div>
+<div class="sec wrap"><div class="hd"><div class="no">ROUTE 02</div><span class="pl" data-sg="plate" data-t="착불 배송비 안내" data-sub="SIZE LIMIT"></span></div>
+<div class="lims">
+<div><span class="sg sh" data-sg="circ" data-t="1M" data-sub="" data-fs="58"></span><span>박스 한 변<br>1m 이상</span></div>
+<div><span class="sg sh" data-sg="circ" data-t="150" data-sub="CM" data-fs="52"></span><span>세 변의 합<br>150cm 이상</span></div>
+<div><span class="sg sh" data-sg="circ" data-t="20" data-sub="KG" data-fs="58"></span><span>상품 무게<br>20kg 초과</span></div>
+<div><span class="sg sh" data-sg="circ" data-t="이형" data-sub="" data-fs="44"></span><span>모양이<br>특이한 상품</span></div></div>
+<ul class="rows"><li>위에 해당하면 <b>착불 배송비가 발생하며 구매자 부담</b>입니다.</li><li>금액은 담당 기사님이 실제로 측정해 정하므로 미리 안내드리기 어렵습니다.</li></ul></div>
+
+<div class="gap"></div>
+<div class="sec wrap"><div class="hd"><div class="no">ROUTE 03</div><span class="pl" data-sg="plate" data-t="상품 안내" data-sub="PRODUCT"></span></div>
+<div class="warn"><span class="sg" data-sg="tri"></span><b>대표 사진이 아닌 <em>옵션명 · 옵션 이미지</em><br>기준으로 발송됩니다</b></div>
+<ul class="rows">
+<li>대표 사진은 연출 이미지라 구성이 다를 수 있습니다.</li>
+<li>제조 공정 변화 등으로 디자인·사이즈에 차이가 있을 수 있으며, 리뉴얼 상품으로 발송될 수 있습니다.</li>
+<li>색상은 화면에 따라 다르게 보일 수 있고, 실측 사이즈는 1~3cm 오차가 있을 수 있습니다. 불량에 해당하지 않습니다.</li>
+<li>전자·전기제품은 <b>전압(110V/220V)과 플러그 규격</b>을 확인해 주세요. 변압기·어댑터가 필요할 수 있으며, 한글 설명서가 제공되지 않을 수 있습니다.</li>
+<li>의류·잡화는 사이즈 기준이 다를 수 있으니 상세 사이즈표를 확인해 주세요. 착용·세탁 후에는 반품이 불가합니다.</li></ul></div>
+
+<div class="gap"></div>
+<div class="sec wrap"><div class="hd"><div class="no">ROUTE 04</div><span class="pl" data-sg="plate" data-t="교환 · 반품 안내" data-sub="U-TURN"></span></div>
+<div class="ret"><div><span class="sg" data-sg="uturn"></span><small>무상 교환 · 환불</small><b>파손 · 오배송<br>제품 결함</b></div><div><span class="sg" data-sg="uturn"></span><small>왕복 배송비 구매자 부담</small><b>단순 변심</b></div></div>
+<ul class="rows">
+<li>교환·반품은 <b>받으신 뒤 7일 안에 문자로 먼저</b> 접수해 주세요.</li>
+<li>무상 교환·환불을 접수하실 때는 상품 개봉 영상과 포장 상태 사진을 함께 보내주세요.</li>
+<li>단순 변심 시 왕복 배송비는 상품 부피·무게에 따라 달라지며, 접수 시 안내해 드립니다.</li>
+<li>반품 회수는 당사에서 진행합니다. 사전 연락 없이 보내신 상품은 수취 거부되며, 임의로 다른 택배사로 보내 분실된 경우 환불이 어렵습니다.</li>
+<li>전자·전기제품은 개봉 후 교환·반품이 불가합니다.</li>
+<li>배송 중 생길 수 있는 미세한 스크래치, 찌그러짐, 마감·접착 흔적, 박스 눌림·손상은 무상 교환·환불 대상이 아닙니다.</li>
+<li>사용·세탁하셨거나 택·본품 박스가 훼손된 경우, 위생 상품을 개봉한 경우, 기능상 문제가 없는 경미한 하자는 반품이 어렵습니다.</li>
+<li>제조사 A/S는 제공되지 않습니다.</li></ul></div>
+
+<div class="gap"></div>
+<div class="sec wrap"><div class="hd"><div class="no">ROUTE 05</div><span class="pl" data-sg="plate" data-t="주문 취소 안내" data-sub="SIGNAL"></span></div>
+<div class="light"><div class="g"><i></i><small>발주 전</small><b>전액 취소</b></div><div class="r"><i></i><small>발주 완료 후</small><b>취소 불가</b></div><div class="y"><i></i><small>택배 출고 후</small><b>반품 진행</b></div></div>
+<ul class="rows">
+<li>발주가 완료되면 이미 상품 준비가 시작된 상태라 취소가 불가합니다.</li>
+<li>품절 시에는 바로 안내드리고 <b>전액 환불</b>해 드립니다.</li>
+<li>상품의 리뉴얼·단종, 공장 사정, 과도한 배송 지연 등으로 주문하신 사양 그대로 발송이 어려운 경우, 안내 후 주문을 취소하고 전액 환불해 드립니다. 결제 금액 외의 별도 보상은 어려운 점 양해 부탁드립니다.</li>
+<li>리뉴얼된 상품은 사양과 원가가 달라 기존 판매가와 가격이 다를 수 있으며, 별도 상품으로 등록됩니다.</li></ul></div>
+
+<div class="gap"></div>
+<div class="sec wrap"><div class="hd"><div class="no">ROUTE 06</div><span class="pl" data-sg="plate" data-t="개인정보 제3자 제공 동의" data-sub="INFORMATION" data-fs="40" data-w="520"></span></div>
+<p class="small" style="margin-top:30px">주문하신 상품은 발주부터 배송까지 여러 업체를 거치며, 이 과정에서 수취인 정보를 제공해야 배송이 가능합니다. 주문 시 아래 내용에 동의하신 것으로 봅니다.</p>
+<div class="pt"><div><b>제공받는 자</b><span>물류대행사, 운송사, 택배사</span></div><div><b>제공 목적</b><span>상품 발주, 운송, 배송</span></div><div><b>제공 항목</b><span>수취인 성명, 연락처, 배송지 주소</span></div><div><b>보유·이용 기간</b><span>제공 목적 달성 시까지 (관계 법령에 보존 기간이 정해진 경우 해당 기간까지)</span></div></div>
+<p class="small" style="margin-top:16px">동의를 거부하실 수 있으나, 배송에 필요한 최소한의 항목이므로 거부 시 주문 진행이 제한됩니다.</p></div>
+
+<div class="gap"></div>
+<div class="sec cs"><svg class="arr l" viewBox="0 0 60 60"><path d="M50 30 H12 M28 12 L10 30 L28 48" fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></svg><svg class="arr r" viewBox="0 0 60 60"><path d="M50 30 H12 M28 12 L10 30 L28 48" fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<div class="lab">TEXT ONLY LANE</div><div class="t bh">문자 상담 전용 차로</div><div class="tel">010-5934-5488</div><p>상품 문의 · 교환/반품 접수는 문자로 남겨주세요.<br>전화 상담은 운영하지 않으며, 확인 후 순서대로 답변드립니다.</p></div>
+<div class="sec rights">본 상품페이지는 제조 업체의 이미지를 사용하여 제작되었습니다.<br>권리침해 등의 문제가 있는 경우 연락 주시면 즉시 시정하겠습니다.</div>
+<script src="dwsign.js"></script></body></html>

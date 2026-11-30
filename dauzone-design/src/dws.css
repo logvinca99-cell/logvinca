@@ -1,0 +1,8 @@
+@import url("dw.css");
+.pc{width:1920px;height:400px}.m{width:750px;height:600px}
+.lab{font-family:"BG";letter-spacing:.18em;padding-left:.18em;color:var(--o);line-height:1}
+.side{position:absolute;top:0;bottom:0;display:flex;align-items:center;justify-content:center;z-index:2;overflow:hidden}
+.side>.ht{z-index:0}.side>[data-sg]{position:relative;z-index:1}
+.lane{position:absolute;left:0;right:0;height:6px;background:repeating-linear-gradient(90deg,var(--o) 0 40px,transparent 40px 70px);opacity:.5;z-index:1}
+.lightbg{background:linear-gradient(180deg,#fff,#F2F2F0)}
+.obg{background:linear-gradient(160deg,#FF7B24,#FF6A13 60%,#F25A0A)}
