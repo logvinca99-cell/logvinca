@@ -1825,7 +1825,7 @@ def store_summaries(db):
         out.append({"id": s["id"], "name": s["name"], "code": s["code"], "enabled": s["enabled"], "capacity": s["capacity"],
                     "business_name": s.get("business_name"), "store_url": s.get("store_url") or "", "ship_region": s.get("ship_region") or "",
                     "used": s["used"], "last_at": r.get("last_at"), "quota_until": s.get("quota_until"), "api": s.get("api"),
-                    "free": s["free"] if s["free"] is not None else "∞", **{k: r.get(k) or 0 for k in ("all_", "noname", "named", "pending", "p_create", "p_refresh", "p_reupload", "p_delete", "live", "fail")}})
+                    "free": s["free"], **{k: r.get(k) or 0 for k in ("all_", "noname", "named", "pending", "p_create", "p_refresh", "p_reupload", "p_delete", "live", "fail")}})
     return out
 
 

@@ -148,7 +148,7 @@ App.page("listings", {
           ${s.p_refresh ? `<span class="pill-s">최신화 대기 <b>${num(s.p_refresh)}</b></span>` : ""}
           ${s.p_delete ? `<span class="pill-s">내리기 대기 <b>${num(s.p_delete)}</b></span>` : ""}
           ${s.fail ? `<span class="pill-s bad">실패 <b>${num(s.fail)}</b></span>` : ""}
-          <span class="muted">복사본 ${num(s.all_)} · 남은 자리 ${num(s.free)}${s.last_at ? ` · 마지막 작업 ${age(s.last_at)}` : ""}</span>
+          <span class="muted">복사본 ${num(s.all_)} · ${s.free == null ? "상품 한도 안 정함" : `남은 자리 ${num(s.free)}`}${s.last_at ? ` · 마지막 작업 ${age(s.last_at)}` : ""}</span>
         </div>
         ${storeLinks(s)}
       </div>`;
