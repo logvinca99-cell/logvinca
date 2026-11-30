@@ -794,10 +794,11 @@ def option_look(cfg, store=None):
     return style, color, (str(store.get("name") or "") if style in optimage.NEW_STYLES else "")
 
 
-def _layout(html, style, color, opt_urls):
+def _layout(html, style, color, opt_urls, hoist=None):
     """옵션 사진 묶음(grid·줄바꿈 flex)을 2열 그림(<img>)으로 바꾼 HTML과 묶음 목록.
     opt_urls[k] = k번째 묶음의 그림 주소들 (없으면 '#옵션표그림…' 자리표시 — 올릴 때 엔진이 그려서 채움).
-    strong이면 바로 위 제목(h1~h4)은 그림의 색 띠로 들어가므로 HTML에서 뺀다."""
+    strong이면 바로 위 제목(h1~h4)은 그림의 색 띠로 들어가므로 HTML에서 뺀다.
+    hoist(목록)를 주면 옵션표(제목 포함)를 제자리에 두지 않고 그 목록에 담는다 — 올릴 때 상세 맨 위로 옮기기용."""
     from . import optimage
     out, boxes, i = [], [], 0
     for m in _DIV_STYLED.finditer(html):
@@ -817,17 +818,24 @@ def _layout(html, style, color, opt_urls):
         # 앞에 동영상·사진·글이 있으면 한 줄 띄움 (맨 앞이면 스토어 상단과의 간격은 detail_html이 띄움)
         prev = "".join(out) + before[:cut]
         gap = SPACER if re.search(r"<(img|video|iframe)\b", prev, re.I) or _text(prev.replace("&nbsp;", " ")) else ""
+        head_html = ""
         if h and style not in ("basic",):   # 제목은 그림의 색 띠(위 머리)로
-            title, before = _text(h.group(2)), before[:cut] + gap
+            title, before = _text(h.group(2)), before[:cut] + ("" if hoist is not None else gap)
+        elif hoist is not None:   # 옮길 때는 제목도 옵션표와 같이
+            head_html, before = before[cut:], before[:cut]
         else:
             before = before[:cut] + gap + before[cut:]
         k = len(boxes)
         boxes.append({"title": title, "cards": cards})
         urls = (opt_urls[k] if opt_urls and k < len(opt_urls) else
                 [f"#옵션표그림{k + 1}-{j + 1}" for j in range(optimage.count(len(cards)))])
+        imgs = "".join(f'<p style="text-align:center;margin:0;"><img src="{u}" width="100%" style="width:100%;{IMG_BLOCK}"></p>'
+                       for u in urls)
         out.append(before)
-        out.append("".join(f'<p style="text-align:center;margin:0;"><img src="{u}" width="100%" style="width:100%;{IMG_BLOCK}"></p>'
-                           for u in urls))
+        if hoist is not None:
+            hoist.append(head_html + imgs)
+        else:
+            out.append(imgs)
         i = end
     html = "".join(out) + html[i:]
     # 세로로 쌓던 flex 묶음(제목 + 옵션표) → 그냥 가운데 정렬 블록 (flex-direction이 지워지면 가로로 붙어 버림)
@@ -994,12 +1002,48 @@ def center_media(html):
     return "".join(out) + html[i:]
 
 
+def _pull_media(html):
+    """center_media 뒤의 상세에서 동영상 블록(가운데 정렬 감싼 것째)을 뽑아 ([블록들], 나머지)."""
+    blocks, out, i = [], [], 0
+    for m in MEDIA_RE.finditer(html):
+        if m.start() < i:
+            continue
+        s, e = m.start(), m.end()
+        o = _CENTER_OPEN.search(html[i:s])
+        c = _CENTER_CLOSE.search(html[e:])
+        if o and c and o.group(1).lower() == c.group(1).lower():
+            s, e = i + o.start(), e + c.end()
+        out.append(html[i:s])
+        blocks.append(html[s:e])
+        i = e
+    return blocks, "".join(out) + html[i:]
+
+
+def _trim_blank(html):
+    """앞뒤 빈 줄(<p><br></p>·빈 문단) 정리."""
+    blank = r"(?:\s|<p>\s*(?:<br\s*/?>|&nbsp;)?\s*</p>)*"
+    return re.sub(r"^" + blank, "", re.sub(blank + r"$", "", html))
+
+
+def _reorder_top(html, opts):
+    """올릴 상세 순서: 동영상(있으면) → 옵션표 → 나머지 상세. 스토어 상단은 detail_html이 맨 앞에 붙인다.
+    옵션표가 상세 중간·맨 아래에 있어도 늘 위로. 옵션표가 없으면 동영상도 제자리 그대로."""
+    if not opts:
+        return html
+    media, rest = _pull_media(html)
+    head = [b for b in media] + opts
+    rest = _trim_blank(rest)
+    return SPACER.join(head) + (SPACER + rest if _text(rest.replace("&nbsp;", " ")) or re.search(r"<(img|table)\b", rest, re.I) else "")
+
+
 def detail_html(row, cfg, url_map, top="", bottom="", store=None, opt_urls=None):
     """상세설명 (이미지 주소를 네이버 주소로). top/bottom: 스토어 템플릿 상단·하단 HTML을 앞뒤에 붙인다.
     방문 알림은 지우고, 옵션 사진 묶음은 어떤 경우에도 2열 그림으로 (opt_urls: 엔진이 그려 올린 주소).
     store: 스토어 템플릿의 옵션표 모양·색 (비우면 설정 공통값)."""
     style, color, _ = option_look(cfg, store)
-    html = center_media(_layout(detail_source(row, cfg), style, color, opt_urls)[0])   # 동영상도 이미지처럼 가운데
+    opts = []
+    html = center_media(_layout(detail_source(row, cfg), style, color, opt_urls, hoist=opts)[0])   # 동영상도 이미지처럼 가운데
+    html = _reorder_top(html, opts)
 
     def repl(m):
         src = m.group(3).strip()
