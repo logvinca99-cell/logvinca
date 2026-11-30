@@ -1,0 +1,44 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><link rel="stylesheet" href="dz.css"><style>
+body{width:1920px;height:400px;color:#111}
+.card{background:#fff;border-radius:28px;display:flex;flex-direction:column;align-items:center;padding:34px 84px 30px;position:relative;z-index:5}
+.t1{font-size:30px;font-weight:800}.t2{font-size:88px;margin-top:4px}
+.chips{display:flex;gap:12px;margin-top:18px}.chips span{font-size:23px;padding:7px 22px;border-radius:999px;font-weight:800}
+.lab{font-family:"PP";font-weight:700;letter-spacing:.2em;font-size:16px}
+/* 1 강아지 */
+.v1{background:linear-gradient(180deg,#7CC8FF,#4FB3FF)}
+.v1 .card{box-shadow:0 20px 40px rgba(16,32,64,.2);padding-top:62px;margin-top:56px}.v1 .hl{color:#FF6A3D}.v1 .chips span{background:#EAF5FF;color:#102040}.v1 .chips b{color:#FF6A3D}
+.dog{position:absolute;left:50%;top:-62px;width:130px;transform:translateX(-50%)}
+/* 2 쇼핑몰 정석 */
+.v2{background:#fff}.v2 .side{position:absolute;top:0;bottom:0;width:22%;background:#FF6A13}.v2 .side.l{left:0}.v2 .side.r{right:0}
+.v2 .card{border:3px solid #111;border-radius:18px;padding:30px 84px 28px}.v2 .hl{color:#FF6A13}.v2 .chips span{background:#111;color:#fff}.v2 .chips b{color:#FFB37A}
+.v2 .wm{position:absolute;top:50%;transform:translateY(-50%);font-family:"PP";font-weight:800;font-size:46px;color:#fff;line-height:1}
+/* 3 글로시 젤리 */
+.v3{background:linear-gradient(120deg,#FFC2D9,#FFE0B8 50%,#BFE6FF)}
+.v3 .card{background:rgba(255,255,255,.6);backdrop-filter:blur(10px);border:2px solid rgba(255,255,255,.9);box-shadow:0 20px 50px rgba(120,80,160,.18)}
+.v3 .hl{background:linear-gradient(180deg,#FF7AB6,#FF3D8B);-webkit-background-clip:text;color:transparent}.v3 .chips span{background:#fff;color:#5A3D6B}.v3 .chips b{color:#FF3D8B}
+.bub{position:absolute;border-radius:50%;background:radial-gradient(circle at 30% 28%,#fff 0 12%,rgba(255,255,255,.4) 30%,rgba(255,170,210,.35) 70%);box-shadow:inset -10px -14px 30px rgba(255,120,180,.35)}
+/* 4 컬러 블록 */
+.v4{background:linear-gradient(180deg,#2F4BFF 50%,#FFD23F 50%)}
+.v4 .card{border-radius:0;box-shadow:12px 12px 0 #111;border:4px solid #111}.v4 .hl{color:#2F4BFF}.v4 .chips span{background:#FFD23F;color:#111;border:3px solid #111}.v4 .chips b{color:#2F4BFF}
+/* 5 민트 초코 */
+.v5{background:#8EE3CF}.v5 .dots{position:absolute;inset:0;background-image:radial-gradient(#5A3424 0 4px,transparent 5px),radial-gradient(#5A3424 0 4px,transparent 5px);background-size:70px 70px;background-position:0 0,35px 35px;opacity:.45}
+.v5 .card{border:5px solid #5A3424;border-radius:40px}.v5 .t1,.v5 .t2{color:#5A3424}.v5 .hl{color:#FF5C8A}.v5 .chips span{background:#5A3424;color:#fff}.v5 .chips b{color:#FFD1DF}
+/* 6 모노 + 형광 핑크 */
+.v6{background:#F2F2F2}.v6 .card{background:transparent;padding:0}
+.v6 .t2{font-size:110px;letter-spacing:-.06em;margin-top:18px}.v6 .hl{background:#FF2E93;color:#fff;padding:0 .12em}.v6 .chips span{background:#111;color:#fff;border-radius:0}.v6 .chips b{color:#FF2E93}
+.v6 .rule{position:absolute;top:50%;height:3px;width:300px;background:#111}.v6 .rule.l{left:150px}.v6 .rule.r{right:150px}.v6 .t1{margin-top:10px}
+.v6 .lab{color:#FF2E93}
+</style></head><body><script>
+const V=new URLSearchParams(location.search).get('v');document.body.className='v'+V;
+const chips=`<div class="chips"><span>알림받기 <b>1,000원</b> 할인</span><span>리뷰 적립 <b>최대 2,000원</b></span></div>`;
+const core=`<div class="t1">알림받기 + 리뷰로</div><div class="big t2">최대 <span class="hl">3,000원</span> 혜택</div>${chips}`;
+const dog=`<svg class="dog" viewBox="0 0 200 150"><ellipse cx="38" cy="70" rx="26" ry="44" fill="#8A5A3C" transform="rotate(18 38 70)"/><ellipse cx="162" cy="70" rx="26" ry="44" fill="#8A5A3C" transform="rotate(-18 162 70)"/><ellipse cx="100" cy="88" rx="68" ry="62" fill="#fff" stroke="#102040" stroke-width="5"/><ellipse cx="78" cy="80" rx="7" ry="9" fill="#102040"/><ellipse cx="122" cy="80" rx="7" ry="9" fill="#102040"/><ellipse cx="100" cy="102" rx="12" ry="8" fill="#102040"/><path d="M100 110 Q100 122 90 122 M100 110 Q100 122 110 122" fill="none" stroke="#102040" stroke-width="4" stroke-linecap="round"/><ellipse cx="62" cy="104" rx="9" ry="5" fill="#FFB0B0"/><ellipse cx="138" cy="104" rx="9" ry="5" fill="#FFB0B0"/></svg>`;
+let h={
+1:`<div class="c"><div class="card">${dog}${core}</div></div>`,
+2:`<div class="side l"></div><div class="side r"></div><div class="wm" style="left:6%">DAU</div><div class="wm" style="right:5.4%">ZONE</div><div class="c"><div class="card"><div class="lab" style="color:#FF6A13">DAU ZONE EVENT</div>${core}</div></div>`,
+3:[[140,60,150],[380,250,90],[60,300,60]].map(([x,y,s])=>`<i class="bub" style="left:${x}px;top:${y}px;width:${s}px;height:${s}px"></i><i class="bub" style="right:${x}px;top:${y}px;width:${s}px;height:${s}px"></i>`).join('')+`<div class="c"><div class="card"><div class="lab" style="color:#C2508A">DAU ZONE</div>${core}</div></div>`,
+4:`<div class="c"><div class="card"><div class="lab" style="color:#2F4BFF">DAU ZONE EVENT</div>${core}</div></div>`,
+5:`<div class="dots"></div><div class="c"><div class="card"><div class="lab" style="color:#5A3424">DAU ZONE</div>${core}</div></div>`,
+6:`<div class="rule l"></div><div class="rule r"></div><div class="c"><div class="card"><div class="lab">DAU ZONE — EVENT</div>${core}</div></div>`}[V];
+document.body.innerHTML=h;
+</script></body></html>
