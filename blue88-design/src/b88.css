@@ -1,0 +1,26 @@
+/* BLUE88 — 네이비 + 블루. 초안(∞ 로고, 네이비 띠, 알약 제목, 체크 목록) 유지, 더 고급스럽게
+   효과 3가지: 좌우 대칭 동심원 선 / 네이비 면의 은은한 빛 / 부드러운 그림자 */
+@font-face{font-family:"PP";font-weight:700;src:url("../fonts/Poppins-700.woff2")}
+@font-face{font-family:"PP";font-weight:800;src:url("../fonts/Poppins-800.woff2")}
+@font-face{font-family:"PT";font-weight:500;src:url("../fonts/Pretendard-Medium.otf")}
+@font-face{font-family:"PT";font-weight:600;src:url("../fonts/Pretendard-SemiBold.otf")}
+@font-face{font-family:"PT";font-weight:700;src:url("../fonts/Pretendard-Bold.otf")}
+@font-face{font-family:"PT";font-weight:800;src:url("../fonts/Pretendard-ExtraBold.otf")}
+@font-face{font-family:"PT";font-weight:900;src:url("../fonts/Pretendard-Black.otf")}
+:root{--n:#0B2A5B;--n2:#061B3F;--b:#2F7DE1;--b2:#5AA2FF;--sky:#BFD8F7;--mist:#EEF3FA;--line:#D3DFEE;--hl:#CFE1F8}
+*{box-sizing:border-box;margin:0;padding:0}
+body{position:relative;font-family:"PT",sans-serif;word-break:keep-all;-webkit-font-smoothing:antialiased;color:var(--n)}
+.pp{font-family:"PP";font-weight:800;letter-spacing:.01em;line-height:1}
+.lab{font-family:"PP";font-weight:700;letter-spacing:.28em;padding-left:.28em;line-height:1}
+.navy{background:radial-gradient(70% 120% at 50% 0%,#17407F 0%,#0B2A5B 45%,#061B3F 100%);color:#fff}
+.mistbg{background:linear-gradient(180deg,#F4F7FC,#E9F0F9)}
+.arcs{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:0}
+.arcs i{position:absolute;border-radius:50%;border:1.5px solid rgba(47,125,225,.22)}
+.blue{color:var(--b)}
+.gb{background:linear-gradient(135deg,#6AAEFF,#2F7DE1 55%,#1E5FC0);-webkit-background-clip:text;background-clip:text;color:transparent}
+.mk{background:linear-gradient(transparent 58%,var(--hl) 58% 96%,transparent 96%)}
+.wbox{background:#fff;color:var(--n);border-radius:8px;padding:0 .3em}
+.pill{display:inline-flex;align-items:center;justify-content:center;background:#fff;color:var(--n);border:3px solid var(--n);border-radius:999px;font-weight:800;box-shadow:0 0 0 5px #fff,0 0 0 7px rgba(11,42,91,.18)}
+.navy .pill{box-shadow:0 0 0 5px var(--n),0 0 0 7px rgba(255,255,255,.35)}
+.inf{display:block}
+.shadow{box-shadow:0 18px 40px rgba(11,42,91,.14),0 3px 8px rgba(11,42,91,.08)}

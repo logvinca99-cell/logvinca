@@ -1,0 +1,137 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>BLUE88 하단</title><link rel="stylesheet" href="b88.css"><style>
+body{width:860px;background:#fff;font-size:26px;line-height:1.6;letter-spacing:-.02em}
+.sec{position:relative}
+.cut{height:1px}
+/* 섹션 머리: 네이비 띠 + 알약 제목 */
+.head{position:relative;height:150px;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.head .pill{font-size:36px;padding:12px 46px;position:relative;z-index:1}
+.head .dot{position:absolute;top:50%;width:12px;height:12px;margin-top:-6px;border-radius:50%;background:#fff}
+.head .dot.l{left:34px}.head .dot.r{right:34px}
+.head .lab{position:absolute;bottom:18px;left:0;right:0;text-align:center;font-size:13px;color:#7FA6DC}
+/* 배송 */
+.ship{padding:70px 46px 76px;text-align:center;overflow:hidden}
+.ship>*:not(.arcs){position:relative;z-index:1}
+.lead{font-size:34px;font-weight:600}
+.lead b{font-weight:900}
+.flow{margin-top:46px;position:relative;background:#fff;border:3px solid var(--n);border-radius:28px;padding:56px 18px 34px}
+.flow .pill{position:absolute;top:-25px;left:50%;transform:translateX(-50%);font-size:24px;padding:6px 30px;box-shadow:0 0 0 6px #EEF3FA}
+.st{display:grid;grid-template-columns:repeat(6,1fr);position:relative}
+.st::before{content:"";position:absolute;left:9%;right:9%;top:52px;border-top:2.5px dashed #BFD0E6}
+.st>div{position:relative}
+.st .c{position:relative;width:104px;height:104px;margin:0 auto;border-radius:50%;background:#E8EFF9;padding:26px}
+.st .c.on{background:linear-gradient(135deg,#17407F,#0B2A5B)}
+.st .no{position:absolute;left:-2px;top:-4px;width:34px;height:34px;border-radius:50%;background:var(--n);color:#fff;font-family:"PP";font-weight:700;font-size:16px;display:grid;place-items:center;border:3px solid #fff}
+.st .c.on .no{background:#fff;color:var(--n);border-color:var(--n)}
+.st span{display:block;margin-top:14px;font-size:22px;font-weight:700}
+.days{margin-top:56px;font-size:33px;font-weight:800;letter-spacing:-.03em;display:flex;align-items:baseline;justify-content:center;gap:10px}
+.days .pp{font-size:66px}.days .d{font-size:52px;font-weight:900}
+.days small{font-size:21px;font-weight:600;color:#5D6F8C}
+.note{margin-top:14px;font-size:21px;color:#5D6F8C}
+/* 대행 소개 */
+.agency{position:relative;padding:72px 40px 80px;text-align:center;overflow:hidden}
+.agency>*{position:relative;z-index:1}
+.agency .lab{font-size:15px;color:#8DB4EA}
+.agency h3{margin-top:18px;font-size:46px;font-weight:900;letter-spacing:-.04em}
+.route{margin:40px auto 0;width:520px;height:90px;position:relative}
+.route .pl{position:absolute;left:50%;top:6px;width:84px;height:84px;margin-left:-42px}
+.route svg.path{position:absolute;inset:0}
+.agency p{margin-top:30px;font-size:27px;color:#D6E3F5}
+.agency .dots{margin:10px 0 14px;letter-spacing:.5em;padding-left:.5em;color:#fff;font-size:22px;line-height:1}
+.agency .wb{display:inline-block;background:#fff;color:var(--n);font-size:36px;font-weight:900;letter-spacing:-.03em;padding:14px 34px;border-radius:12px;box-shadow:0 14px 30px rgba(0,0,0,.25)}
+/* 주문 필독 */
+.must{padding:80px 36px 40px}
+.frame{position:relative;border:3px solid var(--n);border-radius:30px;padding:56px 38px 24px}
+.frame>.pill{position:absolute;top:-28px;left:50%;transform:translateX(-50%);font-size:30px;padding:8px 40px}
+.blk+.blk{margin-top:54px}
+.bt{display:flex;align-items:center;gap:14px;font-size:36px;font-weight:900;letter-spacing:-.04em}
+.bt i{width:40px;height:40px;flex:none}
+ul.l{list-style:none;margin-top:18px}
+ul.l li{position:relative;padding:9px 0 9px 26px;font-size:25px;line-height:1.55}
+ul.l li::before{content:"-";position:absolute;left:2px;top:9px;color:#33486B}
+ul.l li b{font-weight:800}
+ul.l li .s{display:block;font-size:21px;color:#5D6F8C;margin-top:2px}
+ul.l.sub li{padding:5px 0 5px 52px;font-size:24px}
+ul.l.sub li::before{left:28px;top:5px}
+.cond{margin-top:10px;padding-left:26px;font-size:24px}
+.cond b{font-weight:900}
+/* 개인정보 */
+.priv{padding:70px 36px 20px}
+.pt{position:relative;text-align:center}
+.pt::before{content:"";position:absolute;left:0;right:0;top:50%;border-top:2px solid var(--line)}
+.pt .pill{position:relative;font-size:28px;padding:8px 36px}
+.priv .intro{margin-top:30px;font-size:22px;color:#33486B;text-align:center}
+.tbl{margin-top:22px;border-top:3px solid var(--n);font-size:23px}
+.tbl div{display:grid;grid-template-columns:200px 1fr;border-bottom:1px solid var(--line)}
+.tbl b{background:#F1F5FB;padding:14px 18px;font-weight:800}
+.tbl span{padding:14px 18px}
+.priv .after{margin-top:16px;font-size:21px;color:#5D6F8C;text-align:center}
+/* 고객센터 */
+.cs{position:relative;margin-top:80px;padding:74px 40px 80px;text-align:center;overflow:hidden}
+.cs>*{position:relative;z-index:1}
+.cs .lab{font-size:15px;color:#8DB4EA}
+.cs h3{margin-top:16px;font-size:34px;font-weight:800}
+.cs .tel{margin-top:22px;font-size:68px;letter-spacing:.02em}
+.cs .tag{display:inline-block;margin-top:26px;background:#fff;color:var(--n);font-size:24px;font-weight:800;padding:8px 28px;border-radius:999px}
+.cs p{margin-top:22px;font-size:23px;color:#D6E3F5}
+.rights{padding:44px 40px 60px;text-align:center;font-size:20px;color:#7A889E;background:#F6F8FB}
+</style></head><body>
+
+<div class="sec head navy"><span class="dot l"></span><span class="dot r"></span><span class="pill">배송 안내</span></div>
+<div class="sec ship mistbg"><div class="arcs" data-r="120" data-y=".05" data-x=".0"></div>
+<div class="lead">본 상품은 <b class="mk">해외에서 배송</b>되는 상품입니다.</div>
+<div class="flow shadow"><span class="pill">배송 진행 순서</span><div class="st">
+<div><div class="c"><span class="no">1</span><i data-ic="cart" style="display:block;width:52px;height:52px"></i></div><span>주문·결제</span></div>
+<div><div class="c"><span class="no">2</span><i data-ic="ware" style="display:block;width:52px;height:52px"></i></div><span>현지 발주</span></div>
+<div><div class="c"><span class="no">3</span><i data-ic="check" style="display:block;width:52px;height:52px"></i></div><span>현지 검수</span></div>
+<div><div class="c"><span class="no">4</span><i data-ic="plane" style="display:block;width:52px;height:52px"></i></div><span>국제 배송</span></div>
+<div><div class="c"><span class="no">5</span><i data-ic="doc" style="display:block;width:52px;height:52px"></i></div><span>세관 통관</span></div>
+<div><div class="c on"><span class="no">6</span><i data-ic="truck" data-col="#fff" style="display:block;width:52px;height:52px"></i></div><span>국내 배송</span></div>
+</div></div>
+<div class="days">구매 후 수령까지 평균 <span><span class="pp">7~15</span><span class="d">일</span></span><small>(영업일 기준)</small> 소요됩니다.</div>
+<div class="note">단, 세관 통관 · 천재지변 · 현지 입고 지연 등으로 배송이 늦어질 수 있습니다.</div></div>
+
+<div class="sec agency navy"><div class="lab">OVERSEAS PURCHASE AGENCY</div><h3>해외구매대행 전문 블루88</h3>
+<div class="route"><svg class="path" viewBox="0 0 520 90"><path d="M10 80 Q260 -40 510 80" fill="none" stroke="#5A86C8" stroke-width="2.5" stroke-dasharray="3 9" stroke-linecap="round"/><circle cx="10" cy="80" r="7" fill="#fff"/><circle cx="510" cy="80" r="7" fill="#fff"/></svg><i class="pl" data-ic="plane" data-col="#fff" data-sw="2.6"></i></div>
+<p>블루88의 해외 배송 상품은</p><div class="dots">•••</div><div class="wb">현지 센터에서 꼼꼼히 검수 후 발송합니다.</div></div>
+
+<div class="sec must"><div class="frame"><span class="pill">주문 필독 사항</span>
+<div class="blk"><div class="bt"><i data-ic="chk" data-sw="3.6"></i>개인통관고유부호</div><ul class="l">
+<li>통관을 위해 반드시 <b class="mk">개인통관고유부호</b>를 기재해 주셔야 합니다.</li>
+<li><b class="mk">수취인명, 연락처, 배송지 우편번호가 개인통관고유부호 등록 정보와 일치</b>해야 합니다.<span class="s">일치하지 않는 경우 통관이 보류되거나 지연될 수 있습니다.</span></li>
+<li>받는 주소는 유니패스에서 <b class="mk">최대 20개까지 미리 등록</b>할 수 있습니다.</li>
+<li>미기재·오기재로 통관이 지연되거나 반송되는 경우 발생 비용은 구매자 부담입니다.</li></ul></div>
+<div class="blk"><div class="bt"><i data-ic="chk" data-sw="3.6"></i>배송 안내</div><ul class="l">
+<li>주문 후 해외 현지에서 발주되는 상품으로, 국내 배송 상품과 배송 기간·취소·반품 조건이 다릅니다.</li>
+<li>배송 조회는 <b class="mk">국내 배송이 시작된 이후부터</b> 가능합니다.</li>
+<li>통관 과정에서 오리지널 박스가 개봉될 수 있으며, 이는 반품 사유에 해당하지 않습니다.</li></ul></div>
+<div class="blk"><div class="bt"><i data-ic="chk" data-sw="3.6"></i>배송비 &amp; 관/부가세 안내</div><ul class="l">
+<li><b class="mk">미화 150불 초과 상품은 구매자가 관부가세를 별도로 납부</b>하셔야 하며, 통관 시 관세청에서 알림톡 또는 문자로 납부 안내가 발송됩니다.</li>
+<li>같은 날 입항하는 여러 건의 주문은 합산 과세될 수 있습니다.</li></ul>
+<ul class="l sub"><li>포장된 박스의 한 변의 길이가 1m 이상인 경우</li><li>포장된 박스의 세 변의 길이의 합이 150cm 이상인 경우</li><li>제품의 무게가 20kg이 넘는 경우</li><li>제품 모양이 이형인 경우</li></ul>
+<div class="cond"><b>위의 경우 착불배송비는 고객님 부담입니다.</b><br>배송비 측정은 실제로 담당 기사님이 하기 때문에 금액을 미리 안내드릴 수 없는 점 양해 부탁드립니다.</div></div>
+<div class="blk"><div class="bt"><i data-ic="chk" data-sw="3.6"></i>상품 안내</div><ul class="l">
+<li>해외구매 제품은 현지 공장의 제조공정 변화 등으로 <b class="mk">디자인, 사이즈 등 차이</b>가 있을 수 있으며, 리뉴얼 상품으로 발송될 수 있습니다.</li>
+<li>상품의 색상은 <b class="mk">모니터 해상도에 따라 다르게 보일 수 있습니다.</b></li>
+<li>상품의 실측 사이즈는 측정하는 방식에 따라 약 1~3cm의 오차가 발생할 수 있으며, 불량에 해당하지 않습니다.</li>
+<li><b class="mk">전자·전기제품은 전압(110V/220V)과 플러그 규격을 꼭 확인</b>해 주세요.<span class="s">변압기·어댑터가 필요할 수 있으며, 한글 매뉴얼이 제공되지 않을 수 있습니다.</span></li>
+<li>의류·잡화는 해외 사이즈 기준이므로 상세 사이즈표를 꼭 확인해 주세요.<span class="s">착용·세탁 후에는 반품이 불가합니다.</span></li></ul></div>
+<div class="blk"><div class="bt"><i data-ic="chk" data-sw="3.6"></i>교환 / 반품 안내</div><ul class="l">
+<li><b class="mk">상품의 파손, 오배송, 제품 내 결함이 있는 경우 무상 교환/환불</b>해 드립니다.<span class="s">단, 수령 후 7일 이내 고객센터 문자로 사진 또는 동영상과 함께 접수해 주셔야 합니다.</span></li>
+<li><b class="mk">단순 변심의 경우 왕복 배송비는 고객님께서 부담</b>하셔야 합니다.<span class="s">해외 왕복 운송이 포함되어 부피·중량에 따라 금액이 달라지며, 접수 시 안내해 드립니다.</span></li>
+<li>반품 회수는 당사에서 진행합니다. <b class="mk">사전 연락 없이 임의로 보내신 상품은 수취 거부</b>되며, 이후 발생하는 비용 및 문제는 당사에서 책임지지 않습니다.</li>
+<li>배송 중 발생할 수 있는 <b class="mk">미세한 스크래치나 찌그러짐, 마감·접착 흔적, 박스 손상으로 인한 무상 교환/환불은 불가</b>합니다.</li>
+<li>사용하셨거나 본품 박스가 훼손된 경우, 기능상 문제가 없는 경미한 하자는 반품이 어렵습니다.</li>
+<li>해외 제품을 대신 구매해 드리는 서비스로 <b class="mk">A/S는 불가</b>합니다.<span class="s">수리가 필요한 경우 국내 사설 수리업체를 이용해 주세요.</span></li></ul></div>
+<div class="blk"><div class="bt"><i data-ic="chk" data-sw="3.6"></i>주문 취소</div><ul class="l">
+<li>현지 발주 전까지는 전액 취소가 가능하지만, <b class="mk">발주가 완료된 경우 이미 해외에서 배송이 시작된 상태이므로 취소가 불가</b>합니다.<span class="s">국내 출고 후에는 반품으로 진행되니 신중한 구매 부탁드립니다.</span></li>
+<li>현지 품절 시에는 바로 안내드리고 전액 환불해 드립니다.</li></ul></div>
+</div></div>
+
+<div class="sec priv"><div class="pt"><span class="pill">개인정보 제3자 제공 동의</span></div>
+<p class="intro">해외구매대행 특성상 상품 발주·통관·배송을 위해 아래와 같이 개인정보를 제공하며,<br>주문 시 이에 동의하신 것으로 봅니다.</p>
+<div class="tbl"><div><b>제공받는 자</b><span>해외 판매처, 배송대행지, 관세사, 국내 택배사</span></div><div><b>제공 목적</b><span>상품 발주, 통관 신고, 국제·국내 배송</span></div><div><b>제공 항목</b><span>수취인 성명, 연락처, 배송지 주소, 개인통관고유부호</span></div><div><b>보유·이용 기간</b><span>제공 목적 달성 시까지 (관계 법령에 보존 기간이 정해진 경우 해당 기간까지)</span></div></div>
+<p class="after">동의를 거부하실 수 있으나, 배송에 필요한 최소한의 항목이므로 거부 시 주문 진행이 제한됩니다.</p></div>
+
+<div class="sec cs navy"><div class="arcs" data-r="110" data-y=".1" data-x=".0" style="opacity:.6"></div><div class="lab">CUSTOMER CENTER</div><h3>고객센터는 문자로 운영합니다</h3><div class="tel pp">010-5934-5488</div><span class="tag">문자 상담 전용</span><p>상품 문의 · 교환/반품 접수는 문자로 남겨주세요.<br>전화 상담은 운영하지 않으며, 확인 후 순서대로 답변드립니다.</p></div>
+<div class="sec rights">본 상품페이지는 제조 업체의 이미지를 사용하여 제작되었습니다.<br>권리침해 등의 문제가 있는 경우 연락 주시면 즉시 시정하겠습니다.</div>
+<script src="icons.js"></script><script src="b88.js"></script></body></html>

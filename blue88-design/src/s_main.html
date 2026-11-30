@@ -1,0 +1,31 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="store.css"><style>
+.pc{width:1440px;height:480px}.m{width:750px;height:1200px}
+.hd{position:absolute;left:0;right:0;top:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;overflow:hidden;z-index:2}
+.hd>*{position:relative;z-index:1}
+.hd .lab{color:#8DB4EA}.hd .ko{color:#E3ECF8;font-weight:700}
+.hd .big{color:#fff}.hd .big .hl{color:#8EC1FF}
+.list{position:absolute;z-index:5;display:grid}
+.it{position:relative;background:#fff;border:3px solid var(--n);border-radius:24px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+.it .pill{position:absolute;left:50%;transform:translateX(-50%);font-family:"PP";font-weight:700}
+.it .l{font-weight:700;color:#4A5D7E}.it .v{font-weight:900;letter-spacing:-.04em;line-height:1.2}
+.foot{position:absolute;left:0;right:0;z-index:5;text-align:center;font-weight:700;color:#33486B}
+.foot .pp{color:var(--n)}
+/* 모바일 */
+.m .hd{height:400px}.m .hd .lab{font-size:15px}.m .hd .ko{font-size:36px;margin-top:20px}.m .hd .big{font-size:84px;margin-top:10px}
+.m .list{left:60px;right:60px;top:470px;gap:42px}
+.m .it{height:168px}.m .it .pill{top:-22px;font-size:17px;width:50px;height:44px}.m .it .l{font-size:26px}.m .it .v{font-size:44px;margin-top:4px}
+.m .foot{bottom:44px;font-size:24px}.m .foot .pp{display:block;font-size:34px;margin-top:8px}
+/* PC */
+.pc .hd{height:214px}.pc .hd .lab{font-size:12px}.pc .hd .ko{font-size:22px;margin-top:10px}.pc .hd .big{font-size:58px;margin-top:4px}
+.pc .list{left:50%;transform:translateX(-50%);width:1080px;top:256px;grid-template-columns:repeat(3,1fr);gap:28px}
+.pc .it{height:142px}.pc .it .pill{top:-18px;font-size:14px;width:42px;height:34px}.pc .it .l{font-size:17px}.pc .it .v{font-size:28px;margin-top:2px}
+.pc .foot{bottom:20px;font-size:15px}.pc .foot .pp{font-size:17px;margin-left:8px}
+</style></head><body class="mistbg __SIZE__">
+<div class="hd navy"><div class="arcs" data-r="__R__" data-y=".05" data-x=".0" style="opacity:.6"></div><div class="lab">BLUE88 STORE EVENT</div><div class="ko">알림받기 + 리뷰로</div><div class="big">최대 <span class="hl">3,000원</span> 혜택</div></div>
+<div class="list">
+<div class="it shadow"><span class="pill">01</span><div class="l">스토어 알림받기</div><div class="v"><span class="gb">1,000원</span> 할인 쿠폰</div></div>
+<div class="it shadow"><span class="pill">02</span><div class="l">리뷰 작성 시</div><div class="v"><span class="gb">최대 2,000원</span> 적립</div></div>
+<div class="it shadow"><span class="pill">03</span><div class="l">전기제품 구매 시</div><div class="v">220V 돼지코 어댑터 증정</div></div>
+</div>
+<div class="foot">문의는 문자로 남겨주세요 <span class="pp">010-5934-5488</span></div>
+<script src="b88.js"></script></body></html>
