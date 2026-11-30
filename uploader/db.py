@@ -178,6 +178,22 @@ CREATE TABLE IF NOT EXISTS listing_history (
 );
 CREATE INDEX IF NOT EXISTS history_listing ON listing_history(listing_id);
 CREATE INDEX IF NOT EXISTS history_channel ON listing_history(channel_no);
+CREATE TABLE IF NOT EXISTS nv_leftover (      -- [네이버 상태 확인]에서 찾은 '남아 있는 예전 상품' (스토어마다 확인 때 새로 씀)
+    id INTEGER PRIMARY KEY,
+    store_id INTEGER NOT NULL,
+    kind TEXT NOT NULL,             -- old: 지난 회차 번호가 아직 네이버에 있음 / unknown: 업스타 판매자 관리코드인데 업스타가 모르는 상품
+    listing_id INTEGER,
+    name TEXT NOT NULL DEFAULT '',
+    origin_no TEXT NOT NULL DEFAULT '',
+    channel_no TEXT NOT NULL DEFAULT '',
+    cur_channel TEXT NOT NULL DEFAULT '',
+    seller_code TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT '',
+    reg_at REAL,
+    found_at REAL NOT NULL,
+    note TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS leftover_store ON nv_leftover(store_id);
 CREATE TABLE IF NOT EXISTS orders (
     order_key TEXT PRIMARY KEY,          -- 상품주문번호 (파일이면 파일 기준으로 만든 값)
     store_id INTEGER,
@@ -447,7 +463,9 @@ class DB:
                      # 네이버 상품명 바꾸기 대기: 바꿀 이름(names.id) (성공하면 이 이름으로 바뀌고 비움)
                      ("name_push", "INTEGER"),
                      # 네이버 상세 바꾸기 대기: 원본 상세를 고친 때 (판매 중 복사본의 상세만 바꿈 — 성공·최신화하면 비움)
-                     ("detail_push", "REAL")],
+                     ("detail_push", "REAL"),
+                     # 중단으로 처리하지 않고 원래 상태로 돌린 때·그때 걸려 있던 할일 (복사본 화면 '방금 중단 … [다시 고르기]')
+                     ("stop_at", "REAL"), ("stop_op", "TEXT NOT NULL DEFAULT ''")],
     }
 
     # 없앤 기능이 남긴 칸·기록 (가격 도둑방지 bait_*, 가격 흔들기 tpl_jitter_*·price_seed, 모바일 할인 목록)

@@ -1581,7 +1581,7 @@ def schedule_op(db, f, op):
     with db.tx() as c:
         for i in range(0, len(ids), 900):
             chunk = ids[i:i + 900]
-            c.execute(f"UPDATE listings SET status='planned', op=?, message='', updated_at=? "
+            c.execute(f"UPDATE listings SET status='planned', op=?, message='', stop_at=NULL, stop_op='', updated_at=? "
                       f"WHERE id IN ({','.join('?' * len(chunk))})", (op, now, *chunk))
     # 다시 올리기: 내린(내림) 복사본은 다음 회차 새 등록으로 (이름 그대로, 가격은 지금 기준).
     # 직접 고른 것이거나 '내림'으로 거른 때만 (전체 고르기로 내림까지 되살아나지 않게)
@@ -1589,6 +1589,69 @@ def schedule_op(db, f, op):
         rev = relist(db, f)
         ids += rev
     return len(ids), skipped, ids
+
+
+def stopped_info(db, store_id):
+    """이 스토어 마지막 중단: 그때 처리하지 않고 원래 상태로 돌린 건 (할일 종류별 수). 다시 처리했거나 새로 고른 건은 빠짐."""
+    r = db.one("SELECT MAX(stop_at) AS at FROM listings WHERE store_id=? AND stop_at IS NOT NULL", (int(store_id),))
+    if not r or not r["at"]:
+        return {"at": None, "total": 0, "by": {}}
+    rows = db.q("SELECT stop_op, COUNT(*) AS n FROM listings WHERE store_id=? AND stop_at=? GROUP BY stop_op", (int(store_id), r["at"]))
+    by = {x["stop_op"] or "create": x["n"] for x in rows}
+    return {"at": r["at"], "total": sum(by.values()), "by": by}
+
+
+def stopped_clear(db, store_id):
+    db.x("UPDATE listings SET stop_at=NULL, stop_op='' WHERE store_id=? AND stop_at IS NOT NULL", (int(store_id),))
+
+
+def stuck_info(db, store_id, busy_ids=()):
+    """예전 중단으로 걸려 남은 할일: 등록 대기(planned)인데 할일이 최신화·내리기·다시 올리기이고 네이버에 올라가 있는 건
+    (지금 실행이 맡은 건 빼고). → {total, by, ids}"""
+    rows = db.q("""SELECT id, op FROM listings WHERE store_id=? AND status='planned' AND op IN ('refresh','delete','reupload')
+        AND origin_no!=''""", (int(store_id),))
+    busy = set(busy_ids)
+    rows = [r for r in rows if r["id"] not in busy]
+    by = {}
+    for r in rows:
+        by[r["op"]] = by.get(r["op"], 0) + 1
+    return {"total": len(rows), "by": by, "ids": [r["id"] for r in rows]}
+
+
+def stuck_restore(db, store_id):
+    """[원래대로 판매 중으로]: 걸려 남은 최신화·내리기·다시 올리기를 지우고 판매 중으로 (지우다 끊긴 건·'원본·복사본 모두 삭제' 중인 건은 그대로)."""
+    now = time.time()
+    msg = "걸려 있던 작업을 지우고 판매 중으로 · " + time.strftime("%m-%d %H:%M", time.localtime(now))
+    with db.tx() as c:
+        return c.execute("""UPDATE listings SET status='success', op='create', stage='', message=?, updated_at=?
+        WHERE store_id=? AND status='planned' AND op IN ('refresh','delete','reupload') AND origin_no!='' AND del_mark IS NULL
+        AND source_id NOT IN (SELECT id FROM sources WHERE drop_pending=1)""", (msg, now, int(store_id))).rowcount
+
+
+def schedule_preview(db, f, op):
+    """[최신화]·[내리기]·[다시 올리기]를 누르기 전에: 새로 거는 건 수와 이미 다른(또는 같은) 할 일이 걸려 있던 건 수(종류별).
+    이미 걸려 있던 건은 새로 고른 할 일로 바뀐다. 처리 중인 건·잠긴 건은 빠짐."""
+    where, args = listing_where(f)
+    cond = "l.origin_no!=''"
+    where = (where + f" AND {cond}") if where else f" WHERE {cond}"
+    rows = db.q(f"""SELECT l.status, l.op, l.locked, COUNT(*) AS n FROM listings l JOIN sources s ON s.id=l.source_id{where}
+        GROUP BY l.status, l.op, l.locked""", args)
+    out = {"new": 0, "already": {}, "locked": 0, "busy": 0, "relist": 0}
+    for r in rows:
+        if r["status"] in ("queued", "running"):
+            out["busy"] += r["n"]
+        elif r["status"] not in ("success", "fail", "planned"):
+            continue
+        elif r["locked"]:
+            out["locked"] += r["n"]
+        elif r["status"] == "planned" and r["op"] in ("refresh", "delete", "reupload"):
+            out["already"][r["op"]] = out["already"].get(r["op"], 0) + r["n"]
+        else:
+            out["new"] += r["n"]
+    if op == "reupload" and (f.get("ids") or f.get("status") == "deleted"):
+        w2, a2 = listing_where({**f, "status": "deleted"})
+        out["relist"] = db.one(f"SELECT COUNT(*) AS n FROM listings l JOIN sources s ON s.id=l.source_id{w2}", a2)["n"]
+    return out
 
 
 def relist(db, f):
@@ -1840,6 +1903,9 @@ def listing_where(f):
     elif nv:
         w.append("l.origin_no!='' AND l.status!='deleted' AND l.nv_status=?")
         a.append(nv)
+    if f.get("stop_at"):             # 방금 중단: 그때 처리하지 않고 원래 상태로 돌린 건 (다시 고르기)
+        w.append("l.stop_at=?")
+        a.append(float(f["stop_at"]))
     if f.get("eye") == "todo":      # 눈검수 안 한 원본의 복사본
         w.append("s.eye_at IS NULL")
     elif f.get("eye") == "done":

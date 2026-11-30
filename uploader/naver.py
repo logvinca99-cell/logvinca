@@ -660,9 +660,11 @@ class FakeClient:
                 "_disp_ON": sale + sus + oos - hidden, "_disp_SUSPENSION": hidden}
 
     def delete_product(self, origin_no, on_wait=None):
+        """시연: 환경 변수 UPLOADER_FAKE_MISSING(원상품번호 쉼표 목록)에 있으면 네이버에 없는 번호(404)처럼 False."""
         self._call("지우기")
         time.sleep(random.uniform(0.2, 0.5))
-        return True
+        missing = {x.strip() for x in os.environ.get("UPLOADER_FAKE_MISSING", "").split(",") if x.strip()}
+        return str(origin_no) not in missing
 
     def upload_images(self, items, on_wait=None):
         """시연: 진짜처럼 네이버가 받는 형식(JPG·PNG·GIF·BMP)만 받음 — 업스타가 먼저 맞춰 보냄."""

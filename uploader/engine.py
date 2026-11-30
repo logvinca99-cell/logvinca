@@ -197,6 +197,31 @@ class Runner:
             self.__dict__["_banner_rm"] = b
         return b[1]
 
+    @staticmethod
+    def kind_of(t):
+        """작업 종류(화면용): refresh 최신화 / delete 내리기 / reupload 다시 올리기 / create 새로 등록."""
+        if t["op"] in ("refresh", "delete") and t.get("origin_no"):
+            return t["op"]
+        if t["op"] == "reupload":
+            return "reupload"
+        return "create"
+
+    def _ops_add(self, ss, v):
+        """스토어 진행에 작업 종류별 수를 더함 (self.lock 안)."""
+        km = self.__dict__.setdefault("_kind", {})
+        ops = ss.setdefault("ops", {})
+        for t in v:
+            k = self.kind_of(t)
+            km[t["id"]] = k
+            ops.setdefault(k, {"done": 0, "total": 0})["total"] += 1
+
+    def _ops_done(self, ss, ts):
+        km = self.__dict__.get("_kind", {})
+        for t in ts:
+            k = km.get(t["id"])
+            if k and k in ss.get("ops", {}):
+                ss["ops"][k]["done"] += 1
+
     def _reset(self, total):
         self.state = {
             "running": False, "paused": False, "stopping": False, "total": total, "done": 0, "ok": 0,
@@ -262,6 +287,9 @@ class Runner:
             self.state["stores"] = {sid: {"name": stores[sid][0]["name"], "total": len(v), "done": 0, "ok": 0,
                                           "fail": 0, "skipped": 0, "status": "대기", "paused": False, "stopping": False}
                                     for sid, v in by_store.items()}
+            self._kind = {}
+            for sid, v in by_store.items():
+                self._ops_add(self.state["stores"][sid], v)
             self.pause_ev.clear()
             self.stop_ev.clear()
             self.log.clear()
@@ -275,7 +303,7 @@ class Runner:
             for i in range(0, len(ids), 900):
                 chunk = ids[i:i + 900]
                 m = ",".join("?" * len(chunk))
-                c.execute(f"UPDATE listings SET status='queued', stage='' WHERE id IN ({m}) AND status IN ('planned','fail')", chunk)
+                c.execute(f"UPDATE listings SET status='queued', stage='', stop_at=NULL, stop_op='' WHERE id IN ({m}) AND status IN ('planned','fail')", chunk)
                 got |= {r[0] for r in c.execute(f"SELECT id FROM listings WHERE id IN ({m}) AND status='queued'", chunk).fetchall()}
         targets = [t for t in targets if t["id"] in got]
         nb = collections.defaultdict(list)
@@ -320,6 +348,7 @@ class Runner:
             if sid in ctx["active"]:   # 이 스토어가 도는 중 → 그 차례 뒤에 붙음
                 ctx["pending"].setdefault(sid, []).extend(v)
                 ss["total"] += len(v)
+                self._ops_add(ss, v)
                 behind.append(sid)
                 continue
             ctx["pending"][sid] = list(v)
@@ -329,6 +358,7 @@ class Runner:
             else:
                 self.state["stores"][sid] = {"name": ctx["stores"][sid][0]["name"], "total": len(v), "done": 0, "ok": 0,
                                              "fail": 0, "skipped": 0, "status": "대기", "paused": False, "stopping": False}
+            self._ops_add(self.state["stores"][sid], v)
             ctx["store_q"].put(sid)
             joined.append(sid)
         self.state["total"] += len(targets)
@@ -344,6 +374,14 @@ class Runner:
 
     def snapshot_unlocked(self):
         return {"running": True, "total": self.state["total"], "added": True}
+
+    def busy_ids(self):
+        """지금 실행이 맡은 복사본 번호들 (대기·처리 중)."""
+        with self.lock:
+            ctx = getattr(self, "_ctx", None)
+            if not (self.state["running"] and ctx):
+                return []
+            return [t["id"] for v in ctx["all"].values() for t in v]
 
     def store_busy(self, sid):
         """이 스토어가 지금 실행에서 처리 중(또는 차례를 기다리는 중)인가."""
@@ -471,11 +509,7 @@ class Runner:
                 self._ctx = None
             if ctx_:
                 by_store = ctx_["all"]
-            of = sorted(getattr(self, "_orig_fail", set()))
-            for i in range(0, len(of), 900):
-                ch = of[i:i + 900]
-                self.db.x(f"UPDATE listings SET status='fail' WHERE status='queued' AND id IN ({','.join('?' * len(ch))})", ch)
-            self.db.x("UPDATE listings SET status='planned' WHERE status='queued'")
+            self._back(None)
             touched = {t["source_id"] for v in by_store.values() for t in v}
             self.db.recount_sources(touched)
             try:   # '원본·복사본 모두 삭제' 중이던 원본: 남은 것이 없으면 마무리 (중단으로 대기로 돌아간 건 등)
@@ -537,6 +571,7 @@ class Runner:
                     with self.lock:
                         ss = self.state["stores"][sid]
                         ss["done"] += len(batch)
+                        self._ops_done(ss, batch)
                         ss["skipped"] += len(batch)
                         self.state["done"] += len(batch)
                         self.state["skipped"] += len(batch)
@@ -564,6 +599,7 @@ class Runner:
                     with self.lock:
                         ss = self.state["stores"][sid]
                         ss["done"] += len(left)
+                        self._ops_done(ss, left)
                         ss["skipped"] += len(left)
                         self.state["done"] += len(left)
                         self.state["skipped"] += len(left)
@@ -573,16 +609,36 @@ class Runner:
             if rest:
                 self._unqueue([t["id"] for t in rest])
 
-    def _unqueue(self, ids):
-        """처리하지 않은 건을 원래 상태로 (실패였던 건은 실패, 나머지는 대기)."""
+    # 중단으로 처리하지 않은 건: 네이버에 올라가 있던 최신화·내리기·다시 올리기 → 판매 중(성공)으로 되돌림
+    # (대기로 남기면 다음 [내리기]·[최신화] 고르기에 끼어 수가 불어남). 실패였던 건은 실패, 새로 올릴 건은 대기.
+    # 지우다 끊긴 건(del_mark)·'원본·복사본 모두 삭제' 중인 건은 그대로 대기.
+    LIVE_BACK = ("UPDATE listings SET status='success', stop_op=op, op='create', stage='', stop_at=?, message=? "
+                 "WHERE status='queued' AND op IN ('refresh','delete','reupload') AND origin_no<>'' AND del_mark IS NULL "
+                 "AND source_id NOT IN (SELECT id FROM sources WHERE drop_pending=1)")
+
+    def _back(self, ids=None):
+        """처리하지 않은 건을 원래 상태로: 실패였던 건은 실패, 네이버에 올라가 있던 건은 판매 중(할일 지움), 새로 올릴 건은 등록 대기.
+        모두 중단 시각(stop_at)·그때 할일(stop_op)을 남겨 복사본 화면에서 [다시 고르기]로 같은 건을 다시 고를 수 있게."""
+        now = time.time()
+        msg = "중단해서 처리 안 함 · " + time.strftime("%m-%d %H:%M", time.localtime(now))
         of = getattr(self, "_orig_fail", set())
-        for i in range(0, len(ids), 900):
-            ch = ids[i:i + 900]
-            m = ",".join("?" * len(ch))
-            fails = [x for x in ch if x in of]
-            if fails:
-                self.db.x(f"UPDATE listings SET status='fail' WHERE status='queued' AND id IN ({','.join('?' * len(fails))})", fails)
-            self.db.x(f"UPDATE listings SET status='planned' WHERE status='queued' AND id IN ({m})", ch)
+        chunks = [ids[i:i + 900] for i in range(0, len(ids), 900)] if ids is not None else [None]
+        for ch in chunks:
+            if ch is not None and not ch:
+                continue
+            w = f" AND id IN ({','.join('?' * len(ch))})" if ch is not None else ""
+            a = list(ch) if ch is not None else []
+            fails = [x for x in (ch if ch is not None else of) if x in of]
+            for j in range(0, len(fails), 900):
+                fc = fails[j:j + 900]
+                self.db.x(f"UPDATE listings SET status='fail', stop_at=?, stop_op=op WHERE status='queued' AND id IN ({','.join('?' * len(fc))})",
+                          (now, *fc))
+            self.db.x(self.LIVE_BACK + w, (now, msg, *a))
+            self.db.x("UPDATE listings SET status='planned', stop_at=?, stop_op=op WHERE status='queued'" + w, (now, *a))
+
+    def _unqueue(self, ids):
+        """처리하지 않은 건을 원래 상태로 (실패였던 건은 실패, 올라가 있던 건은 판매 중, 나머지는 대기)."""
+        self._back(list(ids))
 
     def _prepare_batch(self, cfg, sid, store, client, batch, synced):
         """지우는 일(최신화·내리기·다시 올리기)이 있으면: 사장님이 넣은 판매 현황 파일·[판매 이력 확인 완료]가 유효 시간 안인지 본다
@@ -633,7 +689,8 @@ class Runner:
 
     def _stage(self, lid, label, stage):
         with self.lock:
-            self.state["current"][lid] = {"name": label, "stage": stage}
+            self.state["current"][lid] = {"name": label, "stage": stage, "op": self.__dict__.get("_kind", {}).get(lid, "create"),
+                                          "store_id": (self.__dict__.get("_lid_store") or {}).get(lid)}
 
     def _drop_follow(self, t, store):
         """'원본·복사본 모두 삭제'를 이 복사본이 처리 중일 때 걸었으면: 끝난 뒤 올라가 있으면 내리기 대기로, 안 올라갔으면 휴지통으로."""
@@ -661,6 +718,7 @@ class Runner:
         """한 건 처리. op: create(새로 등록) / refresh(지우고 다시 등록) / reupload(다시 올리기) / delete(내리기).
         지우고 다시 올리는 일은 올릴 내용(이미지·템플릿·옵션 그림·등록 내용)을 모두 준비한 뒤에 지우고, 지운 뒤에는 등록만 한다."""
         lid, sid, op = t["id"], store["id"], t["op"]
+        self.__dict__.setdefault("_lid_store", {})[lid] = sid
         label = f"[{store['name']}] {t['name']}"
         t0 = time.time()
         # 보험: 처리 직전에 이 복사본이 정말 이 스토어 것이고 아직 이 실행이 맡은 건인지 다시 확인 (다르면 손대지 않음)
@@ -744,7 +802,7 @@ class Runner:
                         return
             if op == "delete":
                 if live:
-                    self._stage(lid, label, "네이버에서 지우는 중")
+                    self._stage(lid, label, "내리는 중")
                     removed = client.delete_product(t["origin_no"], on_wait=on_wait)
                     self._archive(t, op, counted=removed is not False)
                     self.db.set_listing(lid, "deleted", op="create", stage="", message="", origin_no="",
@@ -812,15 +870,29 @@ class Runner:
                     self._log("info", f"건너뜀 · {t['name'][:40]} · 잠금 ({lk2['lock_note']})", store["name"])
                     self._count(sid, lid, None)
                     return
-                self._stage(lid, label, "네이버에서 지우는 중")
-                self.db.set_listing(lid, None, del_mark=time.time())
+                # 최신화 = [내리기] 그대로 → 바로 이어서 [다시 올리기] 그대로 (올릴 내용은 위에서 이미 다 준비함)
+                had_mark = (self.db.one("SELECT del_mark FROM listings WHERE id=?", (lid,)) or {}).get("del_mark")
+                self._stage(lid, label, "내리는 중")
+                self.db.set_listing(lid, None, del_mark=had_mark or time.time())
                 removed = client.delete_product(t["origin_no"], on_wait=on_wait)
+                if removed is False and not had_mark:
+                    # 네이버에 이 번호가 없음(404) → 저장된 번호가 틀렸을 수 있어 다시 올리지 않음 (같은 상품이 두 개 되지 않게)
+                    msg = f"네이버에 이 상품번호({t['origin_no']})가 없어 다시 올리지 않음 — 중복 방지, 확인 필요"
+                    self.db.set_listing(lid, "fail", stage="", message=msg, del_mark=None, seconds=time.time() - t0)
+                    self._log("err", f"멈춤 · {t['name'][:40]} · {msg}", store["name"])
+                    self._count(sid, lid, False)
+                    return
+                if had_mark:
+                    self._log("info", f"지난번 내리다 끊긴 건 이어서 다시 올림 ({time.strftime('%m-%d %H:%M', time.localtime(had_mark))}에 내리기 시작"
+                              + (", 네이버에 이미 없음" if removed is False else "") + f") · {t['name'][:40]}", store["name"])
                 # 이미 스토어에서 지운 상품이면 지난 연결 확인 수에 이미 빠져 있을 수 있어, 남은 자리 계산에 '지움'으로 세지 않는다
                 self._archive(t, op, counted=removed is not False)
                 deleted_now = True
                 self.db.set_listing(lid, None, op="create", round=tn["round"], origin_no="", channel_no="",
                                     deleted_at=time.time(), round_reset=0, nv_status="", nv_disp="", del_mark=None)
-            self._stage(lid, label, "상품 등록 중")
+                self._log("ok", f"내림 · {t['name'][:40]} ({t['origin_no']})", store["name"])
+                old_no = str(t["origin_no"])
+            self._stage(lid, label, "다시 올리는 중" if live else "등록 중")
             res, tries = None, (3 if deleted_now else 1)
             for k in range(tries):   # 지운 뒤라면 등록을 몇 번 다시 시도 (상품이 비어 있지 않게)
                 try:
@@ -835,13 +907,20 @@ class Runner:
                 notes.append("가격표시제 대상 카테고리 → 단위가격 '사용 안 함'으로 등록")
             shown = int(body["originProduct"]["salePrice"])
             sec = time.time() - t0
+            new_no = str(res.get("originProductNo", ""))
+            if live:
+                swap = f"내림({old_no}) → 다시 올림({new_no})"
+                if new_no == old_no:
+                    swap += " — 주의: 새 번호가 예전 번호와 같음 (확인 필요)"
+                notes.insert(0, swap)
             self.db.set_listing(lid, "success", op="create", stage="", message=" / ".join(notes), seconds=sec,
                                 seller_code=code, registered_at=time.time(),
                                 sale_shown=shown, nv_status="SALE", nv_disp="ON", nv_at=time.time(), price=tn["price"], nv_price=tn["price"], price_push=None, detail_push=None,
                                 origin_no=str(res.get("originProductNo", "")),
                                 channel_no=str(res.get("smartstoreChannelProductNo", "")))
             what = {"refresh": "최신화", "reupload": "다시 올리기"}.get(op, "등록")
-            self._log("ok", f"{what} 완료 · {tn['name'][:40]} ({sec:.1f}초, 새 이미지 {n1 + n2}장)", store["name"])
+            self._log("ok", f"{what} 완료 · {tn['name'][:40]} ({sec:.1f}초, 새 이미지 {n1 + n2}장)"
+                      + (f" · {notes[0]}" if live else ""), store["name"])
             self._count(sid, lid, True)
         except apiuse.QuotaPaused as e:   # 시간당 한도: 실패로 두지 않고 대기 → 한도가 풀리면 이어서
             if deleted_now:
@@ -903,6 +982,9 @@ class Runner:
             s[key] += 1
             ss[key] += 1
             s["current"].pop(lid, None)
+            k = self.__dict__.get("_kind", {}).get(lid)
+            if k and k in ss.get("ops", {}):
+                ss["ops"][k]["done"] += 1
 
     def _archive(self, t, reason, counted=True):
         """지운 회차를 기록에 남긴다. counted=False면 남은 자리 계산(연결 확인 뒤 지운 수)에 넣지 않는다."""

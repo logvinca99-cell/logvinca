@@ -17,7 +17,7 @@ from .db import DB
 from .tasks import Tasks
 
 STATIC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
-FILTER_KEYS = ("q", "status", "category", "ai", "chem", "src_tag", "eye", "adopted", "store_missing", "store_has", "import_id", "max_listings", "price_min", "price_max", "copies",
+FILTER_KEYS = ("q", "status", "stop_at", "category", "ai", "chem", "src_tag", "eye", "adopted", "store_missing", "store_has", "import_id", "max_listings", "price_min", "price_max", "copies",
                "min_names", "store_id", "plan_id", "op", "age_days", "sold", "locked", "nv", "next_name")
 STORE_FIELDS = ("name", "code", "client_id", "client_secret", "store_url", "as_phone", "capacity", "enabled", "memo", "wm_text", "importer",
                 "business_id", "chrome_profile", "mail_to")
@@ -2242,6 +2242,11 @@ def create_app(db=None):
                 db.x("UPDATE stores SET nv_check_err=? WHERE id=?", (why[:500], st["id"]))
                 raise RuntimeError(why) from None
             res["message"] = f"{st['name']} · " + nvstate.summary(res)
+            lo = res.get("leftover") or {}
+            if lo.get("old") or lo.get("unknown"):
+                res["message"] += (f" · 남아 있는 예전 상품 {lo.get('old', 0):,}개"
+                                   + (f" · 업스타가 모르는 업스타 코드 상품 {lo['unknown']:,}개" if lo.get("unknown") else "")
+                                   + " (복사본 화면 위 알림)")
             return res
         try:
             return jsonify({"task": tasks.start("nvcheck", f"네이버 상태 확인 · {st['name']}", job)})
@@ -2414,6 +2419,76 @@ def create_app(db=None):
         l["category_fixed"] = bool(row.get("엑셀카테고리"))
         return jsonify(l)
 
+    @app.get("/api/listings/stopped")
+    def listings_stopped():
+        """이 스토어 방금 중단(처리 안 하고 원래 상태로 돌린 건) · 예전 중단으로 걸려 남은 할일."""
+        sid = int(request.args.get("store_id") or 0)
+        busy = runner.busy_ids() if hasattr(runner, "busy_ids") else []
+        sk = inventory.stuck_info(db, sid, busy)
+        sk.pop("ids", None)
+        return jsonify({"stopped": inventory.stopped_info(db, sid), "stuck": sk})
+
+    @app.post("/api/listings/stopped_clear")
+    def listings_stopped_clear():
+        inventory.stopped_clear(db, int(body().get("store_id") or 0))
+        return jsonify({"ok": True})
+
+    @app.post("/api/listings/stuck")
+    def listings_stuck():
+        """예전 중단으로 걸려 남은 최신화·내리기·다시 올리기: restore(판매 중으로) / continue(이어서 하기)."""
+        b = body()
+        sid = int(b.get("store_id") or 0)
+        if b.get("action") == "restore":
+            return jsonify({"count": inventory.stuck_restore(db, sid)})
+        sk = inventory.stuck_info(db, sid, runner.busy_ids())
+        if not sk["ids"]:
+            return fail("이어서 할 건이 없습니다.")
+        try:
+            runner.start({"ids": sk["ids"], "kinds": ["refresh", "delete", "reupload"]})
+        except (RuntimeError, naver.ApiError) as e:
+            return fail(str(e))
+        return jsonify({"count": len(sk["ids"])})
+
+    @app.get("/api/listings/leftover")
+    def listings_leftover():
+        """[네이버 상태 확인]에서 찾은 '남아 있는 예전 상품' (지난 회차 번호가 아직 네이버에 있음 · 업스타가 모르는 업스타 관리코드 상품)."""
+        sid = int(request.args.get("store_id") or 0)
+        rows = db.q("SELECT * FROM nv_leftover WHERE store_id=? ORDER BY kind, id", (sid,))
+        for r in rows:
+            r["seller_url"] = f"https://sell.smartstore.naver.com/#/products/edit/{r['origin_no']}" if r["origin_no"] else ""
+        st = db.store(sid) or {}
+        return jsonify({"rows": rows, "old": sum(r["kind"] == "old" for r in rows), "unknown": sum(r["kind"] == "unknown" for r in rows),
+                        "checked_at": st.get("nv_checked_at")})
+
+    @app.post("/api/listings/leftover_delete")
+    def listings_leftover_delete():
+        """남아 있는 예전 상품 내리기: 예전 원상품번호만 지움 (판매 이력·잠금·그 번호 주문 확인)."""
+        b = body()
+        st = db.store(int(b.get("store_id") or 0), with_secret=True)
+        if not st:
+            return fail("스토어를 골라 주세요.")
+        ids = [int(x) for x in b.get("ids") or []]
+        if not ids:
+            return fail("내릴 예전 상품을 골라 주세요.")
+
+        def job(progress=None, should_stop=None):
+            res = nvstate.delete_leftover(db, st["id"], ids, naver.make_client(st), progress=progress, should_stop=should_stop)
+            res["message"] = (f"{st['name']} · 예전 상품 {res['deleted']:,}개 내림" + (f" · 안 지움 {res['skipped']:,}개" if res["skipped"] else "")
+                              + (f" ({res['reasons'][0]})" if res["reasons"] else ""))
+            return res
+        try:
+            return jsonify({"task": tasks.start("leftover", f"남은 예전 상품 내리기 · {st['name']}", job)})
+        except RuntimeError as e:
+            return fail(str(e))
+
+    @app.post("/api/listings/schedule_preview")
+    def schedule_preview():
+        """누르기 전 확인 창: 새로 거는 것 n건 / 이미 걸려 있던 것 m건(종류별)."""
+        b = body()
+        f = _filter_from(b)
+        f.pop("op", None)
+        return jsonify(inventory.schedule_preview(db, f, b.get("op")))
+
     @app.post("/api/listings/schedule")
     def schedule():
         """올라가 있는 건에 최신화(지우고 다시 올리기) 또는 내리기를 예약한다."""
@@ -2423,8 +2498,9 @@ def create_app(db=None):
             return fail("알 수 없는 작업입니다.")
         f = _filter_from(b)
         f.pop("op", None)  # 'op'는 여기서 거르기 조건이 아니라 걸 작업
+        pre = inventory.schedule_preview(db, f, op)
         n, skipped, ids = inventory.schedule_op(db, f, op)
-        out = {"scheduled": n, "skipped_sold": skipped, "started": False}
+        out = {"scheduled": n, "skipped_sold": skipped, "started": False, "new": pre["new"], "overwrote": pre["already"]}
         if ids:   # 늘 바로: 방금 건 것만 처리 — 등록이 돌고 있으면 다른 스토어는 함께, 같은 스토어는 그 차례 뒤에 붙음
             try:
                 r_ = runner.start({"ids": ids, "kinds": [op]})

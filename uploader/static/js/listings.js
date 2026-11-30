@@ -1,6 +1,17 @@
 /* 등록: 계획된 건 목록, 등록 실행(여러 스토어 동시), 진행 상황 */
 "use strict";
 
+/* [최신화]·[내리기]·[다시 올리기] 확인 창: 새로 거는 것 / 이미 걸려 있던 것(종류별 — 새로 고른 일로 바뀜) */
+function schCountLine(p, name) {
+  const OPN = { refresh: "최신화", delete: "내리기", reupload: "다시 올리기" };
+  const al = Object.entries(p.already || {}).filter(([, v]) => v);
+  const nAl = al.reduce((a, [, v]) => a + v, 0);
+  return `새로 거는 것 <b>${num(p.new + (p.relist || 0))}건</b>${p.relist ? ` (내린 것 다시 올리기 ${num(p.relist)}건 포함)` : ""}`
+    + ` / 이미 걸려 있던 것 <b>${num(nAl)}건</b>${nAl ? ` (${al.map(([k, v]) => `${OPN[k] || k} ${num(v)}`).join(" · ")} → 모두 ${esc(name)}로 바뀜)` : ""}`
+    + (p.busy ? `<br><span class="muted small">지금 처리 중 ${num(p.busy)}건은 빠짐</span>` : "")
+    + (p.locked ? `<br><span class="muted small">잠긴 ${num(p.locked)}건은 빠짐</span>` : "");
+}
+
 const RUN_KINDS = [["create", "등록"], ["refresh", "최신화"], ["reupload", "다시 올리기"], ["delete", "내리기"], ["fail", "실패 재시도"]];
 
 const LST_TILES = [
@@ -8,6 +19,7 @@ const LST_TILES = [
   { key: "noname", label: "상품명 변경 필요", dot: "var(--err)" },
   { key: "named", label: "올릴 준비", dot: "var(--info)", title: "상품명을 바꿨고 + 검수 완료 + 아직 안 올린 등록 대기" },
   { key: "live", label: "판매 중", dot: "var(--ok)" },
+  { key: "pending", label: "대기·처리 중", dot: "var(--info)", title: "등록 대기·처리 중 (새로 올릴 것, 걸어 둔 최신화·내리기·다시 올리기)" },
   { key: "fail", label: "실패", dot: "var(--err)" },
   { key: "sold", label: "판매 이력 있음", dot: "var(--warn)" },
   { key: "locked", label: "잠금", dot: "var(--info)" },
@@ -62,6 +74,8 @@ App.page("listings", {
       <div class="card run" id="l-run"><div id="l-run-main"></div></div>
       <div class="run-others" id="l-run-others" hidden></div>
       <div id="l-sales-warn"></div>
+      <div id="l-stop"></div>
+      <div id="l-left"></div>
       <div id="l-push"></div>
       <div id="l-pchk"></div>
       <div class="tiles" id="l-tiles"></div>
@@ -199,6 +213,15 @@ App.page("listings", {
         if (!await App.yes("네이버 반영 다시 시도", `대기 중인 ${num(n)}건의 네이버 가격·상품명·상세를 다시 보냅니다 (상품은 지우지 않음).`, { label: "다시 보내기" })) return;
         App.startTask(App.api("/api/listings/push_retry", { json: { store_id: +this.f.store_id } }));
       });
+    }).catch(() => {});
+    App.api(`/api/listings/stopped?store_id=${this.f.store_id}`).then((p) => this.paintStopped(p)).catch(() => {});
+    App.api(`/api/listings/leftover?store_id=${this.f.store_id}`).then((p) => {   // 남아 있는 예전 상품 ([네이버 상태 확인]에서 찾음)
+      const box = $("#l-left");
+      if (!box) return;
+      if (!setHtml(box, p.old || p.unknown ? `<div class="notice warn" style="margin-bottom:10px">예전 상품이 아직 남아 있음 —
+        ${p.old ? `지난 회차 번호가 네이버에 아직 판매 중 <b>${num(p.old)}</b>개` : ""}${p.old && p.unknown ? " · " : ""}${p.unknown ? `업스타 관리코드인데 업스타가 모르는 상품 <b>${num(p.unknown)}</b>개` : ""}
+        <span class="muted small">(${when(p.checked_at)} 네이버 상태 확인)</span> <button class="btn tiny primary" id="l-left-go">목록 보기</button></div>` : "")) return;
+      $("#l-left-go")?.addEventListener("click", () => this.leftover(p));
     }).catch(() => {});
     App.api(`/api/listings/price_check?store_id=${this.f.store_id}`).then((p) => {   // 네이버 가격 ≠ 업스타 가격
       const box = $("#l-pchk");
@@ -877,6 +900,65 @@ App.page("listings", {
     });
   },
 
+  /* 방금 중단한 건 · 예전 중단으로 걸려 남은 할일 */
+  paintStopped(p) {
+    const box = $("#l-stop");
+    if (!box) return;
+    const OPN = { refresh: "최신화", delete: "내리기", reupload: "다시 올리기", create: "새로 등록" };
+    const kinds = (by) => Object.entries(by || {}).map(([k, v]) => `${OPN[k] || k} ${num(v)}건`).join(" · ");
+    const st = p.stopped || {}, sk = p.stuck || {};
+    const html = (st.total ? `<div class="notice" style="margin-bottom:6px">방금 중단: <b>${kinds(st.by)}</b> 처리 안 함 <span class="muted small">(${when(st.at)} · 판매 중이던 것은 판매 중, 새로 올릴 것은 등록 대기, 실패는 실패로 돌려놓음)</span>
+        <button class="btn tiny primary" id="l-stop-pick">다시 고르기</button> <button class="link-btn small" id="l-stop-x">닫기</button></div>` : "")
+      + (sk.total ? `<div class="notice warn" style="margin-bottom:10px">중단돼 걸려 있는 작업 <b>${num(sk.total)}건</b> (${kinds(sk.by)}) — 지금 처리 중이 아니고 '대기·처리 중' 칸에 남아 있습니다.
+        <button class="btn tiny" id="l-stuck-back">원래대로 판매 중으로</button> <button class="btn tiny primary" id="l-stuck-go">이어서 하기</button></div>` : "");
+    if (!setHtml(box, html)) return;
+    $("#l-stop-pick")?.addEventListener("click", () => {
+      this.f = { status: "all", store_id: this.f.store_id, stop_at: st.at };
+      this.page = 0; this.sel.clear(); this.selAll = true; this.load();
+      App.toast(`중단으로 처리 안 한 ${num(st.total)}건만 보여 주고 모두 골랐습니다 — 위 버튼(최신화·내리기 등)으로 다시 거세요.`);
+    });
+    $("#l-stop-x")?.addEventListener("click", async () => { await App.api("/api/listings/stopped_clear", { json: { store_id: +this.f.store_id } }); this.load(); });
+    $("#l-stuck-back")?.addEventListener("click", async () => {
+      if (!await App.yes("원래대로 판매 중으로", `걸려 있는 ${kinds(sk.by)}를 지우고 판매 중으로 돌려놓습니다 (네이버에는 아무것도 보내지 않음).`, { label: "판매 중으로" })) return;
+      const r = await App.api("/api/listings/stuck", { json: { store_id: +this.f.store_id, action: "restore" } });
+      App.toast(`${num(r.count)}건을 판매 중으로 돌려놓았습니다.`); this.load();
+    });
+    $("#l-stuck-go")?.addEventListener("click", async () => {
+      if (!await App.yes("이어서 하기", `걸려 있는 ${kinds(sk.by)}를 지금 처리합니다 (최신화는 내리고 다시 올림, 판매 이력·잠금 규칙 그대로).`, { label: "이어서 하기" })) return;
+      try {
+        const r = await App.api("/api/listings/stuck", { json: { store_id: +this.f.store_id, action: "continue" } });
+        App.toast(`${num(r.count)}건을 이어서 처리합니다.`);
+        App.run = await App.api("/api/run"); this.renderRun(App.run); App.renderSideRun();
+      } catch (e) { App.toast(e.message, true); }
+      this.load();
+    });
+  },
+
+  /* 남아 있는 예전 상품: 상품명·예전 번호·지금 번호·판매자센터 열기 → [예전 상품 내리기] (예전 번호만, 2차 확인) */
+  leftover(p) {
+    const old = p.rows.filter((r) => r.kind === "old"), unk = p.rows.filter((r) => r.kind === "unknown");
+    const row = (r) => `<tr><td>${r.kind === "old" ? `<input type="checkbox" class="lo-ck" value="${r.id}" ${String(r.note || "").startsWith("안 지움") ? "" : "checked"}>` : ""}</td>
+      <td class="lo-name" title="${esc(r.name)}">${esc(r.name)}<div class="muted small">${esc(r.seller_code)} · ${esc(r.note || "")}</div></td>
+      <td><b>${esc(r.channel_no)}</b><div class="muted small">원 ${esc(r.origin_no)}</div></td>
+      <td>${r.kind === "old" ? (r.cur_channel ? esc(r.cur_channel) : '<span class="muted">없음(내림)</span>') : '<span class="muted">-</span>'}</td>
+      <td>${r.seller_url ? `<a class="btn tiny" href="${esc(r.seller_url)}" target="_blank" rel="noopener">판매자센터 열기 ↗</a>` : ""}</td></tr>`;
+    const picked = () => [...document.querySelectorAll(".lo-ck:checked")].map((x) => +x.value);
+    App.openModal({
+      title: `남아 있는 예전 상품 ${num(p.rows.length)}개`, wide: true,
+      body: `<p class="small">최신화(내리기 → 다시 올리기)로 지운 줄 알았던 <b>지난 회차 번호</b>가 네이버에 아직 판매 중입니다. 같은 상품이 두 개 걸려 있는 상태라 예전 번호만 내리면 됩니다 — <b>지금 번호는 손대지 않습니다</b>.</p>
+        <div class="lo-wrap"><table class="grid lo-table"><thead><tr><th></th><th>상품명</th><th>예전 번호(채널)</th><th>지금 번호</th><th></th></tr></thead>
+        <tbody>${old.map(row).join("")}${unk.length ? `<tr><td colspan="5" class="muted small"><b>업스타가 모르는 업스타 관리코드 상품 ${num(unk.length)}개</b> — 업스타 기록에 없는 번호라 자동으로 내리지 않습니다. 판매자센터에서 확인하세요.</td></tr>${unk.map(row).join("")}` : ""}</tbody></table></div>
+        <p class="muted small">판매 이력 확인(유효 시간 안)이 필요하고, 잠긴 복사본·그 예전 번호로 팔린 주문이 있는 것은 지우지 않습니다.</p>`,
+      buttons: [{ label: "닫기" }, ...(old.length ? [{ label: "예전 상품 내리기", primary: true, danger: true,
+        confirm: () => `고른 예전 번호 ${num(picked().length)}개를 네이버에서 지웁니다 (지금 번호는 그대로).`,
+        onClick: async () => {
+          const ids = picked();
+          if (!ids.length) { App.toast("고른 예전 상품이 없습니다.", true); return false; }
+          await App.startTask(App.api("/api/listings/leftover_delete", { json: { store_id: +this.f.store_id, ids } }));
+        } }] : [])],
+    });
+  },
+
   /* 최신화·내리기·다시 올리기: 늘 바로 — 다른 스토어가 돌고 있으면 함께, 이 스토어가 돌고 있으면 그 차례 뒤에 붙음 */
   schedule(op) {
     const name = OP[op];
@@ -905,10 +987,15 @@ App.page("listings", {
       body: `<p>${label}.</p>
         <p class="muted small">잠긴 건(판매 이력·직접 잠금)은 빠지고, 판매 이력 확인(판매 현황 파일·확인 완료)이 유효 시간 안일 때만 지웁니다. 지난 회차 기록에 '${name}'로 남습니다.
           누르면 바로 시작합니다 — 다른 스토어가 등록 중이면 함께, 이 스토어가 처리 중이면 그 차례 뒤에 붙습니다.</p>
+        <div class="notice" id="sch-cnt">고른 건을 세는 중…</div>
         ${op === "delete" ? "" : '<div class="notice" id="sch-nv">네이버 상태 확인 기록을 보는 중…</div>'}`,
-      buttons: [{ label: "취소" }, { label: `${name} 시작`, primary: true, confirm: () => $("#sch-nv")?.innerText || "", onClick: () => go() }],
+      buttons: [{ label: "취소" }, { label: `${name} 시작`, primary: true, confirm: () => [$("#sch-cnt")?.innerText, $("#sch-nv")?.innerText].filter(Boolean).join("\n"), onClick: () => go() }],
     });
     if (op !== "delete") App.nvNote($("#sch-nv"), this.target());
+    App.api("/api/listings/schedule_preview", { json: { ...this.target(), op } }).then((p) => {
+      const el = $("#sch-cnt");
+      if (el) el.innerHTML = schCountLine(p, name);
+    }).catch(() => { const el = $("#sch-cnt"); if (el) el.textContent = ""; });
   },
 
   // ── 실행 패널
@@ -937,7 +1024,7 @@ App.page("listings", {
     $$("[data-goto]", el).forEach((b) => b.addEventListener("click", () => App.go(`#listings?store_id=${b.dataset.goto}`)));
     $$("[data-all]", el).forEach((b) => b.addEventListener("click", async () => {
       const a = b.dataset.all;
-      if (a === "stop" && !await App.yes("모든 스토어 중단", "모든 스토어의 등록·최신화·내리기를 중단합니다. 처리 중인 건까지만 마치고, 남은 건은 원래 상태(등록 대기·실패)로 돌아갑니다.", { label: "모두 중단", danger: true })) return;
+      if (a === "stop" && !await App.yes("모든 스토어 중단", "모든 스토어의 등록·최신화·내리기를 중단합니다. 처리 중인 건까지만 마치고, 남은 건은 원래 상태로 돌아갑니다 (최신화·내리기로 걸었던 판매 중 상품은 판매 중 그대로, 실패는 실패, 새로 올릴 건은 대기).", { label: "모두 중단", danger: true })) return;
       App.run = await App.api(`/api/run/${a}`, { json: {} }); this.renderRun(App.run); App.renderSideRun();
     }));
   },
@@ -1092,8 +1179,10 @@ App.page("listings", {
       $("#r-stop").addEventListener("click", async () => {
         const m = this._mine(App.run);
         const what = m?.all ? "모든 스토어" : `이 스토어(${m?.name || ""})`;
-        if (!await App.yes(`${what} 중단`, `${what}의 등록·최신화·내리기를 중단할까요? 처리 중인 건까지만 마치고 멈춥니다. 남은 건은 원래 상태(등록 대기·실패)로 돌아갑니다.${m?.all ? "" : " 다른 스토어는 계속합니다."}`, { label: "중단", danger: true })) return;
+        if (!await App.yes(`${what} 중단`, `${what}의 등록·최신화·내리기를 중단할까요? 처리 중인 건까지만 마치고 멈춥니다. 남은 건은 원래 상태로 돌아갑니다 (최신화·내리기로 걸었던 판매 중 상품은 판매 중 그대로, 실패는 실패, 새로 올릴 건은 대기).${m?.all ? "" : " 다른 스토어는 계속합니다."}`, { label: "중단", danger: true })) return;
         App.run = await App.api("/api/run/stop", { json: body() }); this.renderRun(App.run); App.renderSideRun();
+        App.toast(`${what} 중단 — 처리 중인 건까지만 마치고, 처리 안 한 건은 원래 상태로(판매 중·등록 대기·실패) 돌려놓습니다. 복사본 화면 위 '방금 중단'에서 다시 고를 수 있습니다.`);
+        setTimeout(() => this.load(), 3000);
       });
       clearInterval(this.timer);
       this.timer = setInterval(() => { if (App.run?.running && !App.userBusy() && !document.hidden) this.load(); }, 4000);
@@ -1116,17 +1205,18 @@ App.page("listings", {
     $("#r-stop").textContent = all ? "모두 중단" : "이 스토어 중단";
     $("#r-pause").disabled = $("#r-stop").disabled = !!stopping;
     $("#r-state").textContent = stopping ? "중단하는 중… 처리 중인 건까지만 마칩니다."
-      : paused ? "일시정지됨" : all ? `처리 중 · ${dur(r.elapsed)} 지남` : `이 스토어: ${mine.status}`;
+      : paused ? "일시정지됨" : all ? `처리 중 · ${dur(r.elapsed)} 지남` : `이 스토어: ${opText(mine)}`;
+    $("#r-state").title = all ? r.stores.map((s) => `${s.name}: ${opText(s)}`).join("\n") : `${mine.name}: ${opText(mine)} · ${mine.status}`;
     if (all) {
       $("#r-stores").innerHTML = r.stores.map((s) => `<div class="chip-store ${s.status === "처리 중" ? "on" : s.status === "끝" ? "done" : ""}" title="${esc(s.name)}: ${s.status}">
-        <div class="cs-top"><span>${esc(s.name)}</span><span>${num(s.done)}/${num(s.total)}</span></div>
+        <div class="cs-top"><span>${esc(s.name)} <span class="muted small">${esc(opShort(s))}</span></span><span>${num(s.done)}/${num(s.total)}</span></div>
         <div class="bar thin"><div class="bar-ok" style="width:${s.total ? (s.ok / s.total) * 100 : 0}%"></div>
         <div class="bar-err" style="width:${s.total ? (s.fail / s.total) * 100 : 0}%"></div></div></div>`).join("");
     }
     const pre = all ? "" : `[${mine.name}]`;
     const cur = r.current.filter((c) => !pre || String(c.name).startsWith(pre));
     $("#r-current").innerHTML = cur.slice(0, 8).map((c) =>
-      `<li><span class="spin"></span><span class="c-name">${esc(all ? c.name : String(c.name).slice(pre.length).trim())}</span><span class="c-stage">${esc(c.stage)}</span></li>`).join("")
+      `<li><span class="spin"></span><span class="c-name">${esc(all ? c.name : String(c.name).slice(pre.length).trim())}</span><span class="c-stage"><span class="c-op op-${esc(c.op || "create")}">${esc(OP_SHORT[c.op] || "새로 등록")}</span> ${esc(c.stage)}</span></li>`).join("")
       + (cur.length > 8 ? `<li class="muted small">외 ${cur.length - 8}건 처리 중</li>` : "");
     this.renderLog(r, all ? null : mine.name);
   },

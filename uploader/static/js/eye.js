@@ -107,6 +107,7 @@ const Eye = {
       <aside class="eye-side">
         <div class="eye-side-head"><div><b>눈검수</b> <span class="muted small">${esc(this.storeName || "")}</span></div>
           <button class="btn sm ghost" id="eye-close" title="닫기 (Esc) — 메모·멈춘 자리는 저장됨">✕ 닫기</button></div>
+        <div class="eye-run small" id="eye-run"></div>
         <div class="eye-pno"><b id="eye-pg">-</b><span> / <span id="eye-pgs">-</span>쪽</span></div>
         <div class="eye-resume small" id="eye-resume" hidden></div>
         <div class="eye-pstat small muted" id="eye-pstat"></div>
@@ -141,6 +142,8 @@ const Eye = {
     $("#eye-prev").addEventListener("click", () => this.prev());
     $("#eye-next").addEventListener("click", () => this.next());
     $("#eye-close").addEventListener("click", () => this.close());
+    $("#eye-run").addEventListener("click", (e) => { if (e.target.closest("[data-runtoggle]")) { this._runOpen = !this._runOpen; this.paintRun(App.run); } });
+    this.paintRun(App.run);
     $("#eye-clear").addEventListener("click", () => { this.sel.clear(); this.paintSel(); });
     $("#eye-pageall").addEventListener("click", () => {
       const live = this.rows.filter((l) => !this.dead.has(l.id) && !l.dead);
@@ -564,6 +567,22 @@ const Eye = {
     await this.load({ from_id: this.rows[0]?.id || 0 });
   },
 
+  /* 모든 스토어 진행: 한 줄 (누르면 펼침) — 눈검수를 가리지 않게 옆 칸 위에 작게 */
+  paintRun(r) {
+    const el = $("#eye-run");
+    if (!el) return;
+    const live = r?.running ? (r.stores || []).filter((s) => !["끝", "중단"].includes(s.status)) : [];
+    if (!live.length) { el.className = "eye-run small idle"; el.innerHTML = '<span class="muted">다른 작업: 처리 중인 스토어 없음</span>'; return; }
+    const done = live.reduce((a, s) => a + (s.done || 0), 0), total = live.reduce((a, s) => a + (s.total || 0), 0);
+    const pct = total ? Math.round((done / total) * 100) : 0;
+    el.className = "eye-run small" + (this._runOpen ? " open" : "");
+    el.innerHTML = `<button type="button" class="eye-run-line" data-runtoggle title="스토어별로 보기">
+        <span class="spin"></span><b>${r.paused ? "일시정지" : `처리 중 ${num(live.length)}곳`}</b> <span>${num(done)}/${num(total)}</span>
+        <span class="eye-run-bar"><i style="width:${pct}%"></i></span><span class="muted">${this._runOpen ? "▴" : "▾"}</span></button>`
+      + (this._runOpen ? `<ul class="eye-run-list">${live.map((s) => `<li title="${esc(s.name)}: ${esc(s.status)}"><span class="er-n">${esc(s.name)}</span>
+          <span class="er-k">${esc(opText(s))}</span>${s.paused ? " ⏸" : ""}${s.fail ? ` <span class="c-err">실패 ${num(s.fail)}</span>` : ""}</li>`).join("")}</ul>` : "");
+  },
+
   async close() {
     if (this._mt) { clearTimeout(this._mt); await this.saveMemo(); }
     const all = new Set([...this.dropsPrev, ...this.dropsCur]);
@@ -581,3 +600,5 @@ const Eye = {
     if (this.after) this.after({ deleted: this.deleted });
   },
 };
+
+App.on("run", (r) => { if (document.body.classList.contains("eye-open")) Eye.paintRun(r); });

@@ -74,6 +74,7 @@ def check_store(db, store_id, client, on_wait=None, progress=None, should_stop=N
             if p and p["final"] > 0:
                 c.execute("UPDATE listings SET nv_price=? WHERE id=?", (p["final"], r["id"]))   # 네이버 손님 가격 (업스타 가격은 그대로)
     db.x("UPDATE stores SET nv_checked_at=?, nv_check_err='' WHERE id=?", (now, int(store_id)))
+    out["leftover"] = find_leftover(db, store_id, items)
     from . import baseprice
     out["price_diff"] = len(baseprice.price_checks(db, store_id))
     return out
@@ -96,3 +97,111 @@ def summary(res):
     if res.get("price_diff"):
         s += f" · 네이버 가격이 업스타와 다른 것 {res['price_diff']:,}개 (복사본 화면 '가격 확인 필요')"
     return s
+
+
+def code_pattern(db, store_id):
+    """이 스토어에 업스타가 붙이는 판매자 관리코드 모양 (설정 형식 기준, 예: S07-0012345-2)."""
+    import re
+    from . import config
+    st = db.one("SELECT id, code FROM stores WHERE id=?", (int(store_id),)) or {}
+    fmt = config.load().get("seller_code_format") or "{store}-{source:07d}-{round}"
+    code = st.get("code") or f"S{int(store_id):02d}"
+    parts = re.split(r"(\{[^}]*\})", fmt)
+    rx = ""
+    for part in parts:
+        if part.startswith("{store"):
+            rx += re.escape(code)
+        elif part.startswith("{"):
+            rx += r"\d+"
+        else:
+            rx += re.escape(part)
+    return re.compile("^" + rx + "$")
+
+
+def find_leftover(db, store_id, items):
+    """스토어 전체 상품 목록(items: 채널상품번호 → product) 중
+    old: 지난 회차(listing_history)로 지운 줄 알았던 번호가 아직 네이버에 있는 것 (지금 번호와 다름)
+    unknown: 업스타 판매자 관리코드 모양인데 업스타 복사본·지난 회차 어디에도 없는 번호.
+    스토어에서 지운 것(DELETE)은 뺌. → {old, unknown}"""
+    sid = int(store_id)
+    now = time.time()
+    live = {k: p for k, p in items.items() if p["status"] not in ("DELETE", "GONE")}
+    cur = {r["channel_no"] for r in db.q("SELECT channel_no FROM listings WHERE channel_no!=''")}
+    cur_o = {r["origin_no"] for r in db.q("SELECT origin_no FROM listings WHERE origin_no!=''")}
+    hist = db.q("""SELECT h.listing_id, h.round, h.name, h.origin_no, h.channel_no, h.seller_code, h.registered_at,
+        l.channel_no AS cur_channel FROM listing_history h JOIN listings l ON l.id=h.listing_id
+        WHERE l.store_id=? AND h.channel_no!=''""", (sid,))
+    known = {h["channel_no"] for h in hist} | {h["origin_no"] for h in hist if h["origin_no"]}
+    rows, seen = [], set()
+    for h in hist:
+        p = live.get(h["channel_no"])
+        if p and h["channel_no"] not in cur and h["channel_no"] not in seen:
+            seen.add(h["channel_no"])
+            rows.append(("old", h["listing_id"], p["name"] or h["name"], p["origin_no"] or h["origin_no"], h["channel_no"],
+                         h["cur_channel"] or "", p["code"] or h["seller_code"], p["status"], p["reg_at"] or h["registered_at"],
+                         f"{h['round']}회차 번호"))
+    pat = code_pattern(db, sid)
+    for ch, p in live.items():
+        if ch in cur or ch in known or (p["origin_no"] and (p["origin_no"] in cur_o or p["origin_no"] in known)):
+            continue
+        if p["code"] and pat.match(p["code"]):
+            rows.append(("unknown", None, p["name"], p["origin_no"], ch, "", p["code"], p["status"], p["reg_at"],
+                         "업스타 판매자 관리코드인데 업스타 기록에 없음"))
+    with db.tx() as c:
+        c.execute("DELETE FROM nv_leftover WHERE store_id=? AND kind IN ('old','unknown')", (sid,))
+        c.executemany("""INSERT INTO nv_leftover(store_id, kind, listing_id, name, origin_no, channel_no, cur_channel, seller_code,
+            status, reg_at, found_at, note) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)""",
+                      [(sid, *r[:9], now, r[9]) for r in rows])
+    return {"old": sum(1 for r in rows if r[0] == "old"), "unknown": sum(1 for r in rows if r[0] == "unknown")}
+
+
+def delete_leftover(db, store_id, ids, client, cfg=None, progress=None, should_stop=None):
+    """남아 있는 예전 상품(old) 내리기: 예전 원상품번호만 지운다 (지금 번호는 손대지 않음).
+    판매 이력 확인(유효 시간 안)·잠금·그 번호의 주문을 확인하고, 지운 것은 목록에서 뺀다. → {deleted, skipped, reasons}"""
+    from . import apiuse, orders
+    sid = int(store_id)
+    ok, err = orders.sales_fresh(db, sid, cfg)
+    if not ok:
+        raise RuntimeError(f"{err} — 판매 이력 확인 뒤 다시 (예전 상품도 판매 이력을 알아야 지움)")
+    ids = [int(x) for x in ids]
+    rows = db.q(f"SELECT * FROM nv_leftover WHERE store_id=? AND kind='old' AND id IN ({','.join('?' * len(ids))})",
+                (sid, *ids)) if ids else []
+    out = {"deleted": 0, "skipped": 0, "reasons": []}
+    for i, r in enumerate(rows):
+        if should_stop and should_stop():
+            break
+        if progress:
+            progress(i, len(rows), f"예전 상품 내리는 중 {i:,}/{len(rows):,}")
+        cur = db.one("SELECT channel_no, origin_no, locked, lock_note FROM listings WHERE id=?", (r["listing_id"],)) or {}
+        why = ""
+        if not r["origin_no"]:
+            why = "원상품번호를 모름 (판매자센터에서 직접)"
+        elif r["origin_no"] == cur.get("origin_no") or r["channel_no"] == cur.get("channel_no"):
+            why = "지금 판매 중인 번호와 같음"
+        elif cur.get("locked"):
+            why = f"잠긴 복사본 ({cur.get('lock_note') or '판매 이력'})"
+        elif db.one("SELECT 1 FROM orders WHERE store_id=? AND (channel_no=? OR (origin_no!='' AND origin_no=?)) LIMIT 1",
+                    (sid, r["channel_no"], r["origin_no"])):
+            why = "이 예전 번호로 팔린 주문이 있음"
+        if why:
+            out["skipped"] += 1
+            out["reasons"].append(f"{r['channel_no']}: {why}")
+            db.x("UPDATE nv_leftover SET note=? WHERE id=?", (f"안 지움 — {why}", r["id"]))
+            continue
+        try:
+            removed = client.delete_product(r["origin_no"])
+        except apiuse.QuotaPaused as e:
+            out["reasons"].append(f"시간당 한도 — {apiuse.hm(e.until)} 이후 다시")
+            break
+        except Exception as e:  # noqa: BLE001
+            out["skipped"] += 1
+            out["reasons"].append(f"{r['channel_no']}: {e}")
+            continue
+        db.x("DELETE FROM nv_leftover WHERE id=?", (r["id"],))
+        db.x("UPDATE listing_history SET deleted_at=? WHERE channel_no=? AND deleted_at=0", (time.time(), r["channel_no"]))
+        out["deleted"] += 1 if removed is not False else 0
+        if removed is False:
+            out["reasons"].append(f"{r['channel_no']}: 이미 네이버에 없음")
+    if progress:
+        progress(len(rows), len(rows), "끝")
+    return out

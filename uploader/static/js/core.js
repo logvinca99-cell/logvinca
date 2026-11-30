@@ -7,6 +7,22 @@ const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const num = (n) => (n ?? 0).toLocaleString("ko-KR");
 
+/* 스토어가 지금 하는 일 (작업 종류별 수): 한 종류면 "최신화 중(내리고 다시 올리기) 12/600", 섞이면 "최신화 12/600 · 내리기 3/10" */
+const OP_LONG = { refresh: "최신화 중(내리고 다시 올리기)", delete: "내리기 중", create: "새로 등록 중", reupload: "다시 올리기 중" };
+const OP_SHORT = { refresh: "최신화", delete: "내리기", create: "새로 등록", reupload: "다시 올리기" };
+function opText(s) {
+  const ops = Object.entries(s?.ops || {}).filter(([, v]) => v.total);
+  if (!ops.length) return `${num(s?.done)}/${num(s?.total)}`;
+  if (ops.length === 1) { const [k, v] = ops[0]; return `${OP_LONG[k] || k} ${num(v.done)}/${num(v.total)}`; }
+  return ops.map(([k, v]) => `${OP_SHORT[k] || k} ${num(v.done)}/${num(v.total)}`).join(" · ");
+}
+/* 짧은 칸용: 가장 많은 종류 하나 (섞이면 '외') */
+function opShort(s) {
+  const ops = Object.entries(s?.ops || {}).filter(([, v]) => v.total && v.done < v.total).sort((a, b) => b[1].total - a[1].total);
+  if (!ops.length) return "";
+  return OP_SHORT[ops[0][0]] + (ops.length > 1 ? " 외" : "");
+}
+
 function dur(sec) {
   if (sec == null || !isFinite(sec)) return "-";
   sec = Math.max(0, Math.round(sec));
@@ -364,7 +380,7 @@ const App = {
       const r = runSt[s.id];
       const qu = s.quota_until && s.quota_until * 1000 > Date.now();
       const tip = [s.name, `판매 ${num(s.live || 0)} · 대기 ${num(s.pending || 0)}${s.fail ? ` · 실패 ${num(s.fail)}` : ""}`,
-        r ? `등록 중 ${num(r.done || 0)}/${num(r.total || 0)}` : "",
+        r ? opText(r) : "",
         qu ? `한도 걸림 · ${hhmm(s.quota_until)} 이후 이어서` : "",
         s.api && s.api.total ? `API 이번 시간대 ${num(s.api.total)}번` : ""].filter(Boolean).join("\n");
       // 진행 중 = 옅은 초록 배경, 실패 있음 = 왼쪽 빨간 띠 (점·글자를 더하지 않아 카드 크기·이름이 그대로)
@@ -943,7 +959,7 @@ const App = {
       .sort((a, b) => (b.id === this._navSid) - (a.id === this._navSid));
     const html = `<div class="sr-top"><span class="spin"></span><b>${r.paused ? "일시정지" : `처리 중 ${num(live.length)}곳`}</b>
       <span class="muted small">남은 ${r.eta != null ? dur(r.eta) : "재는 중"}</span></div>
-      <div class="sr-chips">${live.map((s) => `<a class="sr-chip ${s.id === this._navSid ? "cur" : ""}" href="#listings?store_id=${s.id}" title="${esc(s.name)}: ${esc(s.status)}">${esc(s.name)} <b>${num(s.done)}/${num(s.total)}</b>${s.paused ? " ⏸" : ""}</a>`).join("")}</div>`;
+      <div class="sr-chips">${live.map((s) => `<a class="sr-chip ${s.id === this._navSid ? "cur" : ""}" href="#listings?store_id=${s.id}" title="${esc(s.name)}: ${esc(s.status)}\n${esc(opText(s))}">${esc(s.name)} <span class="sr-op">${esc(opShort(s))}</span> <b>${num(s.done)}/${num(s.total)}</b>${s.paused ? " ⏸" : ""}</a>`).join("")}</div>`;
     if (el._html !== html) { el._html = html; el.innerHTML = html; }
   },
 
