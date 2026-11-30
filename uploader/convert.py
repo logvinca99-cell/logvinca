@@ -784,10 +784,10 @@ def _cards(inner):
 
 def option_look(cfg, store=None):
     """(옵션표 모양, 강조색, 그림에 넣을 스토어 이름): 스토어 템플릿 값, 없으면 설정 공통값.
-    모양: strong·basic(예전 두 가지) / a~e(시안 A~E — 그 스토어 이름이 그림에 들어감, 다른 모양은 이름 '')."""
+    모양: strong·basic(예전 두 가지) / 새 모양(optimage.NEW_STYLES — 그 스토어 이름이 그림에 들어감, 다른 모양은 이름 '')."""
     from . import optimage
     store = store or {}
-    style = store.get("tpl_opt_style") or cfg.get("option_table_style") or "strong"
+    style = option_style(store.get("tpl_opt_style")) or option_style(cfg.get("option_table_style")) or "strong"
     style = style if style in OPTION_STYLES else "strong"
     color = store.get("tpl_opt_color") or cfg.get("option_table_color")
     color = color if re.fullmatch(r"#[0-9A-Fa-f]{6}", str(color or "")) else OPTION_COLOR
@@ -871,7 +871,14 @@ def mobile_issues(html):
     return out
 
 
-OPTION_STYLES = ("strong", "basic", "a", "b", "c", "d", "e")   # 예전 'original'(원본 그대로)은 basic(원본 모양)으로 · a~e = 시안 A~E
+OPTION_STYLES = ("strong", "basic", "a", "c", "d", "e", "f", "g", "h", "i")   # a 이후 = 새 모양 (optimage.NEW_STYLES)
+OLD_OPTION_STYLES = {"original": "basic", "b": "a"}   # 없앤 모양 → 가장 가까운 모양 (예전 '원본 그대로' → 원본 모양)
+
+
+def option_style(v):
+    """저장된 옵션표 모양 → 지금 쓰는 모양 ('' 그대로, 없앤 모양은 가까운 모양으로)."""
+    v = str(v or "")
+    return OLD_OPTION_STYLES.get(v, v)
 
 
 PC_WIDTH = 860   # 네이버 PC 상세 폭 (스토어 상단·하단 그림도 이 폭)

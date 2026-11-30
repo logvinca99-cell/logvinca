@@ -288,6 +288,9 @@ class DB:
         self._import_methods()
         # 판매 이력 '마지막 확인'이 없던 예전 스토어: 이어 받기 시각으로 한 번 채움
         self.c.execute("UPDATE stores SET sales_checked_at=orders_synced_to WHERE sales_checked_at IS NULL AND orders_synced_to IS NOT NULL")
+        # 없앤 옵션표 모양을 고른 스토어 → 가장 가까운 모양
+        self.c.execute("UPDATE stores SET tpl_opt_style='a' WHERE tpl_opt_style='b'")
+        self.c.execute("UPDATE stores SET tpl_opt_style='basic' WHERE tpl_opt_style='original'")
         self._order_imports_backfill()
         self._drop_removed()
         self._busy_name_guard()
@@ -420,7 +423,7 @@ class DB:
                    ("tpl_customs", "TEXT NOT NULL DEFAULT ''"), ("tpl_price_pct", "REAL"), ("tpl_discount_pct", "REAL"),
                    # 출고지·반품지 (네이버 판매자센터 주소록 번호, 비우면 판매자센터 기본 주소)
                    ("tpl_ship_addr", "INTEGER"), ("tpl_return_addr", "INTEGER"),
-                   # 상세 옵션표 모양(strong·basic·original)·강조색 — 비우면 설정 공통값
+                   # 상세 옵션표 모양(convert.OPTION_STYLES)·강조색 — 비우면 설정 공통값
                    ("tpl_opt_style", "TEXT NOT NULL DEFAULT ''"), ("tpl_opt_color", "TEXT NOT NULL DEFAULT ''"),
                    # 사업자 묶음과 순서 (사업자 하나에 스토어 최대 3개)
                    ("business_id", "INTEGER"), ("sort", "INTEGER NOT NULL DEFAULT 0"),

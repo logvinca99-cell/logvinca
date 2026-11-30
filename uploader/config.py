@@ -226,8 +226,9 @@ def load():
             saved.pop(k, None)
         cfg.update(saved)
     cfg["customs_tax_type"] = customs_code(cfg.get("customs_tax_type"))
-    if cfg.get("option_table_style") not in ("strong", "basic", "a", "b", "c", "d", "e"):
-        cfg["option_table_style"] = "basic" if cfg.get("option_table_style") == "original" else "strong"   # 옵션표는 늘 2열 표
+    if cfg.get("option_table_style") not in ("strong", "basic", "a", "c", "d", "e", "f", "g", "h", "i"):
+        # 없앤 모양 → 가까운 모양 (예전 '원본 그대로' → 원본 모양, 예전 b → a), 모르는 값은 강조 — 옵션표는 늘 2열 표
+        cfg["option_table_style"] = {"original": "basic", "b": "a"}.get(cfg.get("option_table_style"), "strong")
     return cfg
 
 

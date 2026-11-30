@@ -8,7 +8,7 @@ import os
 import re
 import time
 
-from . import config
+from . import config, convert
 
 PARTS = ("top", "bottom")
 _SAFE = re.compile(r"[^0-9A-Za-z._-]+")
@@ -89,6 +89,6 @@ def summary(store):
             "discount_pct": store.get("tpl_discount_pct"),
             "ship_addr": store.get("tpl_ship_addr"), "return_addr": store.get("tpl_return_addr"),
             "wm_text": store.get("wm_text") or "",
-            "opt_style": {"original": "basic"}.get(store.get("tpl_opt_style") or "", store.get("tpl_opt_style") or ""),
+            "opt_style": convert.option_style(store.get("tpl_opt_style")),
             "opt_color": store.get("tpl_opt_color") or "",
             "wm": {k: store.get(k) for k in ("wm_pos", "wm_x", "wm_y", "wm_size", "wm_opacity", "wm_margin")}}
