@@ -938,6 +938,7 @@ class Runner:
                                 sale_shown=shown, nv_status="SALE", nv_disp="ON", nv_at=time.time(), price=tn["price"], nv_price=tn["price"], price_push=None, detail_push=None,
                                 origin_no=str(res.get("originProductNo", "")),
                                 channel_no=str(res.get("smartstoreChannelProductNo", "")))
+            self.db.log_reg(sid, op if op in ("refresh", "reupload") else "create")   # 이번 달 등록 수 (월 등록 한도 보기)
             what = {"refresh": "최신화", "reupload": "다시 올리기"}.get(op, "등록")
             self._log("ok", f"{what} 완료 · {tn['name'][:40]} ({sec:.1f}초, 새 이미지 {n1 + n2}장)"
                       + (f" · {notes[0]}" if live else ""), store["name"])

@@ -861,7 +861,7 @@ def slot_need(c, sids, cfg=None):
     """원본마다 AI로 더 만들 이름 수 = 원본당 최대 복사 수 − 이미 채워진 칸.
     채워진 칸 = 이름이 붙은 복사본(내림 포함) + 안 쓴 AI 아닌 후보(완성 상품명·직접 입력 등 — 타스토어 원본 상품명은 후보가 아님).
     수집 상품은 2(ai상품명 A·B), 이름 완성 상품·판매 중 상품 연결은 1(A만), 칸이 다 찬 원본은 0. → {원본 번호: 수}"""
-    mc = max(1, int((cfg or config.load()).get("max_copies") or 2))
+    mc = config.MAX_COPIES
     out = {}
     sids = list(sids)
     for i in range(0, len(sids), 900):

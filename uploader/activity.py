@@ -29,7 +29,7 @@ CREATE INDEX IF NOT EXISTS activity_started ON activity(started_at);
 """
 
 # 오래 걸리는 작업 종류 → 묶음
-TASK_GROUP = {"mail": "메일함", "srctags": "원본", "baseprice": "원본", "adopt": "원본", "adopt_check": "원본", "clean_import": "상세 정리", "clean_hash": "상세 정리", "clean_chem": "상세 정리", "clean_send": "상세 정리", "clean_from": "상세 정리", "clean_video": "상세 정리", "chem": "원본", "rename": "상품명", "names": "상품명", "ctxkw": "AI 키워드", "plan": "복사·등록", "import": "원본", "custom": "맞춤 상품",
+TASK_GROUP = {"srctags": "원본", "baseprice": "원본", "adopt": "원본", "adopt_check": "원본", "clean_import": "상세 정리", "clean_hash": "상세 정리", "clean_chem": "상세 정리", "clean_send": "상세 정리", "clean_from": "상세 정리", "clean_video": "상세 정리", "chem": "원본", "rename": "상품명", "names": "상품명", "ctxkw": "AI 키워드", "plan": "복사·등록", "import": "원본", "custom": "맞춤 상품",
               "revalidate": "원본", "orders": "주문", "nvcheck": "복사·등록", "keywords": "상품명", "kipris": "금지어·사전",
               "lexicon": "금지어·사전", "dictfile": "금지어·사전"}
 
@@ -237,7 +237,6 @@ ACTIONS = {
                                           f"내리기 취소 {r.get('cancelled', 0)}건" + (f" · 이미 내려간 {r.get('dropped')}건" if r.get("dropped") else ""))),
     "chem_set": ("원본", lambda b, r: ("생활화학 판정 바꿈: " + {"tool": "물건", "chemical": "화학제품", "unclear": "애매", "": "지움"}.get(b.get("kind") or "", ""), r.get("count"), "")),
     "chem_delete": ("원본", lambda b, r: ("원본·복사본 모두 삭제", r.get("trashed"), f"판매 중 내리기 {r.get('dropping', 0)}건 · 판매 이력으로 남김 {r.get('kept_sold', 0)}개")),
-    "mail_handled": ("메일함", lambda b, r: ("메일 확인함 표시" if b.get("handled", True) else "메일 확인함 풀기", 1, "")),
 }
 SKIP = {"save_settings", "store_template_save", "task_stop"}   # 따로 기록하거나 기록할 필요 없음
 

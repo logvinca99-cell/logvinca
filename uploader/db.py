@@ -39,6 +39,12 @@ import zlib
 
 from . import config
 
+
+def month_start(now=None):
+    """이번 달 1일 0시 (이 컴퓨터 시간대)."""
+    t = time.localtime(now or time.time())
+    return time.mktime((t.tm_year, t.tm_mon, 1, 0, 0, 0, 0, 0, -1))
+
 DB_PATH = os.path.join(config.DATA_DIR, "inventory.db")
 
 SCHEMA = """
@@ -265,7 +271,7 @@ class DB:
         self._migrate_columns()   # 새로 만든 db: SCHEMA에 없는 나중에 더한 열도 붙인다
         self._migrate_data()
         self._remove_dropped(os.path.dirname(path))
-        from . import activity, adopt, aiwords, baseprice, clean, ctxkw, eye, keywords, kipris, lexicon, mail, trash
+        from . import activity, adopt, aiwords, baseprice, clean, ctxkw, eye, keywords, kipris, lexicon, trash
         clean.ensure(self)
         baseprice.ensure(self)
         from . import srcedit
@@ -280,10 +286,10 @@ class DB:
         aiwords.ensure(self)
         ctxkw.ensure(self)
         activity.ensure(self)
-        mail.ensure(self)
         trash.ensure(self)
         from . import apiuse
         apiuse.ensure(self)
+        self._reg_log_ensure()
         self._rename_price_terms()
         self._import_methods()
         # 판매 이력 '마지막 확인'이 없던 예전 스토어: 이어 받기 시각으로 한 번 채움
@@ -432,8 +438,9 @@ class DB:
                    ("naver_status", "TEXT NOT NULL DEFAULT ''"),   # 연결 확인 때 센 상태별 수 (JSON)
                    # 지금 출고 형태 표시: '' 아직 안 정함 · overseas 해외(파란색) · domestic 국내(초록색). 표시만 하고 등록 내용은 바꾸지 않음
                    ("ship_region", "TEXT NOT NULL DEFAULT ''"),
-                   ("chrome_profile", "TEXT NOT NULL DEFAULT ''"),
-                   ("mail_to", "TEXT NOT NULL DEFAULT ''")],   # 이 스토어 메일을 받는 주소 (예: me+redcoco@gmail.com) — 메일함 스토어 구분용   # 판매자센터를 열 크롬 프로필 폴더 이름 (예: Profile 3)
+                   ("chrome_profile", "TEXT NOT NULL DEFAULT ''"),   # 판매자센터를 열 크롬 프로필 폴더 이름 (예: Profile 3)
+                   # 한 달에 새로 올릴 수 있는 상품 수 (직접 넣음, 0이면 안 정함) — 표시만 하고 막지 않음
+                   ("month_limit", "INTEGER NOT NULL DEFAULT 0")],
         # AI 이름 A·B 양식 (만들 때 정해짐 — A는 1번째 복사본용, B는 양식이 조금 다름). 비면 만든 순서로 짐작
         "names": [("variant", "TEXT NOT NULL DEFAULT ''")],
         # 주문 파일로 들어온 주문의 파일(order_imports) · 판매 이력 무시(복사본 잠금 풀기 — 판매 수·잠금에서 뺌, 되돌릴 수 있음)
@@ -473,7 +480,7 @@ class DB:
 
     # 없앤 기능이 남긴 칸·기록 (가격 도둑방지 bait_*, 가격 흔들기 tpl_jitter_*·price_seed, 모바일 할인 목록)
     REMOVED_COLUMNS = {"listings": ("bait_want", "bait", "bait_state", "bait_note", "bait_restored_at", "price_fixed", "opt_fixed"),
-                       "sources": ("price_seed",), "stores": ("tpl_jitter_min", "tpl_jitter_max", "sales_mode")}
+                       "sources": ("price_seed",), "stores": ("tpl_jitter_min", "tpl_jitter_max", "sales_mode", "mail_to")}
 
     def _drop_removed(self):
         have = {r[1] for r in self.c.execute("PRAGMA table_info(listings)")}
@@ -490,6 +497,10 @@ class DB:
                         self.c.execute(f"ALTER TABLE {t} DROP COLUMN {col}")
                     except sqlite3.Error:
                         pass   # 오래된 SQLite면 칸만 남음 (쓰지 않음)
+        try:
+            self.c.execute("DELETE FROM activity WHERE kind IN ('mail', 'mail_handled')")
+        except sqlite3.Error:
+            pass
         try:
             self.c.execute("DELETE FROM adopt_item WHERE kind='mobile_disc'")
         except sqlite3.Error:
@@ -558,6 +569,31 @@ class DB:
                     method = "ready"
                 c.execute("UPDATE imports SET method=?, file=?, store_name=?, via=? WHERE id=?", (method, file, store, via, r["id"]))
 
+    # ── 스토어별 이번 달 네이버 새 등록 수 (월 등록 한도 보기용 — 표시만 하고 막지 않음)
+
+    def _reg_log_ensure(self):
+        """reg_log: 네이버에 새로 등록(상품 만들기)이 성공할 때마다 한 줄. 최신화·다시 올리기도 네이버에는 새 등록이라 셈.
+        처음 만들 때는 이번 달 것만 지금 기록(복사본·지난 회차·맞춤 상품의 올린 때)에서 한 번 채운다."""
+        have = self.c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='reg_log'").fetchone()
+        self.c.execute("""CREATE TABLE IF NOT EXISTS reg_log (
+            id INTEGER PRIMARY KEY, store_id INTEGER NOT NULL, at REAL NOT NULL, kind TEXT NOT NULL DEFAULT '')""")
+        self.c.execute("CREATE INDEX IF NOT EXISTS reg_log_store_at ON reg_log(store_id, at)")
+        if not have:
+            ms = month_start()
+            for sql in ("SELECT store_id, registered_at FROM listings WHERE registered_at >= ?",
+                        "SELECT l.store_id, h.registered_at FROM listing_history h JOIN listings l ON l.id=h.listing_id WHERE h.registered_at >= ?",
+                        "SELECT store_id, registered_at FROM custom_products WHERE registered_at >= ? AND origin_no!=''"):
+                try:
+                    rows = self.c.execute(sql, (ms,)).fetchall()
+                except sqlite3.Error:
+                    continue
+                self.c.executemany("INSERT INTO reg_log(store_id, at, kind) VALUES(?,?,'')", [(r[0], r[1]) for r in rows])
+        self.c.commit()
+
+    def log_reg(self, store_id, kind=""):
+        """네이버에 새 등록 1건 성공 (kind: create·refresh·reupload·custom)."""
+        self.x("INSERT INTO reg_log(store_id, at, kind) VALUES(?,?,?)", (int(store_id), time.time(), kind or ""))
+
     def _rename_price_terms(self):
         """가격 용어 통일 (기준 가격 · 스토어 가격 차이 % · 손님 가격): 지난 기록에 남은 예전 말을 한 번 바꿈."""
         pairs = [("기준 구매가", "기준 가격"), ("원본가", "기준 가격"), ("가격 조정 %", "스토어 가격 차이 %"), ("마진율", "스토어 가격 차이 %")]
@@ -572,7 +608,7 @@ class DB:
         """뺀 기능이 남긴 것 정리.
         - 상품 수집(→ 셀업으로): 수집 표, 수집용 크롬 프로필(네이버 로그인 상태가 남음), 진단 파일
         - 올린 상품 일괄 변경(→ 다른 도구로): 일괄 변경 표"""
-        for t in ("collect_job", "collect_store", "collect_url", "collect_item", "collect_log", "bulk_job", "bulk_item"):
+        for t in ("collect_job", "collect_store", "collect_url", "collect_item", "collect_log", "bulk_job", "bulk_item", "mails"):
             self.c.execute(f"DROP TABLE IF EXISTS {t}")
         import shutil
         for d in ("collect_chrome", "collect_debug"):
@@ -815,6 +851,8 @@ class DB:
               SUM(CASE WHEN l.sold_count>0 THEN 1 ELSE 0 END) AS n_sold,
               SUM(CASE WHEN l.locked=1 AND l.status!='deleted' THEN 1 ELSE 0 END) AS n_locked
             FROM listings l JOIN stores s ON s.id=l.store_id GROUP BY l.store_id""")}
+        month = {r["store_id"]: r["n"] for r in self.q(
+            "SELECT store_id, COUNT(*) AS n FROM reg_log WHERE at >= ? GROUP BY store_id", (month_start(),))}
         rem = {r["store_id"]: r["n"] for r in self.q("""SELECT l.store_id, COUNT(*) AS n FROM listing_history h
             JOIN listings l ON l.id=h.listing_id JOIN stores s ON s.id=l.store_id
             WHERE h.deleted_at > s.naver_count_at GROUP BY l.store_id""")}
@@ -825,6 +863,7 @@ class DB:
             for k in ("n_live", "n_pending", "n_ops", "n_fail", "n_deleted", "n_added_since"):
                 r[k] = a.get(k) or 0
             r["n_removed_since"] = rem.get(b["id"], 0)
+            r["n_month"] = month.get(b["id"], 0)   # 이번 달(1일부터) 네이버에 새로 올린 수
             r["oldest_at"] = a.get("oldest_at")
             r["n_sold"] = a.get("n_sold") or 0
             r["n_locked"] = a.get("n_locked") or 0

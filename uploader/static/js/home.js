@@ -59,7 +59,7 @@ App.page("home", {
         <div class="h-biz-title">${esc(biz)} <span class="muted small">스토어 ${ss.length}</span></div>
         <div class="h-biz-cards">${ss.map((x) => `<div class="h-store ${x.enabled ? "" : "off"} ${regionCls(x)}" data-go="#listings?store_id=${x.id}" title="누르면 이 스토어 복사본">
           <div class="st-card-head"><span class="code">${esc(x.code)}</span><b>${esc(x.name)}</b>${x.has_keys ? "" : '<span class="flag warn">키 없음</span>'}${x.ship_region ? `<span class="region-tag">${REGION[x.ship_region]}</span>` : ""}</div>
-          ${storeUsage(x)}
+          ${storeUsage(x)}${x.month_limit ? monthLine(x) : ""}
           <div class="st-meta">대기 ${num(x.n_pending + x.n_ops)}${x.n_fail ? ` · <span class="c-err">실패 ${num(x.n_fail)}</span>` : ""}${x.n_sold ? ` · 판매됨 ${num(x.n_sold)}` : ""}${x.oldest_at ? ` · 가장 오래된 것 ${age(x.oldest_at)}` : ""}</div>
           ${storeLinks(x)}
         </div>`).join("")}</div></div>`).join("") : `<p class="muted">아직 스토어가 없습니다. <a href="#stores">스토어 추가</a></p>`;

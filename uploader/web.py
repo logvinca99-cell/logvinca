@@ -12,7 +12,7 @@ import uuid
 from flask import Flask, Response, jsonify, request, send_from_directory
 
 from . import custom
-from . import VERSION, activity, adopt, aiwords, baseprice, bulkedit, srcedit, chem, chrome, clean, eye, excel, mail, nvgone, nvstate, srctags, ctxkw, templates, trash, config, convert, engine, inventory, keywords, lexicon, naver, optimage, orders, videocheck, watermark
+from . import VERSION, activity, adopt, aiwords, baseprice, bulkedit, srcedit, chem, chrome, clean, eye, excel, nvgone, nvstate, srctags, ctxkw, templates, trash, config, convert, engine, inventory, keywords, lexicon, naver, optimage, orders, videocheck, watermark
 from .db import DB
 from .tasks import Tasks
 
@@ -20,7 +20,7 @@ STATIC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
 FILTER_KEYS = ("q", "status", "stop_at", "category", "ai", "chem", "src_tag", "eye", "adopted", "store_missing", "store_has", "import_id", "max_listings", "price_min", "price_max", "copies",
                "min_names", "store_id", "plan_id", "op", "age_days", "sold", "locked", "nv", "next_name")
 STORE_FIELDS = ("name", "code", "client_id", "client_secret", "store_url", "as_phone", "capacity", "enabled", "memo", "wm_text", "importer",
-                "business_id", "chrome_profile", "mail_to")
+                "business_id", "chrome_profile", "month_limit")
 
 
 def _filter_from(src):
@@ -247,7 +247,6 @@ def create_app(db=None):
             "tasks": tasks.list(),
             "running": runner.state["running"],
             "ctx": ctxkw.live_status(db),   # AI 키워드 일괄 처리·실패 현황 (오른쪽 아래)
-            "mail_warn_open": db.one("SELECT COUNT(*) AS n FROM mails WHERE kind='warn' AND handled=0")["n"],
         })
 
     # ── 상세 정리 (셀업 엑셀 → 정리함 → 원본)
@@ -641,27 +640,6 @@ def create_app(db=None):
                 out["error"] = str(e)
         return jsonify(out)
 
-    # ── 구글 메일함
-
-    @app.get("/api/mails")
-    def mails():
-        a = request.args
-        return jsonify(mail.query(db, a.get("kind") or "", a.get("store_id") or None, (a.get("q") or "").strip(),
-                                  a.get("handled"), int(a.get("page") or 1), min(500, int(a.get("size") or 100))))
-
-    @app.post("/api/mails/fetch")
-    def mails_fetch():
-        cfg, days = config.load(), body().get("days")
-        try:
-            return jsonify({"task": tasks.start("mail", "구글 메일함 가져오기", lambda **kw: mail.fetch(db, cfg, days, **kw))})
-        except RuntimeError as e:
-            return fail(str(e))
-
-    @app.post("/api/mails/<int:mid>/handled")
-    def mail_handled(mid):
-        db.x("UPDATE mails SET handled=? WHERE id=?", (int(bool(body().get("handled", True))), mid))
-        return jsonify({"ok": True})
-
     # ── 판매자센터를 스토어별 크롬 프로필로 열기
 
     @app.get("/api/chrome/profiles")
@@ -700,8 +678,8 @@ def create_app(db=None):
     @app.post("/api/settings")
     def save_settings():
         v = body()
-        ints = ("recombine_fixed_prefix", "recombine_new_min", "recombine_new_max", "max_word_repeat", "opendict_daily_limit", "kipris_limit", "kw_daily_limit", "kw_min_volume", "kw_related_max", "kw_refresh_days", "kw_max_words", "core_scan_words", "mail_days", "mail_auto_minutes", "max_copies", "return_fee", "exchange_fee", "workers_per_store", "delete_workers", "max_parallel_stores", "price_round",
-                "name_max_len", "ai_names_per_product", "ai_products_per_call", "ai_workers", "sales_valid_hours", "nv_reuse_hours")
+        ints = ("recombine_fixed_prefix", "recombine_new_min", "recombine_new_max", "max_word_repeat", "opendict_daily_limit", "kipris_limit", "kw_daily_limit", "kw_min_volume", "kw_related_max", "kw_refresh_days", "kw_max_words", "core_scan_words", "return_fee", "exchange_fee", "workers_per_store", "delete_workers", "max_parallel_stores", "price_round",
+                "name_max_len", "ai_products_per_call", "ai_workers", "sales_valid_hours", "nv_reuse_hours")
         floats = ("wm_size_pct", "wm_opacity", "wm_margin_pct", "recombine_replace_ratio", "delay_sec", "delete_rps", "display_discount_pct", "recombine_max_overlap", "image_cache_gb")
         for k in ints:
             if k in v:
@@ -736,19 +714,8 @@ def create_app(db=None):
 
     @app.post("/api/settings/reapply")
     def settings_reapply():
-        """바꾼 설정을 이미 만든 것에 다시 적용: prices(대기 중 복사본 가격) / names(안 쓴 이름 후보 지우기)."""
+        """바꾼 설정을 이미 만든 것에 다시 적용: names(안 쓴 이름 후보 지우기). 가격은 바꿀 때 바로 다시 계산함."""
         what = body().get("what")
-        cfg = config.load()
-        if what == "prices":
-            rows = db.q("""SELECT l.id, l.store_id, s.price, st.tpl_price_pct FROM listings l
-                JOIN sources s ON s.id=l.source_id JOIN stores st ON st.id=l.store_id
-                WHERE l.origin_no='' AND l.status IN ('planned','fail')""")
-            with db.tx() as c:
-                for r in rows:
-                    c.execute("UPDATE listings SET price=? WHERE id=?",
-                              (convert.store_price(r["price"], cfg, r),
-                               r["id"]))
-            return jsonify({"count": len(rows)})
         if what == "names":
             n = db.one("SELECT COUNT(*) AS n FROM names WHERE listing_id IS NULL AND origin IN ('recombine','ai','ctx','shuffle')")["n"]
             db.x("DELETE FROM names WHERE listing_id IS NULL AND origin IN ('recombine','ai','ctx','shuffle')")
@@ -935,6 +902,8 @@ def create_app(db=None):
         sid = body().get("id")
         if "capacity" in v:
             v["capacity"] = max(0, convert.to_int(v["capacity"], 10000))
+        if "month_limit" in v:   # 월 등록 한도: 비우면 0 (안 정함) — 표시만
+            v["month_limit"] = max(0, convert.to_int(v["month_limit"] or 0, 0))
         if "enabled" in v:
             v["enabled"] = int(bool(v["enabled"]))
         if "business_id" in v:
@@ -943,7 +912,7 @@ def create_app(db=None):
                 n = db.one("SELECT COUNT(*) AS n FROM stores WHERE business_id=? AND id!=?", (v["business_id"], int(sid or 0)))["n"]
                 if n >= 3:
                     return fail("이 사업자에는 이미 스토어가 3개 있습니다 (사업자 하나에 최대 3개).")
-        for k in ("name", "code", "client_id", "client_secret", "store_url", "as_phone", "memo", "wm_text", "importer", "chrome_profile", "mail_to"):
+        for k in ("name", "code", "client_id", "client_secret", "store_url", "as_phone", "memo", "wm_text", "importer", "chrome_profile"):
             if k in v:
                 v[k] = str(v[k] or "").strip()
         if sid:
@@ -3238,30 +3207,6 @@ def create_app(db=None):
     def runs():
         return jsonify(db.q("SELECT * FROM runs ORDER BY id DESC LIMIT 200"))
 
-    # ── 메일함 자동 가져오기: 프로그램이 켜져 있는 동안 정해진 간격마다 (주문은 네이버에서 받지 않음 — 판매 현황 파일로)
-
-    auto = {"minutes": 0, "last_at": None, "next_at": None, "last_result": "", "task": None}
-
-    def auto_sync_loop():
-        while True:
-            try:   # 구글 메일함 자동 가져오기 (설정 간격, 0이면 끔)
-                cfg = config.load()
-                mm = int(cfg.get("mail_auto_minutes") or 0)
-                now = time.time()
-                if mm <= 0 or not (cfg.get("gmail_user") and cfg.get("gmail_app_password")):
-                    auto["mail_next"] = None
-                else:
-                    if not auto.get("mail_next"):
-                        auto["mail_next"] = now + 60
-                    if now >= auto["mail_next"]:
-                        auto["mail_next"] = now + mm * 60
-                        tasks.start("mail", "구글 메일함 자동 가져오기", lambda **kw: mail.fetch(db, cfg, **kw))
-            except RuntimeError:
-                pass
-            except Exception as e:  # noqa: BLE001
-                auto["last_result"] = str(e)
-            time.sleep(30)
-
     def dict_folder_check():
         """켤 때 data/사전 폴더에 새 사전 파일이 있으면 뒤에서 읽는다."""
         time.sleep(3)
@@ -3312,7 +3257,6 @@ def create_app(db=None):
         db.x("INSERT OR REPLACE INTO meta(k, v) VALUES('price_net_v1', '1')")
 
     if not app.config.get("TESTING"):
-        threading.Thread(target=auto_sync_loop, daemon=True).start()
         threading.Thread(target=dict_folder_check, daemon=True).start()
         ctxkw.poll_loop(db)   # 진행 중인 일괄 처리를 켜자마자, 그 뒤 1분마다 확인 (껐다 켜도 이어서)
 

@@ -17,9 +17,7 @@ CONFIG_PATH = os.path.join(DATA_DIR, "config.json")
 DEFAULTS = {
     # ── 상품 기본값 (스토어에 A/S 전화가 없으면 이 값)
     "as_phone": "",
-    "chrome_path": "",
-    # 구글 메일함: 네이버가 보낸 메일(경고·제재, 주문·문의, 인증번호)을 지메일 IMAP으로 읽어 스토어별로 모음
-    "gmail_user": "", "gmail_app_password": "", "mail_from": "naver", "mail_days": 7, "mail_auto_minutes": 0,   # 판매자센터를 스토어별 크롬 프로필로 열 때 쓸 chrome.exe (비우면 자동으로 찾음)
+    "chrome_path": "",   # 판매자센터를 스토어별 크롬 프로필로 열 때 쓸 chrome.exe (비우면 자동으로 찾음)
     "as_guide": "상세페이지 참조",
     "importer": "상세페이지 참조",
     # 원산지: 기본은 엑셀 값과 상관없이 일괄로 origin_country(중국)로 등록, 수입사는 스토어별 '{store}협력사'
@@ -39,14 +37,11 @@ DEFAULTS = {
     "return_fee": 5000,
     "exchange_fee": 10000,
 
-    # ── 복사·구분
-    # 원본 하나를 올릴 수 있는 최대 스토어 수 (내린 것은 세지 않음)
-    "max_copies": 2,                 # 원본 하나는 최대 2곳 (예전 3에서 바꿈)
+    # ── 복사·구분 (원본 하나를 올릴 수 있는 스토어 수는 MAX_COPIES로 고정)
     # 스토어에 등록하는 판매자 관리코드. {store}=스토어 코드, {source}=원본 번호, {round}=회차
     "seller_code_format": "{store}-{source:07d}-{round}",
 
-    "price_exact_v1": True,
-    "ctx_mode_v2": True,
+    "ctx_mode_v2": True,             # (표시 안 함) 키워드 받기 기본을 즉시로 바꾼 표시 — load()에서 한 번만 바꾸려고
     # ── 주문(판매 이력): 판매 현황 파일·직접 확인으로만 (네이버에서 주문을 받지 않음)
     # [최신화]·[다시 올리기] 전 자동 네이버 상태 확인: 마지막 확인이 이 시간(시간)보다 오래됐을 때만 스토어마다 한 번 (그 안이면 적어 둔 상태를 씀)
     "nv_reuse_hours": 24,            # [최신화]·[다시 올리기] 전 네이버 상태 자동 확인은 스토어마다 이 시간에 한 번 (실패해도 시도한 때부터 셈)
@@ -122,12 +117,10 @@ DEFAULTS = {
 
     # ── 상품명 방식: 맥락 키워드 조립 (기본). [원본 앞 4단어] + [AI 맥락 키워드 최대 6개] + [원본 나머지 3~6개], 최대 name_max_len자
     #    AI는 원본마다 한 번 '맥락 키워드'(장소·사람·용도·상황) 목록만 만든다. 키워드가 없는 원본만 예전 재조합(예비)
-    "name_method": "ctx",
     "ctx_head_n": 4,                 # 앞 고정 단어 수
     "ctx_ai_per_name": 6,            # 이름당 AI 키워드 (최대)
     "ctx_tail_min": 3,               # 원본 나머지 단어 (최소~최대)
     "ctx_tail_max": 6,
-    "ctx_kw_count": 12,              # (예전 설정, 안 씀) v2는 keep 6·core 4·ctx 8개까지
     "ctx_block_words": [],           # 다른 이름·맥락 단어 중 직접 차단한 것 (금지어 화면 → AI 다른 이름 확인)
     "ctx_structured": True,          # 구조화 출력(output_config.format)으로 받기
     "ctx_per_request": 10,           # 요청당 원본 수
@@ -148,7 +141,6 @@ DEFAULTS = {
     "anthropic_api_key": "",
     "ai_model": "claude-opus-5-5",
     "ai_effort": "low",
-    "ai_names_per_product": 5,
     "ai_products_per_call": 20,
     "ai_workers": 4,
     "ai_guide": "",
@@ -179,7 +171,9 @@ DEFAULTS = {
     "extra": {},
 }
 
-SECRET_KEYS = ("anthropic_api_key", "opendict_key", "kipris_key", "searchad_secret", "gmail_app_password")
+SECRET_KEYS = ("anthropic_api_key", "opendict_key", "kipris_key", "searchad_secret")
+# 원본 하나를 올릴 수 있는 최대 스토어 수 (내린 것은 세지 않음) — AI 이름 A·B 두 개에 맞춰 고정 (설정에서 바꾸지 않음)
+MAX_COPIES = 2
 _lock = threading.Lock()
 
 
@@ -206,7 +200,8 @@ def migrate_legacy_data():
 
 
 REMOVED_KEYS = ("orders_auto_sync_minutes", "orders_auto_off_v1", "orders_initial_days", "orders_refresh_days", "refresh_new_name", "ctx_names_per_source", "phone_view", "phone_key", "price_jitter_pct", "price_jitter_min", "price_jitter_max", "use_original_name", "bait_enabled", "bait_pct",
-                "bait_price_pct", "bait_ratio")
+                "bait_price_pct", "bait_ratio", "gmail_user", "gmail_app_password", "mail_from", "mail_days", "mail_auto_minutes",
+                "max_copies", "name_method", "price_exact_v1", "ctx_kw_count", "ai_names_per_product")
 
 
 def load():
@@ -214,8 +209,6 @@ def load():
     if os.path.exists(CONFIG_PATH):
         with open(CONFIG_PATH, encoding="utf-8") as f:
             saved = json.load(f)
-        if "name_method" not in saved and saved.get("max_copies") == 3:
-            saved["max_copies"] = 2   # 맥락 키워드 방식부터 원본당 최대 2곳 (예전 기본 3을 쓰던 설정도 바꿈)
         if "kipris_block_pending" not in saved:
             saved.pop("use_category_words", None)  # 이 버전부터 상품명에 카테고리를 쓰지 않음 (예전 설정도 끔)
         if saved.get("nv_reuse_hours") == 6 and "quota_auto_resume" not in saved:
@@ -273,4 +266,5 @@ def public(cfg):
     out = {k: v for k, v in cfg.items() if k not in SECRET_KEYS}
     for k in SECRET_KEYS:
         out["has_" + k] = bool(cfg.get(k))
+    out["max_copies"] = MAX_COPIES   # 화면 안내용 (고정 값)
     return out

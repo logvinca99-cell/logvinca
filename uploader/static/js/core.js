@@ -109,7 +109,7 @@ function when(ts) {
   return `${d.getMonth() + 1}/${d.getDate()} ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
-/* 초까지 시각 (작업 기록·메일함): 2026-10-28 11:44:05 */
+/* 초까지 시각 (작업 기록): 2026-10-28 11:44:05 */
 function stamp(ts) {
   if (!ts) return "-";
   const d = new Date(ts * 1000), p = (n) => String(n).padStart(2, "0");
@@ -167,7 +167,7 @@ function srcTagChips(tags, rm = false) {
   return (tags || []).map((t) => `<span class="stag ${/^\d{4}-\d{2}-\d{2}$/.test(t) ? "date" : ""}" title="출처 태그">${esc(t)}${rm ? `<button type="button" class="stag-x" data-rm-tag="${esc(t)}" title="이 태그 빼기">✕</button>` : ""}</span>`).join("");
 }
 /* 적는 대로 저장하는 메모 칸: ta(textarea)·st(저장 표시)·save(text) → {at} */
-function autoSaveMemo(ta, st, save) {
+function autoSaveMemo(ta, st, save, minH = 90) {
   let t = null;
   const go = async () => {
     t = null;
@@ -176,7 +176,7 @@ function autoSaveMemo(ta, st, save) {
   };
   ta.addEventListener("input", () => { clearTimeout(t); if (st) st.textContent = "적는 중…"; t = setTimeout(go, 700); });
   ta.addEventListener("blur", () => { if (t) { clearTimeout(t); go(); } });
-  const grow = () => { ta.style.height = "auto"; ta.style.height = `${Math.min(600, Math.max(ta.scrollHeight + 2, 90))}px`; };
+  const grow = () => { ta.style.height = "auto"; ta.style.height = `${Math.min(600, Math.max(ta.scrollHeight + 2, minH))}px`; };
   ta.addEventListener("input", grow);
   setTimeout(grow, 0);
 }
@@ -329,8 +329,6 @@ const App = {
     if (this.state.fake_api) { c.className = "conn warn"; c.textContent = "시연 모드 (네이버 접속 안 함)"; }
     else if (!st.stores) { c.className = "conn warn"; c.innerHTML = '<a href="#stores">스토어를 추가하세요</a>'; }
     else { c.className = "conn ok"; c.textContent = `스토어 ${num(st.stores)}곳`; }
-    const mb = $("#nav-mail");
-    if (mb) { mb.hidden = !this.state.mail_warn_open; mb.textContent = this.state.mail_warn_open || ""; mb.title = "확인 안 한 경고·제재 메일"; }
     $("#side-stats").innerHTML =
       `원본 ${num(st.sources)}개 · 남은 후보상품명 ${num(st.names_free)}개<br>` +
       `등록 완료 ${num(st.registered)}건 · 대기 ${num(st.pending)}건<br>` +
@@ -564,7 +562,6 @@ const App = {
       baseprice: () => `기준 가격 수정 → ${r.message || ""}`,
       adopt_check: () => `맞춰 보기 끝 (${r.store}): 새로 연결될 상품 ${num(r.linked)}개 · 스토어에 없어 뺄 ${num((r.dropped || 0) + (r.no_code || 0))} · 판매자코드 맞는 줄 ${Math.round((r.match_rate || 0) * 1000) / 10}% — 판매 중 상품 연결 화면에서 결과 확인 후 가져오기`,
       srctags: () => `출처 태그 채우기 끝: 원본 ${num(r.total)}개 중 ${num(r.changed)}개에 더함 · 수집 스토어 ${num(r.store)}개 · 가져온 날 ${num(r.date)}개`,
-      mail: () => `메일함: 확인 ${num(r.checked)}통 · 새로 ${num(r.new)}통` + (r.warn ? ` · 경고·제재 ${num(r.warn)}통` : "") + (r.auth ? ` · 인증번호 ${num(r.auth)}통` : ""),
       revalidate: () => `다시 검사 끝: ${num(r.total)}개` + (r.invalid !== undefined ? ` · 오류 ${num(r.invalid)}개` : ""),
       orders: () => r.rows !== undefined
         ? `판매 이력 파일 끝: ${num(r.rows)}줄${r.already ? ` (이미 넣은 주문 ${num(r.already)}줄)` : ""} → 복사본에 맞춘 주문 ${num(r.matched)}건 (복사본 ${num(r.copies)}개`
@@ -1812,24 +1809,36 @@ function storeUsage(s, edit = false) {
   const pct = Math.round((s.used / cap) * 1000) / 10;
   const cls = pct >= 95 ? "full" : pct >= 80 ? "warn" : "";
   const w = (n) => `${Math.min(100, (n / cap) * 100)}%`;
-  const gtxt = `고구마 ${num(goguma)}${s.goguma_manual != null ? " (직접)" : s.naver_suspended != null ? "" : " (확인 전)"}`;
+  const gtxt = `고구마 ${num(goguma)}${s.goguma_manual != null ? " (직접)" : s.naver_suspended != null || edit ? "" : " (확인 전)"}`;   // 스토어 화면은 아래 '연결 확인 전' 줄이 따로 있음
   return `<div class="us ${cls}">
-    <div class="us-top"><b>${num(s.used)}</b><span class="muted"> / ${num(s.capacity)}</span><span class="us-pct">${pct}%</span></div>
+    <div class="us-top"><b>${num(s.used)}</b><span class="muted"> / ${num(s.capacity)}</span><span class="us-pct">${pct}%</span><span class="us-free">남은 자리 <b>${num(s.free)}</b></span></div>
     <div class="us-bar"><i class="u-sale" style="width:${w(sale)}"></i><i class="u-goguma" style="width:${w(goguma)}"></i><i class="u-pend" style="width:${w(pend)}"></i></div>
-    <div class="us-free">남은 자리 <b>${num(s.free)}</b></div>
     <div class="us-legend"><span title="네이버에 있는 상품 중 전시중지(고구마)를 뺀 것 (판매 중·판매중지·품절 등)"><i class="u-sale"></i>상품 ${num(sale)}</span>
       ${edit ? `<button class="us-goguma" data-goguma="${s.id}" title="전시중지(고구마) 상품 수 고치기"><i class="u-goguma"></i>${gtxt} ✎</button>` : `<span><i class="u-goguma"></i>${gtxt}</span>`}
       <span><i class="u-pend"></i>등록 대기 ${num(pend)}</span></div>
   </div>`;
 }
 
-/* 연결 확인 때 센 네이버 상태별 상품 수 (판매자센터와 비교용) */
+/* 이번 달 네이버에 새로 올린 수 / 월 등록 한도 (스토어 '수정'에서 넣음 · 표시만, 막지 않음) */
+const MONTH_TIP = "이번 달 1일부터 업스타로 네이버에 새로 올린 수 — 새 등록·최신화·다시 올리기·맞춤 상품 모두 셈(최신화도 네이버에는 새 등록). 업스타 밖에서 올린 것은 세지 않음. 한도는 스토어 '수정'에서 넣고, 표시만 하며 올리기를 막지 않음.";
+function monthText(s) {
+  const n = s.n_month || 0, lim = s.month_limit || 0;
+  if (!lim) return `이번 달 올린 수 <b>${num(n)}</b> <span class="muted">· 월 한도 안 정함</span>`;
+  const left = lim - n;
+  const cls = left <= 0 ? "c-err" : left < lim * 0.1 ? "c-warn" : "muted";
+  return `이번 달 올린 수 <b>${num(n)}</b> / 한도 ${num(lim)} <span class="${cls}">(남은 ${num(Math.max(0, left))}${left < 0 ? ` · ${num(-left)} 넘음` : ""})</span>`;
+}
+function monthLine(s) {
+  return `<div class="st-month" title="${esc(MONTH_TIP)}">${monthText(s)}</div>`;
+}
+
+/* 연결 확인 때 센 네이버 상태별 상품 수 (판매자센터와 비교용) — 합계·전시중지(고구마)는 사용량 막대에 나오므로 상태별 수만 */
 function naverStatusLine(s) {
   let st = {};
   try { st = JSON.parse(s.naver_status || "{}"); } catch (e) { st = {}; }
   const parts = Object.entries(st).filter(([k, v]) => !k.startsWith("_") && v).sort((a, b) => b[1] - a[1])
     .map(([k, v]) => `${NAVER_STATUS[k] || k} ${num(v)}`);
   const hasDisp = Object.keys(st).some((k) => k.startsWith("_disp_"));
-  const disp = hasDisp ? ` · 전시중지(고구마) ${num(st._disp_SUSPENSION || 0)}` : st._keys ? " · ⚠ 전시 상태를 못 받음 (고구마는 ✎로 직접)" : "";
-  return parts.length ? `네이버 ${num(st._total || s.naver_count)}개: ${parts.join(" · ")}${disp}` : "";
+  const warn = !hasDisp && st._keys ? " · ⚠ 전시 상태를 못 받음 (고구마는 ✎로 직접)" : "";
+  return parts.length ? `${parts.join(" · ")}${warn}` : "";
 }

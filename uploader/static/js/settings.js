@@ -3,7 +3,7 @@
 
 const SETTING_TABS = [
   ["product", "상품 등록 기본값"], ["price", "가격·할인"], ["name", "상품명 (AI)"], ["keys", "API 키"],
-  ["image", "이미지·워터마크"], ["orders", "주문·잠금"], ["speed", "속도·고급"],
+  ["image", "이미지·워터마크"], ["orders", "판매 이력·잠금"], ["speed", "속도·한도"],
 ];
 
 const SETTING_SECTIONS = [
@@ -23,8 +23,7 @@ const SETTING_SECTIONS = [
       ["EPOST", "우체국택배"], ["LOGEN", "로젠택배"], ["KDEXP", "경동택배"]] }],
     ["return_fee", "반품 배송비", "number"], ["exchange_fee", "교환 배송비", "number"],
   ] },
-  { tab: "product", title: "복사·구분", note: "판매자 관리코드로 어느 원본의 몇 번째 등록인지 스마트스토어센터에서 바로 찾을 수 있습니다.", fields: [
-    ["max_copies", "원본 하나를 올릴 수 있는 최대 스토어 수 (내린 것은 세지 않음)", "number"],
+  { tab: "product", title: "판매자 관리코드", note: "판매자 관리코드로 어느 원본의 몇 번째 등록인지 스마트스토어센터에서 바로 찾을 수 있습니다. 원본 하나는 최대 2곳에 올립니다(이름 A·B에 맞춰 고정).", fields: [
     ["seller_code_format", "판매자 관리코드 형식", "text", { hint: "{store}=스토어 코드, {source:07d}=원본 번호, {round}=회차" }],
   ] },
   { tab: "price", title: "가격 (기본값)", note: "손님 가격 = 원본의 기준 가격 × (1 + 스토어 가격 차이 %), 100원 단위 올림. 기준 가격은 처음 원본 파일의 손님 가격(판매가 − 할인가)이고, 원본 상품의 '기준 가격 수정'으로만 바뀝니다. 표시 할인율은 손님 가격을 1원도 바꾸지 않고, 네이버 판매가를 100원 단위로 정해 할인율이 그 %에 아주 가깝게 되도록 금액으로 겁니다. 아래는 기본값이고, 스토어 → 템플릿에서 스토어마다 바꿉니다.", fields: [
@@ -63,13 +62,6 @@ const SETTING_SECTIONS = [
     ["kipris_limit", "한 번에 확인할 단어 수", "number"],
   ] },
   { tab: "keys", title: "네이버 커머스 API", note: "스토어마다 애플리케이션 ID·시크릿은 스토어 화면에서 넣습니다.", fields: [] },
-  { tab: "keys", title: "구글 메일함", note: "네이버가 보낸 메일(판매금지·경고·제재, 주문·문의, 인증번호)을 지메일에서 읽어 '메일함' 화면에 스토어별로 모읍니다. 읽기만 하고 읽음 표시도 바꾸지 않습니다. 준비: 구글 계정 → 보안 → 2단계 인증 켜기 → '앱 비밀번호'에서 16자리 만들기, 지메일 설정 → 전달 및 POP/IMAP → IMAP 사용.", fields: [
-    ["gmail_user", "지메일 주소", "text"],
-    ["gmail_app_password", "앱 비밀번호 (16자리)", "secret"],
-    ["mail_from", "보낸 사람에 들어간 말 (이 말이 있는 메일만)", "text", { hint: "기본 naver" }],
-    ["mail_days", "가져올 기간 (일)", "number"],
-    ["mail_auto_minutes", "자동 가져오기 간격 (분, 0이면 끔)", "number"],
-  ] },
   { tab: "keys", title: "판매자센터 열기 (크롬 프로필)", note: "스토어마다 크롬 프로필을 정해 두면(스토어 '수정') 판매자센터 버튼이 그 프로필로 열려 그 스토어 계정으로 바로 들어갑니다. 프로필마다 그 스토어 계정으로 한 번 로그인해 두세요.", fields: [
     ["chrome_path", "크롬 위치 (chrome.exe)", "text", { hint: "비우면 자동으로 찾음 · 못 찾을 때만 예) C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe" }],
   ] },
@@ -93,10 +85,8 @@ const SETTING_SECTIONS = [
     ["wm_margin_pct", "여백 기본값 (%)", "number", { step: 1 }],
     ["wm_font", "글자 워터마크 글꼴 파일 (비우면 맑은 고딕)", "text"],
   ] },
-  { tab: "orders", title: "주문 (판매 이력)", note: "판매 이력은 판매 현황 파일·직접 확인으로만 봅니다 (네이버에서 주문을 받지 않음). 판매 이력이 있는 복사본은 최신화·내리기에서 빠집니다.", fields: [
+  { tab: "orders", title: "판매 이력·잠금", note: "판매 이력은 판매 현황 파일·직접 확인으로만 봅니다. 판매 이력이 있는 복사본은 최신화·내리기에서 빠집니다.", fields: [
     ["sales_valid_hours", "판매 이력 확인 유효 시간 (시간 · 마지막 확인이 이보다 오래면 최신화·내리기 전에 판매 현황 파일을 다시 넣으라고 막음)", "number"],
-    ["nv_reuse_hours", "네이버 상태 자동 확인 간격 (시간 · 기본 24 · [최신화]·[다시 올리기] 때 스토어마다 이 시간에 한 번만 자동 확인해 판매중지·판매금지 상품을 뺌 — 실패해도 시도한 때부터 셈)", "number"],
-    ["quota_auto_resume", "시간당 한도(429)에 걸려 멈춘 스토어: 한도가 풀리면(약 1시간 뒤) 남은 작업을 한 번 자동으로 이어서 (프로그램이 켜져 있을 때)", "check"],
     ["lock_sold", "판매 이력이 있는 복사본은 자동으로 잠금 (최신화·내리기로 지우지 않음)", "check"],
     ["lock_canceled_too", "취소·반품만 있는 복사본도 잠금", "check"],
   ] },
@@ -106,6 +96,10 @@ const SETTING_SECTIONS = [
     ["delay_sec", "건마다 쉬는 시간 (초)", "number", { step: 0.1 }],
     ["delete_workers", "내리기만 할 때 스토어당 동시 수 (1~8)", "number"],
     ["delete_rps", "내리기 초당 최대 (네이버가 잠시 거절하면 자동으로 느리게)", "number", { step: 0.5 }],
+  ] },
+  { tab: "speed", title: "최신화 전 확인·한도", fields: [
+    ["nv_reuse_hours", "네이버 상태 자동 확인 간격 (시간 · 기본 24 · [최신화]·[다시 올리기] 때 스토어마다 이 시간에 한 번만 자동 확인해 판매중지·판매금지 상품을 뺌 — 실패해도 시도한 때부터 셈)", "number"],
+    ["quota_auto_resume", "시간당 한도(429)에 걸려 멈춘 스토어: 한도가 풀리면(약 1시간 뒤) 남은 작업을 한 번 자동으로 이어서 (프로그램이 켜져 있을 때)", "check"],
   ] },
   { tab: "speed", title: "고급", fields: [["extra", "모든 상품에 덧붙일 API 필드 (JSON)", "json"]] },
 ];
@@ -121,9 +115,9 @@ const WM_PREVIEW = () => `<div class="wm-previews" style="margin-top:12px">
 const APPLY_WHEN = {
   "상품 기본값": "다음 등록부터 · 원산지를 바꾸면 저장할 때 전체 원본을 다시 검사",
   "배송": "다음 등록부터",
-  "복사·구분": "다음 복사·등록부터",
-  "주문 (판매 이력)": "저장 즉시 (잠금 기준도 바로 다시 계산)",
-  "가격": "새로 만드는 복사본부터 · 이미 만든 복사본은 위 '대기 중인 복사본 가격 다시 계산'",
+  "판매자 관리코드": "다음 등록부터",
+  "판매 이력·잠금": "저장 즉시 (잠금 기준도 바로 다시 계산)",
+  "가격 (기본값)": "단위(원)는 저장할 때 아직 안 올린 복사본 가격도 바로 다시 계산 · 표시 할인율·재고는 다음 등록부터",
   "상품명 공통": "새로 만드는 이름부터",
   "AI 키워드 (기본 방식)": "다음 키워드 받기·이름 만들기부터 (이미 만든 후보는 그대로)",
   "AI로 짓기": "다음 AI 이름 짓기부터",
@@ -132,6 +126,7 @@ const APPLY_WHEN = {
   "워터마크 (대표 이미지)": "다음 등록부터 (이미 올라간 상품은 그대로)",
   "이미지": "다음 등록부터",
   "속도": "다음 [시작]부터 (실행 중에는 그 실행에 적용 안 됨)",
+  "최신화 전 확인·한도": "저장 즉시",
   "고급": "다음 등록부터",
 };
 
@@ -174,16 +169,14 @@ App.page("settings", {
     show(SETTING_TABS.some(([k]) => k === first) ? first : "product");
     $(".settings", el).insertAdjacentHTML("beforebegin", `<div class="card pad reapply">
       <div class="muted small" style="width:100%">기록·설정 폴더: <code>${esc(st.data_dir)}</code> — 프로그램 폴더와 따로 있어 새 버전을 받아도 그대로 이어집니다. 백업은 이 폴더를 복사하세요.</div>
-      <div><b>설정은 저장한 뒤 새로 만드는 것부터 적용됩니다.</b> <span class="muted small">이미 만든 복사본 가격·이름 후보에 다시 적용하려면:</span></div>
-      <div class="reapply-btns"><button class="btn" data-reapply="prices" title="아직 안 올린(대기·실패) 복사본의 가격을 지금 설정(±%, 100원 올림)으로 다시 계산">대기 중인 복사본 가격 다시 계산</button>
-        <button class="btn" data-reapply="names" title="아직 아무 복사본에도 안 쓴 AI·셔플 이름 후보를 지움 → 새 설정으로 다시 만들 수 있음">안 쓴 이름 후보 지우기</button></div></div>`);
+      <div><b>설정은 저장한 뒤 새로 만드는 것부터 적용됩니다.</b> <span class="muted small">이미 만든 이름 후보에 다시 적용하려면:</span></div>
+      <div class="reapply-btns"><button class="btn" data-reapply="names" title="아직 아무 복사본에도 안 쓴 AI·셔플 이름 후보를 지움 → 새 설정으로 다시 만들 수 있음">안 쓴 이름 후보 지우기</button></div></div>`);
     $$("[data-reapply]", el).forEach((b) => b.addEventListener("click", async () => {
       const what = b.dataset.reapply;
-      if (what === "prices" && !await App.yes("대기 중인 복사본 가격 다시 계산", "아직 안 올린(대기·실패) 복사본 가격을 지금 기준(기준 가격 × 그 스토어 가격 차이 %, 100원 올림)으로 다시 계산합니다. 판매 중 상품은 그대로입니다.", { label: "다시 계산" })) return;
       if (what === "names" && !await App.yes("안 쓴 이름 후보 지우기", "아직 안 쓴 AI·셔플 이름 후보를 모두 지울까요? (복사본에 쓴 이름·직접 넣은 이름은 그대로)", { label: "지우기", danger: true })) return;
       try {
         const r = await App.api("/api/settings/reapply", { json: { what } });
-        App.toast(what === "prices" ? `복사본 ${num(r.count)}건의 가격을 다시 계산했습니다` : `이름 후보 ${num(r.count)}개를 지웠습니다. 원본 상품·복사본 화면에서 다시 만드세요`);
+        App.toast(`이름 후보 ${num(r.count)}개를 지웠습니다. 원본 상품·복사본 화면에서 다시 만드세요`);
       } catch (e) { App.toast(e.message, true); }
     }));
     $("#save").addEventListener("click", () => this.save());

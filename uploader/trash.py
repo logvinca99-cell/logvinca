@@ -299,7 +299,7 @@ def restore(db, trash_ids, allow_listing=False):
     (원본당 최대 복사 수를 넘거나, 같은 상품번호가 둘 붙거나, 다른 원본 밑으로 붙는 일이 생겨서):
     안 올린 복사본은 원본에서 다시 복사, 판매 중이던 것은 판매 중 상품 연결로 다시 연결."""
     from . import config, orders
-    max_copies = max(1, int(config.load().get("max_copies") or 2))
+    max_copies = config.MAX_COPIES
     st = {"restored": 0, "skipped": 0, "reasons": [], "copy_skipped": 0}
     touched = set()
     items = []

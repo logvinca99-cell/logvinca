@@ -77,7 +77,7 @@ App.page("stores", {
         const s = this.rows.find((x) => x.id === id);
         if (s) { s.memo = text; s.memo_at = r.memo_at; }
         return { at: r.memo_at };
-      });
+      }, 34);
     });
   },
 
@@ -90,17 +90,17 @@ App.page("stores", {
         <span class="region-pick" title="지금 이 스토어 출고 형태 (표시만, 누른 것을 다시 누르면 지움)">${Object.entries(REGION).map(([k, l]) =>
           `<button class="${s.ship_region === k ? "on" : ""}" data-act="region" data-v="${k}" data-id="${s.id}">${l}</button>`).join("")}</span></div>
       ${storeUsage(s, true)}
+      ${monthLine(s)}
+      <div class="st-meta">${s.naver_count_at ? `<span title="연결 확인 때 센 네이버 상태별 상품 수 (판매자센터와 비교용)">연결 확인 ${when(s.naver_count_at)}${line ? ` · ${esc(line)}` : ""}</span>` : '<span class="c-warn">연결 확인 전 (사용량이 정확하지 않음)</span>'}</div>
+      <div class="st-meta">실패 <b class="${s.n_fail ? "c-err" : ""}">${num(s.n_fail)}</b> · 판매 이력 <b>${num(s.n_sold)}</b>${s.n_locked ? ` · 잠금 ${num(s.n_locked)}` : ""} · 내림 ${num(s.n_deleted)}</div>
       <div class="st-meta">${apiUseLine(s.api, s.quota_until)} <button class="link-btn small" data-act="apiuse" data-id="${s.id}">시간대별</button></div>
-      <div class="st-meta">${s.naver_count_at ? `연결 확인 ${when(s.naver_count_at)}${line ? `<br>${esc(line)}` : ""}` : '<span class="c-warn">연결 확인 전 (사용량이 정확하지 않음)</span>'}</div>
-      <div class="st-meta">실패 <b class="${s.n_fail ? "c-err" : ""}">${num(s.n_fail)}</b> · 판매 이력 <b>${num(s.n_sold)}</b> · 내림 ${num(s.n_deleted)}${s.n_locked ? ` · 잠금 ${num(s.n_locked)}` : ""}
-        · <a href="#listings?store_id=${s.id}" class="nowrap">복사본 보기</a></div>
-      <div class="st-memo"><div class="st-memo-head"><b>메모</b> <span class="muted small" data-memo-st="${s.id}">${s.memo_at ? `${when(s.memo_at)} 저장` : "나만 보는 메모 · 적는 대로 저장"}</span></div>
-        <textarea data-memo="${s.id}" rows="2" placeholder="예) 셀업 수집(earth777) 상품으로 채움 · 다음 달부터 최신화 위주로">${esc(s.memo || "")}</textarea></div>
-      ${storeLinks(s)}
+      <div class="st-memo"><textarea data-memo="${s.id}" rows="1" aria-label="${esc(s.name)} 메모" placeholder="메모 (나만 봄 · 적는 대로 저장)">${esc(s.memo || "")}</textarea>
+        <span class="muted small" data-memo-st="${s.id}">${s.memo_at ? `${when(s.memo_at)} 저장` : ""}</span></div>
       <div class="store-acts"><button class="btn sm" data-act="edit" data-id="${s.id}">수정</button>
         <button class="btn sm" data-act="tpl" data-id="${s.id}">템플릿</button>
-        <button class="btn sm" data-act="test" data-id="${s.id}">연결 확인</button>
-        <button class="btn sm" data-act="refresh" data-id="${s.id}" ${s.n_live ? "" : "disabled"}>최신화</button></div>
+        <button class="btn sm" data-act="test" data-id="${s.id}" title="네이버에 연결해 상품 수를 다시 셈 (몇십 초)">연결 확인</button>
+        <button class="btn sm" data-act="refresh" data-id="${s.id}" ${s.n_live ? "" : "disabled"}>최신화</button>
+        <a class="btn sm" href="#listings?store_id=${s.id}" title="이 스토어 복사본 화면 (상품 작업)">복사본</a>${storeLinks(s)}</div>
     </div>`;
   },
 
@@ -581,15 +581,15 @@ App.page("stores", {
         <div class="two">
           <label class="field">A/S 전화번호 <span class="muted">(비우면 설정의 기본값)</span><input name="as_phone" value="${esc(s.as_phone || "")}"></label>
           <label class="field">수입사 <span class="muted">(원산지 수입사 칸 · 비우면 설정의 틀, 기본 '${esc(App.state.settings.importer_template || "")}')</span><input name="importer" value="${esc(s.importer || "")}" placeholder="${esc((App.state.settings.importer_template || "").replace("{store}", s.name || "스토어"))}"></label>
-          <label class="field">워터마크 <span class="muted">스토어 '템플릿'에서 정합니다</span></label>
-          <label class="field">상품 수 한도<input name="capacity" type="number" min="0" value="${s.capacity ?? 10000}"></label>
+          <label class="field">상품 수 한도 <span class="muted">(네이버에 둘 수 있는 상품 수)</span><input name="capacity" type="number" min="0" value="${s.capacity ?? 10000}"></label>
+          <label class="field">월 등록 한도 <span class="muted">(한 달에 새로 올릴 수 있는 수 · 비우거나 0 = 안 정함 · 표시만, 막지 않음)</span>
+            <input name="month_limit" type="number" min="0" value="${s.month_limit || ""}" placeholder="안 정함"></label>
         </div>
+        ${s.id ? `<p class="muted small" style="margin:-4px 0 0" title="${esc(MONTH_TIP)}">${monthText(s)}</p>` : ""}
         <label class="field">판매자센터 크롬 프로필 <span class="muted">(그 프로필에 이 스토어 계정으로 로그인해 두면 '판매자센터' 버튼이 이 계정으로 바로 열림)</span>
           <span class="cp-row"><select name="chrome_profile" id="s-cp"><option value="">정하지 않음 (지금 브라우저로 열기)</option>
             ${s.chrome_profile ? `<option value="${esc(s.chrome_profile)}" selected>${esc(s.chrome_profile)}</option>` : ""}</select>
             <span class="muted small" id="s-cp-note">크롬 프로필 불러오는 중…</span></span></label>
-        <label class="field">받는 메일 주소 <span class="muted">(메일함에서 이 스토어 메일을 구분 · 예: me+redcoco@gmail.com · 비우면 메일 안의 스토어 이름으로)</span><input name="mail_to" value="${esc(s.mail_to || "")}"></label>
-        <label class="field">메모 <span class="muted">(스토어 카드에서도 바로 적을 수 있음)</span><textarea name="memo" rows="4">${esc(s.memo || "")}</textarea></label>
         <label class="check"><input type="checkbox" name="enabled" ${s.enabled ? "checked" : ""}> 사용 (끄면 새 계획에서 빠짐)</label>
       </div>`,
       buttons: [
@@ -678,7 +678,7 @@ App.page("stores", {
 
   async test(s, btn) {
     btn.disabled = true;
-    btn.textContent = "확인 중… (상품을 다 세느라 몇십 초)";
+    btn.textContent = "확인 중…";
     try {
       const r = await App.api(`/api/stores/${s.id}/test`, { json: {} });
       App.toast(`${s.name}: 연결됨 · 네이버 상품 ${num(r.naver_count)}개 (전시중지(고구마) ${num(r.suspended)}` +

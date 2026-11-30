@@ -382,13 +382,13 @@ def source_where(f):
         w.append("n_listings>0")
     elif st == "partial":
         w.append("valid=1 AND n_listings>0 AND n_listings<?")
-        a.append(int(config.load().get("max_copies") or 2))
+        a.append(config.MAX_COPIES)
     elif st == "full":
         w.append("n_listings>=?")
-        a.append(int(config.load().get("max_copies") or 2))
+        a.append(config.MAX_COPIES)
     elif st == "names_short":
         w.append("valid=1 AND n_free_names < ?")
-        a.append(int(f.get("min_names") or config.load().get("max_copies") or 2))
+        a.append(int(f.get("min_names") or config.MAX_COPIES))
     elif st == "warn":
         w.append("valid=1 AND warnings!='[]'")
     if f.get("category"):
@@ -407,7 +407,7 @@ def source_where(f):
     nx = f.get("next_name") or ""
     if nx in ("yes", "no"):   # 다음 스토어용 이름: 칸이 남은 원본 중 안 쓴 후보상품명이 있음 / 없음 (없으면 AI 키워드를 받거나 직접 바꿔야 함)
         w.append("n_listings<? AND n_free_names" + (">0" if nx == "yes" else "=0"))
-        a.append(int(config.load().get("max_copies") or 2))
+        a.append(config.MAX_COPIES)
     ai = f.get("ai") or ""
     if ai == "none":        # AI 키워드를 아직 안 받음
         w.append("id NOT IN (SELECT source_id FROM ctx_kw WHERE status IN ('ok','pending'))")
@@ -507,7 +507,7 @@ def attach_ai_names(db, by_id):
         r["kw_status"], r["slots"] = "", []
     if not ids:
         return
-    mc = max(1, int(config.load().get("max_copies") or 2))
+    mc = config.MAX_COPIES
     marks = ",".join("?" * len(ids))
     for k in db.q(f"SELECT source_id, status FROM ctx_kw WHERE source_id IN ({marks})", ids):
         by_id[k["source_id"]]["kw_status"] = k["status"]
@@ -573,7 +573,7 @@ def source_ids(db, f):
 
 
 def source_counts(db):
-    mc = int(config.load().get("max_copies") or 2)
+    mc = config.MAX_COPIES
     return db.one(f"""SELECT COUNT(*) AS all_, SUM(valid=1) AS valid, SUM(valid=0) AS invalid,
         SUM(n_listings=0) AS c0, SUM(n_listings=1) AS c1, SUM(n_listings>=2) AS c2,
         SUM(n_listings<{mc} AND n_free_names>0) AS next_yes, SUM(n_listings<{mc} AND n_free_names=0) AS next_no,
@@ -809,7 +809,7 @@ def source_detail(db, sid):
     s["history"] = db.q("""SELECT h.*, st.name AS store_name FROM listing_history h
         JOIN listings l ON l.id=h.listing_id JOIN stores st ON st.id=l.store_id
         WHERE l.source_id=? ORDER BY h.deleted_at DESC""", (sid,))
-    s["max_copies"] = int(config.load().get("max_copies") or 2)
+    s["max_copies"] = config.MAX_COPIES
     s["imp"] = db.one("SELECT method, file, file_name, store_name, via, created_at FROM imports WHERE id=?", (s.get("import_id"),)) if s.get("import_id") else None
     return s
 
@@ -980,7 +980,7 @@ def plan_spread(db, ids, store_ids, per_product, seed=None):
     '같이 묶인 횟수'는 이미 있는 복사본(등록된 것·이전 계획)과 이번 계획을 모두 센다.
     → ({원본 id: [스토어 id…]}, 미리보기 통계)"""
     cfg = config.load()
-    max_copies = max(1, int(cfg.get("max_copies") or 2))
+    max_copies = config.MAX_COPIES
     stores = {s["id"]: s for s in db.stores() if s["id"] in set(store_ids) and s["enabled"]}
     if not stores:
         raise ValueError("등록할 스토어를 골라 주세요. (사용 중지된 스토어는 제외)")
@@ -1057,7 +1057,7 @@ def plan_spread(db, ids, store_ids, per_product, seed=None):
 def create_plan(db, ids, store_ids, mode="all", per_product=1, title="", progress=None, should_stop=None, seed=None):
     """원본 × 스토어마다 등록 한 건(planned)을 만든다.
 
-    원본 하나는 최대 max_copies곳(기본 3)까지만. 내린(deleted) 스토어는 세지 않는다.
+    원본 하나는 최대 MAX_COPIES곳(2)까지만. 내린(deleted) 스토어는 세지 않는다.
     mode="all":    고른 스토어에 (원본마다 남은 칸만큼, 남은 자리가 많은 스토어부터)
     mode="spread": 원본마다 per_product곳이 되도록 (이미 고른 스토어에 있는 것 포함)
     복사본은 원본 상품명 그대로 만든다. 복사본 화면에서 상품명을 바꿔야(rename_listings) 등록된다.
@@ -1065,7 +1065,7 @@ def create_plan(db, ids, store_ids, mode="all", per_product=1, title="", progres
     """
     cfg = config.load()
     cfg["_lex"] = lexicon.get(db)
-    max_copies = max(1, int(cfg.get("max_copies") or 2))
+    max_copies = config.MAX_COPIES
     stores = {s["id"]: s for s in db.stores() if s["id"] in set(store_ids) and s["enabled"]}
     if not stores:
         raise ValueError("등록할 스토어를 골라 주세요. (사용 중지된 스토어는 제외)")
