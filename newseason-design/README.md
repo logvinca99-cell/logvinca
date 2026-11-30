@@ -13,3 +13,8 @@
 - 스토어 꾸미기·상단·워터마크: `node render_store.js` → `output/store/`, `output/newseason_top.png`, `output/newseason_watermark.png`
 - 하단: `node render_page.js` → `output/newseason_bottom_01~05.png`
 - 업로드 묶음: `newseason_final.zip`
+
+## 상세페이지 2차 (레퍼런스 참고해 전면 재작업)
+- 상단 `src/ns2_top.html`: 네이비 + 로고 + 신뢰 배지 3개(검수 후 발송 / 품절 시 전액 환불 / 문자 1:1 상담) + 약 2주 띠
+- 하단 `src/ns2_bottom.html`: ① BENEFIT 01~04 약속 카드 → ② 큰 NOTICE 제목 → ③ 왼쪽 아이콘·오른쪽 내용 패널(배송·착불·상품·교환반품·취소·개인정보, 점선 구분) → ④ 휴대폰 문자 화면 고객센터
+- `node render_page2.js` → `output/newseason2_top.png`, `output/newseason2_bottom_01~04.png`

@@ -1,0 +1,131 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>뉴시즌 하단 2</title><link rel="stylesheet" href="ns2.css"><style>
+.sec{position:relative}
+/* 1. 약속 */
+.promise{padding:84px 46px 90px;background:linear-gradient(180deg,#F2F6FC,#E8EEF8)}
+.ph{text-align:center}
+.ph h2{margin-top:18px;font-size:48px;font-weight:900;letter-spacing:-.04em;line-height:1.2}
+.ph h2 .gk{color:var(--g2)}
+.ph p{margin-top:10px;font-size:24px;font-weight:700;color:#3B4668}
+.ben{display:grid;grid-template-columns:150px 1fr;margin-top:22px;background:#fff;border-radius:24px;overflow:hidden;box-shadow:0 14px 30px rgba(19,32,74,.10)}
+.ben:first-of-type{margin-top:40px}
+.ben .l{background:linear-gradient(160deg,#24346E,#13204A);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:20px 0}
+.ben .l small{font-family:"PP";font-weight:700;font-size:13px;letter-spacing:.18em;color:var(--g)}
+.ben .l b{font-family:"PP";font-weight:800;font-size:46px;line-height:1}
+.ben .r{display:flex;align-items:center;gap:22px;padding:26px 30px}
+.ben .r i{width:60px;height:60px;flex:none;border-radius:18px;background:#E9FBF0;padding:12px}
+.ben .r h3{font-size:31px;font-weight:900;letter-spacing:-.03em;line-height:1.25}
+.ben .r p{margin-top:4px;font-size:22px;font-weight:600;color:#3B4668;line-height:1.5}
+/* 2. NOTICE */
+.nt{padding:96px 46px 30px;text-align:center}
+.nt .big{font-family:"PP";font-weight:800;font-size:128px;line-height:.9;color:transparent;-webkit-text-stroke:3px var(--n);letter-spacing:.02em}
+.nt .big span{color:var(--n);-webkit-text-stroke:0}
+.nt h2{margin-top:16px;font-size:42px;font-weight:900}
+.nt h2 .hl{background:var(--g);padding:0 .2em;border-radius:6px}
+.nt p{margin-top:8px;font-size:23px;font-weight:700;color:#3B4668}
+/* 패널 */
+.panel{margin:30px 36px 0;background:#fff;border:3px solid var(--n);border-radius:34px;padding:10px 34px}
+.row{display:grid;grid-template-columns:150px 1fr;gap:26px;padding:38px 0}
+.row+.row{border-top:2.5px dashed #C5CCDC}
+.row .lc{text-align:center}
+.row .lc i{display:block;width:92px;height:92px;margin:0 auto;border-radius:50%;background:var(--n);padding:22px;box-shadow:0 0 0 6px #E9FBF0}
+.row .lc b{display:block;margin-top:14px;font-size:24px;font-weight:900;line-height:1.3}
+.row .rc{font-size:23.5px;line-height:1.62}
+.row .rc li{list-style:none;position:relative;padding:5px 0 5px 22px}
+.row .rc li::before{content:"";position:absolute;left:0;top:18px;width:9px;height:9px;border-radius:50%;background:var(--g)}
+.row .rc b{font-weight:900}
+.flow{display:flex;align-items:center;justify-content:space-between;margin-bottom:18px;padding:18px 14px;background:#F4F7FC;border-radius:18px}
+.flow>div{text-align:center;font-size:18px;font-weight:800}
+.flow>div i{display:block;width:46px;height:46px;margin:0 auto 6px;border-radius:50%;background:#fff;padding:9px;border:2px solid #D3DAE8}
+.flow>div.on i{background:var(--g);border-color:var(--g)}
+.flow .dash{flex:1;height:0;border-top:2.5px dashed #AEB8CF;margin:0 4px 26px}
+.callout{display:flex;align-items:center;justify-content:center;gap:12px;margin:6px 0 12px;padding:16px;border-radius:16px;background:var(--n);color:#fff;font-size:28px;font-weight:900}
+.callout em{font-style:normal;color:var(--g)}
+.chips{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px}
+.chips div{border:2.5px solid var(--n);border-radius:14px;padding:10px 2px;text-align:center}
+.chips b{display:block;font-family:"PP";font-weight:800;font-size:22px;line-height:1.1}.chips b.k{font-family:"PT";font-weight:900}
+.chips span{display:block;font-size:15.5px;font-weight:700;color:#3B4668;line-height:1.35;margin-top:3px}
+.steps3{display:grid;grid-template-columns:1fr 24px 1fr 24px 1fr;align-items:center;margin-bottom:12px;text-align:center}
+.steps3>div:not(.ar){border:2.5px solid var(--n);border-radius:14px;padding:12px 2px}
+.steps3 .ok{background:var(--g)}
+.steps3 small{display:block;font-size:16px;font-weight:700;color:#3B4668}.steps3 .ok small{color:var(--n)}
+.steps3 b{display:block;font-size:21px;font-weight:900}
+.steps3 .ar{font-weight:900;color:var(--n)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px;text-align:center}
+.two div{border:2.5px solid var(--n);border-radius:14px;padding:12px 4px}.two div:first-child{background:var(--g)}
+.two small{display:block;font-size:16px;font-weight:700}.two b{display:block;font-size:22px;font-weight:900;line-height:1.3}
+.tbl{font-size:20px;border-top:2.5px solid var(--n);margin-top:8px}
+.tbl div{display:grid;grid-template-columns:120px 1fr;border-bottom:1px solid #E3E7F0}
+.tbl b{padding:9px 8px;font-weight:900}.tbl span{padding:9px 8px}
+.warnline{margin:30px 36px 0;text-align:center;font-size:24px;font-weight:900}
+.warnline span{background:linear-gradient(transparent 55%,#BFF3D3 55% 95%,transparent 95%)}
+/* 3. 문자 상담 폰 */
+.cs{margin-top:96px;padding:80px 40px 86px;text-align:center;overflow:hidden;position:relative}
+.cs .shapes{opacity:.5}
+.cs>*:not(.shapes){position:relative;z-index:2}
+.cs h2{margin-top:16px;font-size:44px;font-weight:900;color:#fff}
+.phone{width:380px;margin:36px auto 0;background:#0A1230;border-radius:52px;padding:16px;box-shadow:0 26px 50px rgba(0,0,0,.4),inset 0 0 0 2px #35457A}
+.screen{background:#F4F6FA;border-radius:40px;padding:26px 20px 26px;text-align:left;color:var(--n)}
+.screen .who{text-align:center;font-size:18px;font-weight:800;color:#3B4668}
+.screen .num{text-align:center;font-family:"PP";font-weight:800;font-size:27px;margin-top:2px}
+.msg{max-width:78%;margin-top:14px;padding:12px 16px;border-radius:20px;font-size:19px;font-weight:700;line-height:1.45}
+.msg.me{margin-left:auto;background:var(--g);border-bottom-right-radius:6px}
+.msg.you{background:#fff;border-bottom-left-radius:6px;box-shadow:0 4px 10px rgba(19,32,74,.08)}
+.cs .note{margin-top:30px;font-size:23px;font-weight:600;color:#C9D2EA;line-height:1.6}
+.cs .tel{margin-top:14px;font-size:58px;color:var(--g)}
+.rights{padding:44px 40px 64px;text-align:center;font-size:20px;color:#7A8199;background:#F6F8FB}
+</style></head><body>
+
+<div class="sec promise"><div class="ph"><span class="pillg">NEW SEASON PROMISE</span><h2>뉴시즌이 <span class="gk">약속</span>드립니다</h2><p>믿고 주문하실 수 있도록 이렇게 준비했어요</p></div>
+<div class="ben"><div class="l"><small>BENEFIT</small><b>01</b></div><div class="r"><i data-ni="check"></i><div><h3>꼼꼼한 검수 후 발송</h3><p>입고된 상품은 검수를 마친 뒤 보내드립니다.</p></div></div></div>
+<div class="ben"><div class="l"><small>BENEFIT</small><b>02</b></div><div class="r"><i data-ni="img"></i><div><h3>옵션 그대로 발송</h3><p>고르신 옵션명 · 옵션 이미지 기준으로 보내드립니다.</p></div></div></div>
+<div class="ben"><div class="l"><small>BENEFIT</small><b>03</b></div><div class="r"><i data-ni="refund"></i><div><h3>품절 시 전액 환불</h3><p>품절되면 바로 안내드리고 결제 금액 전액을 돌려드립니다.</p></div></div></div>
+<div class="ben"><div class="l"><small>BENEFIT</small><b>04</b></div><div class="r"><i data-ni="chat"></i><div><h3>문자 1:1 상담</h3><p>문자로 남겨주시면 순서대로 꼼꼼히 답변드립니다.</p></div></div></div>
+</div>
+
+<div class="sec nt"><div class="big">NOTI<span>CE</span></div><h2>구매 전 <span class="hl">필독사항</span></h2><p>편안한 쇼핑을 위해 한 번만 확인해 주세요</p></div>
+
+<div class="sec panel">
+<div class="row"><div class="lc"><i data-ni="truck" data-c="#fff"></i><b>배송 안내</b></div><div class="rc">
+<div class="flow"><div><i data-ni="cart"></i>주문</div><span class="dash"></span><div><i data-ni="ware"></i>발주</div><span class="dash"></span><div><i data-ni="box"></i>입고</div><span class="dash"></span><div><i data-ni="check"></i>검수</div><span class="dash"></span><div><i data-ni="truck"></i>출고</div><span class="dash"></span><div class="on"><i data-ni="home"></i>도착</div></div>
+<div class="callout">받아보시기까지 <em>약 2주</em> <span style="font-size:19px;font-weight:700;color:#C9D2EA">(영업일 7~15일)</span></div>
+<ul><li>재고를 쌓아두지 않고 주문이 들어오면 발주해 준비하는 상품이라, 일반 상품보다 배송 기간이 깁니다.</li><li>검수 과정에서 상품 박스가 개봉될 수 있으며, 반품 사유에 해당하지 않습니다.</li><li>배송 조회는 <span class="mark">택배 출고 이후부터</span> 가능합니다.</li><li>입고 지연·명절·기상 상황 등으로 늦어질 수 있고, 여러 상품은 따로 도착할 수 있습니다.</li></ul></div></div>
+
+<div class="row"><div class="lc"><i data-ni="ruler" data-c="#fff"></i><b>착불<br>배송비</b></div><div class="rc">
+<div class="chips"><div><b>1M+</b><span>박스 한 변<br>1m 이상</span></div><div><b>150CM+</b><span>세 변의 합<br>150cm 이상</span></div><div><b>20KG+</b><span>상품 무게<br>20kg 초과</span></div><div><b class="k">이형</b><span>모양이<br>특이한 상품</span></div></div>
+<ul><li>위에 해당하면 <span class="mark">착불 배송비가 발생하며 구매자 부담</span>입니다.</li><li>금액은 담당 기사님이 실제로 측정해 정하므로 미리 안내드리기 어렵습니다.</li></ul></div></div>
+
+<div class="row"><div class="lc"><i data-ni="tag" data-c="#fff"></i><b>상품 안내</b></div><div class="rc"><ul>
+<li>대표 사진이 아닌 <span class="mark">옵션명 · 옵션 이미지 기준</span>으로 발송됩니다. 대표 사진은 연출 이미지라 구성이 다를 수 있습니다.</li>
+<li>제조 공정 변화 등으로 디자인·사이즈에 차이가 있을 수 있으며, 리뉴얼 상품으로 발송될 수 있습니다.</li>
+<li>색상은 화면에 따라 다르게 보일 수 있고, 실측 사이즈는 1~3cm 오차가 있을 수 있습니다. 불량에 해당하지 않습니다.</li>
+<li>전자·전기제품은 <span class="mark">전압(110V/220V)과 플러그 규격</span>을 확인해 주세요. 변압기·어댑터가 필요할 수 있으며, 한글 설명서가 없을 수 있습니다.</li>
+<li>의류·잡화는 상세 사이즈표를 확인해 주세요. 착용·세탁 후에는 반품이 불가합니다.</li></ul></div></div>
+
+<div class="row"><div class="lc"><i data-ni="ret" data-c="#fff"></i><b>교환 · 반품</b></div><div class="rc">
+<div class="two"><div><small>무상 교환 · 환불</small><b>파손 · 오배송 · 결함</b></div><div><small>왕복 배송비 구매자 부담</small><b>단순 변심</b></div></div>
+<ul><li>교환·반품은 <span class="mark">받으신 뒤 7일 안에 문자로 먼저</span> 접수해 주세요. 개봉 영상과 포장 사진을 함께 보내주세요.</li>
+<li>단순 변심 시 왕복 배송비는 부피·무게에 따라 달라지며, 접수 시 안내해 드립니다.</li>
+<li>반품 회수는 당사에서 진행합니다. 사전 연락 없이 보내신 상품은 수취 거부되며, 임의로 다른 택배사로 보내 분실된 경우 환불이 어렵습니다.</li>
+<li>전자·전기제품은 개봉 후 교환·반품이 불가합니다.</li>
+<li>미세한 스크래치, 찌그러짐, 마감·접착 흔적, 박스 눌림·손상은 무상 교환·환불 대상이 아닙니다.</li>
+<li>사용·세탁하셨거나 택·박스가 훼손된 경우, 위생 상품을 개봉한 경우, 기능에 문제없는 경미한 하자는 반품이 어렵습니다. 제조사 A/S는 제공되지 않습니다.</li></ul></div></div>
+
+<div class="row"><div class="lc"><i data-ni="cancel" data-c="#fff"></i><b>주문 취소</b></div><div class="rc">
+<div class="steps3"><div class="ok"><small>발주 전</small><b>전액 취소</b></div><div class="ar">›</div><div><small>발주 완료 후</small><b>취소 불가</b></div><div class="ar">›</div><div><small>택배 출고 후</small><b>반품 진행</b></div></div>
+<ul><li>발주가 완료되면 이미 상품 준비가 시작된 상태라 취소가 불가합니다.</li><li>품절 시에는 바로 안내드리고 <span class="mark">전액 환불</span>해 드립니다.</li>
+<li>리뉴얼·단종, 공장 사정, 과도한 배송 지연 등으로 주문 사양 그대로 발송이 어려우면 안내 후 취소·전액 환불해 드립니다. 결제 금액 외 별도 보상은 어려운 점 양해 부탁드립니다.</li>
+<li>리뉴얼된 상품은 사양과 원가가 달라 가격이 다를 수 있으며, 별도 상품으로 등록됩니다.</li></ul></div></div>
+
+<div class="row"><div class="lc"><i data-ni="lock" data-c="#fff"></i><b>개인정보<br>제3자 제공</b></div><div class="rc">
+<ul><li>상품 발주부터 배송까지 여러 업체를 거치므로, 주문 시 아래 내용에 동의하신 것으로 봅니다.</li></ul>
+<div class="tbl"><div><b>제공받는 자</b><span>물류대행사, 운송사, 택배사</span></div><div><b>제공 목적</b><span>상품 발주, 운송, 배송</span></div><div><b>제공 항목</b><span>수취인 성명, 연락처, 배송지 주소</span></div><div><b>보유 기간</b><span>목적 달성 시까지 (법령상 보존 기간이 있으면 해당 기간까지)</span></div></div>
+<ul><li>동의를 거부하실 수 있으나, 배송에 필요한 최소 항목이라 거부 시 주문 진행이 제한됩니다.</li></ul></div></div>
+</div>
+<div class="sec warnline"><span>위 내용을 확인하지 않아 생기는 불이익은 책임지기 어려운 점 양해 부탁드립니다.</span></div>
+
+<div class="sec cs navyg"><div class="shapes" data-set="n" data-k=".45"></div><span class="pillg">CUSTOMER CENTER</span><h2>문의는 <span style="color:var(--g)">문자</span>로 보내주세요</h2>
+<div class="phone"><div class="screen"><div class="who">뉴시즌 고객센터</div><div class="num">010-5934-5488</div>
+<div class="msg me">교환 문의드려요! 사진 함께 보내드립니다 📷</div><div class="msg you">네, 확인 후 순서대로 바로 안내드릴게요 😊</div></div></div>
+<div class="note">상품 문의 · 교환/반품 접수 모두 문자로 남겨주세요.<br>전화 상담은 운영하지 않습니다.</div><div class="tel pp">010-5934-5488</div></div>
+<div class="sec rights">본 상품페이지는 제조 업체의 이미지를 사용하여 제작되었습니다.<br>권리침해 등의 문제가 있는 경우 연락 주시면 즉시 시정하겠습니다.</div>
+<script src="nsC.js"></script><script src="ns2icons.js"></script></body></html>
