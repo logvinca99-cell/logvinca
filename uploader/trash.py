@@ -132,7 +132,7 @@ def trash_sources(db, ids, keep_naver=False):
                           (sid, src[0]["name"], extra, now, pack(snap)))
                 # 주문 연결(orders.listing_id)은 그대로 둔다 — 번호를 다시 쓰지 않으므로 되살리면 같은 번호로 다시 이어짐
                 c.execute(f"DELETE FROM listing_history WHERE listing_id IN ({lm})", lids)
-                for t in ("listings", "names", "ctx_kw", "ai_words", "ai_asked", "source_kw", "source_edit_log", "base_price_log"):
+                for t in ("listings", "names", "ctx_kw", "source_edit_log", "base_price_log"):
                     c.execute(f"DELETE FROM {t} WHERE source_id=?", (sid,))
                 c.execute("DELETE FROM sources WHERE id=?", (sid,))
                 st["moved"] += 1

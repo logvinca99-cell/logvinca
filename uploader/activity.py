@@ -30,8 +30,8 @@ CREATE INDEX IF NOT EXISTS activity_started ON activity(started_at);
 
 # 오래 걸리는 작업 종류 → 묶음
 TASK_GROUP = {"srctags": "원본", "baseprice": "원본", "adopt": "원본", "adopt_check": "원본", "clean_import": "상세 정리", "clean_hash": "상세 정리", "clean_chem": "상세 정리", "clean_send": "상세 정리", "clean_from": "상세 정리", "clean_video": "상세 정리", "chem": "원본", "rename": "상품명", "names": "상품명", "ctxkw": "AI 키워드", "plan": "복사·등록", "import": "원본", "custom": "맞춤 상품",
-              "revalidate": "원본", "orders": "주문", "nvcheck": "복사·등록", "keywords": "상품명", "kipris": "금지어·사전",
-              "lexicon": "금지어·사전", "dictfile": "금지어·사전"}
+              "revalidate": "원본", "orders": "주문", "nvcheck": "복사·등록", "kipris": "금지어·사전",
+              "dictfile": "금지어·사전"}
 
 SECRET = re.compile(r"key|secret|password|token|license|client_id", re.I)
 
@@ -179,7 +179,6 @@ ACTIONS = {
     "sources_category": ("원본", lambda b, r: (("카테고리 직접 정함: " + str(b.get("set_category"))) if b.get("set_category") else "카테고리를 엑셀 값으로 되돌림",
                                               r.get("count"), "")),
     "refresh_categories": ("원본", "네이버 카테고리 목록 받기"),
-    "source_core": ("원본", lambda b, r: ("핵심 단어 직접 지정", 1, str(b.get("core") or ""))),
     "add_name": ("상품명", lambda b, r: ("상품명 후보 직접 추가", 1, "")),
     "delete_name": ("상품명", "상품명 후보 삭제"),
     "ctx_block": ("상품명", lambda b, r: (f"AI 단어 {'차단' if b.get('block', True) else '차단 풀기'}: {b.get('word')}", r.get("sources"),
@@ -189,8 +188,6 @@ ACTIONS = {
     "lexicon_blocked_import": ("금지어·사전", lambda b, r: ("금지어 파일 가져오기", r.get("count"), "")),
     "lexicon_save": ("금지어·사전", "사전 저장"),
     "trademark_allow": ("금지어·사전", lambda b, r: (f"상표 단어 허용: {b.get('word', '')}", None, "")),
-    "keywords_off": ("상품명", lambda b, r: (f"네이버 키워드 {'끄기' if b.get('off') else '켜기'}: {b.get('word', '')}", None, "")),
-    "source_aiwords": ("상품명", "원본 AI 단어 끄기·켜기"),
     "save_store": ("스토어", lambda b, r: (("스토어 수정" if b.get("id") else "스토어 추가") + f": {b.get('name', '')}", None, "")),
     "bulk_stores": ("스토어", lambda b, r: ("스토어 여러 개 추가", _count_of(r, "added", "count"), "")),
     "delete_store": ("스토어", "스토어 삭제"),

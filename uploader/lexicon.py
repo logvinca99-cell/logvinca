@@ -1,17 +1,10 @@
-"""단어 사전: 재조합 때 새로 넣을 일반명사와, 한 상품명 안의 단어 반복 검사.
+"""단어 사전: 금지 단어·속성 단어·일반명사 묶음, 한 상품명 안의 단어 반복 검사.
 
-새 단어 출처 (모두 토큰·비용 없음)
-    1. 유의어 묶음  - 프로그램에 기본으로 든 일반명사 묶음(SEED_GROUPS) + 화면에서 고친 것 + 우리말샘에서 받은 것
-    2. 카테고리 단어 - 원본의 네이버 카테고리 이름 (네이버가 정한 일반명사)
-    3. 엑셀 상품태그 - 설정으로 켰을 때만 (태그가 상품과 안 맞는 경우가 있어 기본 꺼짐)
-
-지재권 안전장치
-    - 한글로만 된 단어만 새로 넣는다 (영문·숫자는 브랜드·모델명일 수 있음)
-    - 금지 단어(상표에서 온 말, '정품'·'스타일'·'호환' 같은 표현)는 절대 넣지 않는다
-    - 새로 넣는 것은 사전의 일반명사뿐. 원본에 있던 단어는 그대로 둔다
+일반명사 묶음(SEED_GROUPS + 화면에서 고친 것)·속성 단어·국어사전 표제어는 상표 확인(키프리스)에서
+일반명사로 보고 묻지 않는다. 묶음 단어는 반복 검사에서 붙여 쓴 단어 속을 셀 때도 쓴다.
 
 반복 검사
-    한 상품명 안에서 같은 단어가 max_word_repeat(기본 2)번보다 많이 나오면 안 된다.
+    한 상품명 안에서 같은 단어가 MAX_REPEAT(2)번보다 많이 나오면 안 된다.
     '테이프 / 방수테이프 / 접착테이프'처럼 다른 단어 안에 들어 있어도 같은 단어로 센다.
 """
 
@@ -207,11 +200,9 @@ ATTR_SEED = """
 대형,중형,소형,미니,특대,초대형,슬림,와이드,롱,숏,
 일인용,이인용,삼인용,아동용,유아용,성인용,남성용,여성용
 """
-ATTR_ENDINGS = ("식", "형", "색")
-
 SUFFIXES = ("용", "형", "식")
-_HANGUL_WORD = re.compile(r"^[가-힣]{2,10}$")   # 새로 넣을 수 있는 단어
 _GROUP_WORD = re.compile(r"^[가-힣]{1,10}$")    # 묶음 안의 단어 (컵·칼처럼 한 글자도 원본 단어로는 찾게)
+MAX_REPEAT = 2   # 한 상품명 안에서 같은 단어는 2번까지 (다른 단어 안에 들어간 것도 셈)
 _lock = threading.Lock()
 _cache = {"version": None, "lex": None}
 
@@ -219,24 +210,15 @@ SCHEMA = """
 CREATE TABLE IF NOT EXISTS word_groups (
     id INTEGER PRIMARY KEY,
     words TEXT NOT NULL,           -- 쉼표로 구분한 단어 묶음
-    source TEXT NOT NULL,          -- seed / user / opendict
+    source TEXT NOT NULL,          -- seed / user
     enabled INTEGER NOT NULL DEFAULT 1
 );
 CREATE TABLE IF NOT EXISTS word_block (word TEXT PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS word_attr (word TEXT PRIMARY KEY);
-CREATE TABLE IF NOT EXISTS dict_syn (            -- 사전 파일의 비슷한말 (명사)
-    word TEXT PRIMARY KEY,
-    syns TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS word_dict (           -- 우리말샘 표제어인지 (일반명사 판정, 키프리스 확인 전에)
+CREATE TABLE IF NOT EXISTS word_dict (           -- 국어사전 표제어인지 (일반명사 판정, 키프리스 확인 전에)
     word TEXT PRIMARY KEY,
     in_dict INTEGER NOT NULL,
     checked_at REAL NOT NULL
-);
-CREATE TABLE IF NOT EXISTS word_lookup (     -- 우리말샘에서 이미 찾아본 단어 (결과가 없어도 남김)
-    word TEXT PRIMARY KEY,
-    found TEXT NOT NULL DEFAULT '',
-    looked_at REAL NOT NULL
 );
 CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT);
 """
@@ -282,19 +264,12 @@ def _bump(c):
 
 
 class Lexicon:
-    def __init__(self, groups, blocked, marks=None, attrs=(), dict_syn=None, cat_corpus=None):
+    def __init__(self, groups, blocked, marks=None):
         self.blocked = {w.lower() for w in blocked}
-        self.attrs = {w for w in attrs if w}
-        self.dsyn = dict_syn or {}          # 사전 파일 비슷한말 {단어: [비슷한말…]}
-        self.cat_corpus = cat_corpus or {}  # 카테고리(앞 2단계)별 상품명에 쓰인 단어 → 같은 쪽에서 쓰이는 비슷한말을 먼저
         # 키프리스에서 상표로 확인된 단어 {단어: 등록/출원} — 단어 전체가 같을 때만 (붙여 쓴 '수납'+'함' 등은 따로 확인)
         self.marks = {w.lower(): v for w, v in (marks or {}).items()}
-        self.syn = {}
-        for g in groups:
-            ws = [w for w in g if w and w.lower() not in self.blocked and not self.mark_of(w)]
-            for w in ws:
-                self.syn.setdefault(w, set()).update(x for x in ws if x != w)
-        self.words = set(self.syn)
+        # 일반명사 묶음의 단어 (반복 검사에서 붙여 쓴 단어 속을 찾을 때)
+        self.words = {w for g in groups for w in g if w and w.lower() not in self.blocked and not self.mark_of(w)}
 
     def mark_of(self, w):
         """상표로 확인된 단어면 '등록'/'출원', 아니면 None. '수리용'은 '수리'로도 본다."""
@@ -307,42 +282,6 @@ class Lexicon:
                     if v:
                         break
         return {"registered": "등록", "pending": "출원"}.get(v) if v else None
-
-    def ok_new_word(self, w):
-        """새로 넣어도 되는 단어인가: 한글 2~10자, 금지 단어 아님 (금지 단어가 들어 있어도 안 됨), 상표 아님."""
-        if not _HANGUL_WORD.match(w):
-            return False
-        lw = w.lower()
-        return not any(b and b in lw for b in self.blocked) and not self.mark_of(w)
-
-    def synonyms_src(self, token, category=None):
-        """단어의 유의어 [(단어, 출처, 순위)]. 출처: 묶음(유의어 묶음) / 사전(국어사전 비슷한말).
-        순위 0 = 묶음, 또는 같은 카테고리 상품명에서도 쓰이는 사전 비슷한말. 1 = 그 밖의 사전 비슷한말
-        (동음이의어 때문에 뜻이 다를 수 있음 → 뒤로). '수리용'이면 '수리'의 유의어에 '용'을 붙여 '보수용·수선용'."""
-        scope = self.cat_corpus.get(cat_key(category)) if category else None
-        out = []
-
-        def add(words, origin, suf=""):
-            for w in words:
-                w = w + suf
-                rank = 0 if origin == "묶음" or (scope is not None and w in scope) else 1
-                out.append((w, origin, rank))
-        add(self.syn.get(token, ()), "묶음")
-        add(self.dsyn.get(token, ()), "사전")
-        for suf in SUFFIXES:
-            if token.endswith(suf) and len(token) > len(suf) + 1:
-                base = token[: -len(suf)]
-                add(self.syn.get(base, ()), "묶음", suf)
-                add(self.dsyn.get(base, ()), "사전", suf)
-        seen, res = set(), []
-        for w, o, r in sorted(out, key=lambda x: x[2]):
-            if w not in seen and w != token and self.ok_new_word(w):
-                seen.add(w)
-                res.append((w, o, r))
-        return res
-
-    def synonyms(self, token, category=None):
-        return [w for w, _, _ in self.synonyms_src(token, category)]
 
 
 def blocked_in(name, lex):
@@ -368,49 +307,6 @@ def marks_in(name, lex):
     return list(dict.fromkeys(out))
 
 
-# '-식·-형·-색'으로 끝나도 속성이 아닌 말 (장식·모형·도색 등), 속성 단어를 품었지만 속성이 아닌 말 (자동차의 '자동')
-NOT_ATTR_ENDS = ("장식", "모형", "인형", "도색", "염색", "탈색", "변색", "검색", "특색", "음식", "간식", "양식", "한식",
-                 "중식", "일식", "분식", "정식", "공식", "방식", "형식", "지식", "의식", "회식", "주식", "유형", "성형",
-                 "정형", "외형", "체형", "지형", "조형")
-NOT_ATTR_PARTS = ("자동차",)
-
-
-def _attr_ending(w):
-    return len(w) >= 3 and w.endswith(ATTR_ENDINGS) and not w.endswith(NOT_ATTR_ENDS)
-
-
-def attrs_in(word, lex=None):
-    """단어에 들어 있는 속성 단어들 ([] 이면 속성 아님). '원목책상' → ['원목'], '코너형' → ['코너형'].
-    '레이싱모형'·'자동차잭'처럼 속성 글자가 다른 말의 일부인 경우는 속성으로 보지 않는다."""
-    w = str(word or "")
-    attrs = lex.attrs if lex else set()
-    body = w
-    for part in NOT_ATTR_PARTS:
-        body = body.replace(part, " ")
-    found = [a for a in attrs if len(a) >= 2 and a in body] + [a for a in attrs if len(a) == 1 and a == w]
-    if not found and _attr_ending(w):
-        found = [w]
-    return sorted(set(found), key=len, reverse=True)
-
-
-def is_attr(word, lex=None):
-    """단어 자체가 속성인가 (속성이 들어간 '방수테이프' 같은 상품 이름은 아님)."""
-    w = str(word or "")
-    return w in (lex.attrs if lex else ()) or _attr_ending(w)
-
-
-def category_words(category):
-    """네이버 카테고리 이름에서 쓸 만한 일반명사. 가장 아래 단계만 (위 단계는 너무 넓어 상품과 안 맞음)."""
-    parts = [p.strip() for p in str(category or "").split(">") if p.strip()][-1:]
-    out = []
-    for p in parts:
-        for w in p.split("/"):
-            w = re.sub(r"^기타", "", w.strip())
-            if _HANGUL_WORD.match(w) and w not in ("기타", "일반", "용품", "잡화", "기타용품"):
-                out.append(w)
-    return list(dict.fromkeys(out))
-
-
 def get(db):
     """사전을 메모리에 두고, 화면에서 고치면(버전이 바뀌면) 다시 읽는다."""
     row = db.one("SELECT v FROM meta WHERE k='lexicon_version'")
@@ -425,44 +321,11 @@ def get(db):
             marks = {r["word"]: r["verdict"] for r in db.q(
                 f"""SELECT word, verdict FROM trademark_check WHERE allowed=0 AND verdict IN ({','.join('?' * len(verdicts))})
                 AND word NOT IN (SELECT word FROM word_dict WHERE in_dict=1)""", verdicts)}
-            # 사전 단어(유의어 묶음·속성 단어·우리말샘 표제어)와 두 글자 이하는 일반명사로 보고 상표로 막지 않는다
+            # 사전 단어(일반명사 묶음·속성 단어·국어사전 표제어)와 두 글자 이하는 일반명사로 보고 상표로 막지 않는다
             generic = {w for g in groups for w in g} | set(attrs)
             marks = {w: v for w, v in marks.items() if len(w) >= 3 and w not in generic}
-            dsyn = _dict_syn(db, groups)
-            _cache.update(lex=Lexicon(groups, blocked, marks, attrs, dsyn, _cat_corpus(db) if dsyn else {}), version=ver)
+            _cache.update(lex=Lexicon(groups, blocked, marks), version=ver)
         return _cache["lex"]
-
-
-def cat_key(category):
-    """카테고리 앞 2단계 (예: 가구/인테리어>커튼/블라인드)."""
-    return ">".join(p.strip() for p in str(category or "").split(">")[:2])
-
-
-def _dict_syn(db, groups):
-    """사전 파일 비슷한말 전부 (2~10자 한글). 상품명에 안 쓰인 말도 쓰되, 순위는 synonyms_src에서 정한다."""
-    out = {}
-    for r in db.q("SELECT word, syns FROM dict_syn"):
-        syns = [x for x in r["syns"].split(",") if x != r["word"] and 2 <= len(x) <= 10]
-        if syns:
-            out[r["word"]] = syns
-    return out
-
-
-def _cat_corpus(db):
-    """카테고리(앞 2단계)별로 상품명에 쓰인 단어 (사전 비슷한말의 뜻이 맞는지 가늠하는 데 씀)."""
-    out = {}
-    for r in db.q("SELECT name, category FROM sources"):
-        bag = out.setdefault(cat_key(r["category"]), set())
-        for t in r["name"].split():
-            bag.add(t)
-            for suf in SUFFIXES:
-                if t.endswith(suf) and len(t) > len(suf) + 1:
-                    bag.add(t[: -len(suf)])
-    return out
-
-
-def _has_table(db, name):
-    return bool(db.one("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (name,)))
 
 
 def is_dict_word(word, dict_words):
@@ -472,10 +335,7 @@ def is_dict_word(word, dict_words):
     return any(word.endswith(suf) and len(word) > len(suf) + 1 and word[: -len(suf)] in dict_words for suf in SUFFIXES)
 
 
-# ───────────────────────── 사전 파일 넣기 (우리말샘·표준국어대사전 '사전 내려받기' 파일)
-
-_REL_TYPES = ("비슷", "동의", "유의")
-
+# ───────────────────────── 사전 파일 넣기 (국어사전 '사전 내려받기' 파일)
 
 def _clean_word(w):
     w = re.sub(r"[^가-힣]", "", str(w or ""))
@@ -483,26 +343,23 @@ def _clean_word(w):
 
 
 def _entry_from_json(item):
-    """사전 파일 JSON 항목 하나 → (단어, 명사인가, 비슷한말들, 단어 단위). 두 사전의 모양을 다 받는다."""
+    """사전 파일 JSON 항목 하나 → (단어, 명사인가, 단어 단위). 두 사전의 모양을 다 받는다."""
     info = item.get("wordinfo") or item.get("word_info") or {}
     word = info.get("word") or item.get("word") or ""
     unit = info.get("word_unit") or item.get("word_unit") or ""
-    pos, rels = [], []
+    pos = []
 
     def walk(o):
         if isinstance(o, dict):
             if isinstance(o.get("pos"), str):
                 pos.append(o["pos"])
-            t = str(o.get("type") or o.get("relation_type") or "")
-            if o.get("word") and any(k in t for k in _REL_TYPES) and o is not info:
-                rels.append(o["word"])
             for v in o.values():
                 walk(v)
         elif isinstance(o, list):
             for v in o:
                 walk(v)
     walk(item)
-    return word, any("명사" in p for p in pos), rels, unit
+    return word, any("명사" in p for p in pos), unit
 
 
 def _tag(el):
@@ -510,10 +367,10 @@ def _tag(el):
 
 
 def _entry_from_xml(el):
-    """한 항목 → (표제어, 명사인가, 비슷한말들, 단어 단위). 태그 이름이 조금 달라도(wordinfo/word_info,
-    이름공간, 대소문자) 읽는다: 표제어 = '...info' 안이나 항목 바로 아래의 word, 품사 = pos, 비슷한말 = type이 비슷/동의인 묶음의 word."""
+    """한 항목 → (표제어, 명사인가, 단어 단위). 태그 이름이 조금 달라도(wordinfo/word_info,
+    이름공간, 대소문자) 읽는다: 표제어 = '...info' 안이나 항목 바로 아래의 word, 품사 = pos."""
     parent = {c: p for p in el.iter() for c in p}
-    word, unit, pos, rels = "", "", [], []
+    word, unit, pos = "", "", []
     for x in el.iter():
         t = _tag(x)
         if t == "word" and not word:
@@ -524,13 +381,7 @@ def _entry_from_xml(el):
             unit = (x.text or "").strip()
         elif t == "pos" or t == "pos_name":
             pos.append((x.text or "").strip())
-        if x is not el:
-            kids = {_tag(c): (c.text or "").strip() for c in x}
-            typ = kids.get("type") or kids.get("relation_type") or ""
-            if kids.get("word") and any(k in typ for k in _REL_TYPES) and not _tag(x).endswith("wordinfo") \
-                    and _tag(x) not in ("word_info",):
-                rels.append(kids["word"])
-    return word, any("명사" in p for p in pos), rels, unit
+    return word, any("명사" in p for p in pos), unit
 
 
 def _leaf_paths(el, limit=14):
@@ -623,7 +474,7 @@ def import_dict_folder(db, progress=None, should_stop=None):
     files = dict_folder_new(db)
     if not files:
         raise RuntimeError(f"읽을 새 사전 파일이 없습니다. 받은 zip을 압축 풀지 말고 이 폴더에 넣으세요: {dict_dir()}")
-    total = {"files": 0, "entries": 0, "nouns": 0, "syn_words": 0, "names": []}
+    total = {"files": 0, "entries": 0, "nouns": 0, "names": []}
     for name, path, sig in files:
         if should_stop and should_stop():
             break
@@ -634,17 +485,14 @@ def import_dict_folder(db, progress=None, should_stop=None):
         db.x("INSERT OR REPLACE INTO meta(k, v) VALUES('dict_folder_done', ?)", (json.dumps(done, ensure_ascii=False),))
         for k in ("files", "entries"):
             total[k] += st[k]
-        total["nouns"], total["syn_words"] = st["nouns"], st["syn_words"]
         total["names"].append(name)
     total["nouns"] = db.one("SELECT COUNT(*) AS n FROM word_dict WHERE in_dict=1")["n"]
-    total["syn_words"] = db.one("SELECT COUNT(*) AS n FROM dict_syn")["n"]
     return total
 
 
 def import_dictionary(db, fh, filename, progress=None, should_stop=None):
     """사전 파일(zip 안의 xml/json 여러 개, 또는 xml/json 하나)을 넣는다.
-    명사 표제어 → word_dict (일반명사 판정: 키프리스 확인에서 빼는 데 씀)
-    명사의 비슷한말·동의어 → dict_syn (재조합 유의어, 상품명에 실제로 쓰이는 말만)"""
+    명사 표제어 → word_dict (일반명사 판정: 키프리스 확인에서 빼는 데 씀)"""
     import zipfile
     files = []
     if filename.lower().endswith(".zip"):
@@ -654,26 +502,21 @@ def import_dictionary(db, fh, filename, progress=None, should_stop=None):
         files = [(filename, lambda: fh)]
     if not files:
         raise RuntimeError("zip 안에 xml이나 json 사전 파일이 없습니다.")
-    nouns, syn = set(), {}
+    nouns = set()
     _diag.clear()
-    stats = {"files": 0, "entries": 0, "nouns": 0, "syn_words": 0}
+    stats = {"files": 0, "entries": 0, "nouns": 0}
     for i, (name, opener) in enumerate(files, 1):
         if should_stop and should_stop():
             break
         with opener() as f:
-            for word, is_noun, rels, unit in _iter_entries(f, name):
+            for word, is_noun, unit in _iter_entries(f, name):
                 stats["entries"] += 1
-                if unit and unit not in ("단어", "어휘"):   # 표준국어대사전 '단어', 우리말샘 '어휘' (구·관용구·속담은 뺌)
+                if unit and unit not in ("단어", "어휘"):   # 단어 단위만 (구·관용구·속담은 뺌)
                     continue
                 w = _clean_word(word)
                 if not w or not is_noun:
                     continue
                 nouns.add(w)
-                rs = [r for r in (_clean_word(x) for x in rels) if _HANGUL_WORD.match(r) and r != w]
-                if rs and _HANGUL_WORD.match(w):
-                    syn.setdefault(w, set()).update(rs)
-                    for r in rs:
-                        syn.setdefault(r, set()).add(w)
         stats["files"] += 1
         if progress:
             progress(i, len(files), f"{name} · 명사 {len(nouns):,}개")
@@ -687,19 +530,16 @@ def import_dictionary(db, fh, filename, progress=None, should_stop=None):
     now = time.time()
     with db.tx() as c:
         c.executemany("INSERT OR REPLACE INTO word_dict(word, in_dict, checked_at) VALUES(?,1,?)", [(w, now) for w in nouns])
-        c.executemany("""INSERT INTO dict_syn(word, syns) VALUES(?,?)
-            ON CONFLICT(word) DO UPDATE SET syns=excluded.syns""",
-                      [(w, ",".join(sorted(v))[:2000]) for w, v in syn.items()])
         c.execute("INSERT OR REPLACE INTO meta(k, v) VALUES('dict_file', ?)", (json.dumps(
-            {"name": filename, "at": now, "nouns": len(nouns), "syn": len(syn)}, ensure_ascii=False),))
+            {"name": filename, "at": now, "nouns": len(nouns)}, ensure_ascii=False),))
         _bump(c)
-    stats.update(nouns=len(nouns), syn_words=len(syn))
+    stats["nouns"] = len(nouns)
     return stats
 
 
 # ───────────────────────── 반복 검사
 
-def repeated_word(tokens, lex=None, max_repeat=2):
+def repeated_word(tokens, lex=None, max_repeat=MAX_REPEAT):
     """같은 단어가 max_repeat번보다 많이 나오면 그 단어를, 아니면 None (띄어쓰기와 관계없이 붙여 쓴 단어 속도 셈).
     단어로 보는 것(사전 없이): 상품명의 각 단어, 다른 단어의 앞부분(탐지장비 → 탐지), 앞에 2자 이상이 붙은 뒷부분(금속탐지 → 탐지),
     '-용·형·식'을 뗀 말, 사전 단어. 뒷부분이 한 글자 뒤에 붙은 경우가 있으면(화|이트·집|진기) 소리만 겹친 것이라 단어로 안 봄.
@@ -745,38 +585,28 @@ def repeated_word(tokens, lex=None, max_repeat=2):
 # ───────────────────────── 화면용: 사전 내용 읽기/저장
 
 def export_text(db):
-    groups = db.q("SELECT words, source FROM word_groups WHERE enabled=1 ORDER BY source, id")
     return {
-        "groups": "\n".join(g["words"] for g in groups if g["source"] != "opendict"),
-        "opendict": "\n".join(g["words"] for g in groups if g["source"] == "opendict"),
+        "groups": "\n".join(g["words"] for g in db.q("SELECT words FROM word_groups WHERE enabled=1 ORDER BY source, id")),
         "blocked": ", ".join(r["word"] for r in db.q("SELECT word FROM word_block ORDER BY word")),
         "attrs": ", ".join(r["word"] for r in db.q("SELECT word FROM word_attr ORDER BY word")),
         "stats": db.one("""SELECT (SELECT COUNT(*) FROM word_groups WHERE enabled=1) AS groups,
-            (SELECT COUNT(*) FROM word_groups WHERE enabled=1 AND source='opendict') AS opendict,
-            (SELECT COUNT(*) FROM word_block) AS blocked, (SELECT COUNT(*) FROM word_lookup) AS looked,
-            (SELECT COUNT(*) FROM word_attr) AS attrs, (SELECT COUNT(*) FROM word_dict WHERE in_dict=1) AS dict_words,
-            (SELECT COUNT(*) FROM dict_syn) AS dict_syn"""),
+            (SELECT COUNT(*) FROM word_block) AS blocked, (SELECT COUNT(*) FROM word_attr) AS attrs,
+            (SELECT COUNT(*) FROM word_dict WHERE in_dict=1) AS dict_words"""),
         "dict_file": json.loads((db.one("SELECT v FROM meta WHERE k='dict_file'") or {"v": "null"})["v"]),
         "dict_dir": dict_dir(),
         "dict_new": [n for n, _, _ in dict_folder_new(db)],
     }
 
 
-def save_text(db, groups_text, blocked_text, opendict_text=None, attrs_text=None):
+def save_text(db, groups_text, blocked_text, attrs_text=None):
     """화면의 글자를 그대로 사전으로 저장 (기본 묶음도 여기서 고친 대로)."""
     lines = [l for l in (groups_text or "").splitlines() if l.strip()]
     with db.tx() as c:
-        c.execute("DELETE FROM word_groups WHERE source IN ('seed','user')")
+        c.execute("DELETE FROM word_groups")
         for line in lines:
             ws = [w.strip() for w in line.replace("、", ",").split(",") if w.strip()]
             if len(ws) >= 2:
                 c.execute("INSERT INTO word_groups(words, source) VALUES(?, 'user')", (",".join(dict.fromkeys(ws)),))
-        if opendict_text is not None:
-            c.execute("DELETE FROM word_groups WHERE source='opendict'")
-            for line in opendict_text.splitlines():
-                ws = [w.strip() for w in line.split(",") if w.strip()]
-                if len(ws) >= 2:
-                    c.execute("INSERT INTO word_groups(words, source) VALUES(?, 'opendict')", (",".join(ws),))
         c.execute("DELETE FROM word_block")
         for w in (blocked_text or "").replace("\n", ",").split(","):
             if w.strip():
@@ -811,124 +641,3 @@ def import_blocked(db, text):
             added += c.execute("INSERT OR IGNORE INTO word_block(word) VALUES(?)", (w,)).rowcount
         _bump(c)
     return added, len(words) - added
-
-
-# ───────────────────────── 우리말샘에서 유의어 받기 (선택, 무료 키 필요)
-
-OPENDICT = "https://opendict.korean.go.kr/api"
-
-
-def _relation_words(obj):
-    """응답 JSON 어디에 있든 '비슷한말·동의어' 관계 단어를 모은다 (응답 모양이 바뀌어도 견디게)."""
-    out = []
-    if isinstance(obj, dict):
-        t = str(obj.get("type") or obj.get("relation_type") or "")
-        w = obj.get("word") or obj.get("relation_word")
-        if w and any(k in t for k in ("비슷", "동의", "유의")):
-            out.append(str(w))
-        for v in obj.values():
-            out += _relation_words(v)
-    elif isinstance(obj, list):
-        for v in obj:
-            out += _relation_words(v)
-    return out
-
-
-def lookup_opendict(word, key, session):
-    """단어 하나의 비슷한말 (명사만). 우리말샘 표기의 '-', '^' 같은 기호는 뺀다."""
-    r = session.get(f"{OPENDICT}/search", params={
-        "key": key, "q": word, "req_type": "json", "part": "word", "method": "exact",
-        "advanced": "y", "pos": 1, "num": 10}, timeout=15)
-    r.raise_for_status()
-    data = r.json()
-    codes = []
-
-    def walk(o):
-        if isinstance(o, dict):
-            if o.get("target_code"):
-                codes.append(o["target_code"])
-            for v in o.values():
-                walk(v)
-        elif isinstance(o, list):
-            for v in o:
-                walk(v)
-    walk(data)
-    found = _relation_words(data)
-    for code in codes[:3]:
-        v = session.get(f"{OPENDICT}/view", params={"key": key, "method": "target_code", "q": code,
-                                                    "req_type": "json"}, timeout=15)
-        if v.status_code == 200:
-            found += _relation_words(v.json())
-    clean = []
-    for w in found:
-        w = re.sub(r"[\-\^\s·]", "", w)
-        if _HANGUL_WORD.match(w) and w != word:
-            clean.append(w)
-    return list(dict.fromkeys(clean))[:8]
-
-
-def in_dictionary(word, key, session):
-    """우리말샘에 이 단어가 표제어로 있는가 (붙여 쓴 조어 '효도의자'는 보통 없음)."""
-    r = session.get(f"{OPENDICT}/search", params={
-        "key": key, "q": word, "req_type": "json", "part": "word", "method": "exact", "advanced": "y", "num": 10},
-        timeout=15)
-    r.raise_for_status()
-    data = r.json()
-    words = []
-
-    def walk(o):
-        if isinstance(o, dict):
-            if isinstance(o.get("word"), str):
-                words.append(o["word"])
-            for v in o.values():
-                walk(v)
-        elif isinstance(o, list):
-            for v in o:
-                walk(v)
-    walk(data)
-    return any(re.sub(r"[\-\^\s·]", "", w) == word for w in words)
-
-
-def fetch_opendict(db, cfg, progress=None, should_stop=None):
-    """원본 상품명에 자주 나오는 단어부터, 아직 안 찾아본 것을 우리말샘에서 찾아 유의어 묶음으로 저장한다."""
-    import collections
-    import requests
-    key = (cfg.get("opendict_key") or "").strip()
-    if not key:
-        raise RuntimeError("설정 → 단어 사전에서 우리말샘 오픈 API 키를 먼저 넣어 주세요 (opendict.korean.go.kr, 무료).")
-    limit = int(cfg.get("opendict_daily_limit") or 1000)
-    looked = {r["word"] for r in db.q("SELECT word FROM word_lookup")}
-    counter = collections.Counter()
-    for r in db.q("SELECT name FROM sources WHERE valid=1"):
-        for t in set(r["name"].split()):
-            base = t
-            for suf in SUFFIXES:
-                if t.endswith(suf) and len(t) > len(suf) + 1:
-                    base = t[: -len(suf)]
-            if _HANGUL_WORD.match(base) and base not in looked:
-                counter[base] += 1
-    todo = [w for w, n in counter.most_common() if n >= 2][:limit]
-    s = requests.Session()
-    stats = {"looked": 0, "found": 0, "errors": 0}
-    for i, w in enumerate(todo, 1):
-        if should_stop and should_stop():
-            break
-        try:
-            syns = lookup_opendict(w, key, s)
-        except Exception as e:  # noqa: BLE001
-            stats["errors"] += 1
-            if stats["errors"] >= 5 and not stats["looked"]:
-                raise RuntimeError(f"우리말샘에 연결하지 못했습니다: {e}")
-            continue
-        with db.tx() as c:
-            c.execute("INSERT OR REPLACE INTO word_lookup(word, found, looked_at) VALUES(?,?,?)",
-                      (w, ",".join(syns), time.time()))
-            if syns:
-                c.execute("INSERT INTO word_groups(words, source) VALUES(?, 'opendict')", (",".join([w] + syns),))
-                stats["found"] += 1
-                _bump(c)
-        stats["looked"] += 1
-        if progress:
-            progress(i, len(todo), f"{w} → {', '.join(syns) or '없음'}")
-        time.sleep(0.1)
-    return stats

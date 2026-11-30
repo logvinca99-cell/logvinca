@@ -839,9 +839,8 @@ def kw_of(words_json):
 
 
 def repeat_check(cfg, lex):
-    """같은 단어가 설정 수(기본 2)보다 많이 나오면 참 — 원본·AI 이름 모두 같은 기준 (lexicon.repeated_word)."""
-    n = int(cfg.get("max_word_repeat") or 2)
-    return lambda toks: lexicon.repeated_word(toks, lex, n)   # 반복된 단어(참) 또는 None
+    """같은 단어가 lexicon.MAX_REPEAT(2)번보다 많이 나오면 참 — 원본·AI 이름 모두 같은 기준 (lexicon.repeated_word)."""
+    return lambda toks: lexicon.repeated_word(toks, lex)   # 반복된 단어(참) 또는 None
 
 
 def word_filter(cfg, lex):

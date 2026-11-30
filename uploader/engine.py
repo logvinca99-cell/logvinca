@@ -775,7 +775,7 @@ class Runner:
                                      + (" — 올라가 있는 상품은 지우지 않았습니다" if live else ""))
             if op in ("create", "reupload"):
                 from . import lexicon
-                rw = lexicon.repeated_word(str(t["name"] or "").split(), lexicon.get(self.db), int(cfg.get("max_word_repeat") or 2))
+                rw = lexicon.repeated_word(str(t["name"] or "").split(), lexicon.get(self.db))
                 if rw:
                     raise naver.ApiError(f"상품명에 '{rw}'가 3번 이상 나옵니다 · 복사본 화면에서 상품명 바꾸기로 다시 만드세요")
             if op != "delete":   # 생활화학 판정 (올라가 있는 상품을 지우기 전에 확인)

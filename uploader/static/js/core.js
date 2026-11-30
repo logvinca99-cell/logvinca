@@ -254,7 +254,7 @@ function priceCell(x, srcPrice) {
       : x.old_rule ? `<div class="p-sub r" title="예전 규칙으로 올라간 상품이라 네이버 판매가·할인은 판매자센터에서 확인하세요. 최신화·다시 올리기를 하면 지금 기준으로 올라갑니다">예전 규칙</div>` : ""}</td>`;
 }
 const ORIGIN = { original: "타스토어 원본 상품명", ready: "완성 상품명", adopt: "완성 상품명", ctx: "ai상품명", ai: "ai상품명", shuffle: "셔플 상품명",
-  recombine: "재조합 상품명", import: "직접 입력 상품명", manual: "직접 입력 상품명" };
+  old: "예전 상품명", import: "직접 입력 상품명", manual: "직접 입력 상품명" };
 
 const App = {
   pages: {}, current: null, state: null, stores: [], run: null, listeners: {}, taskSeen: {},
@@ -506,10 +506,9 @@ const App = {
       names: () => r.not_found !== undefined
         ? `상품명 가져오기 끝: 새 이름 ${num(r.added)}개 · 다른 이름과 중복 ${num(r.dup)}개 · 원본 못 찾음 ${num(r.not_found)}줄`
           + (r.rejected ? ` · 반복·금지 단어로 버림 ${num(r.rejected)}개 (예: ${r.rejected_examples?.[0] || ""})` : "")
-        : (r.kw_error ? `네이버 키워드를 못 받음(${r.kw_error}) · ` : "") + `상품명 만들기 끝: 새 이름 ${num(r.added)}개` + (r.short ? ` · 단어가 적어 다 못 채운 상품 ${num(r.short)}개` : "")
-          + (r.few_words ? ` · 새 단어 후보가 설정보다 적은 원본 ${num(r.few_words)}개 (단어 사전·우리말샘·네이버 키워드로 늘리세요)` : "")
+        : `AI 상품명 만들기 끝: 새 이름 ${num(r.added)}개`
           + (r.rejected ? ` · 반복·금지 단어로 버림 ${num(r.rejected)}개` : "")
-          + (r.failed ? ` · 실패 ${num(r.failed)}개 (${r.errors?.[0] || ""})` : "") + aiMsg(r.ai),
+          + (r.failed ? ` · 실패 ${num(r.failed)}개 (${r.errors?.[0] || ""})` : ""),
       ctxkw: () => `AI 키워드(즉시) 끝: 원본 ${num(r.ok)}개 받음` + (r.failed ? ` · 재시도 대기 ${num(r.failed)}개 (${r.errors?.[0] || ""})` : "")
         + ` · 실제 약 ${num(r.krw)}원 (예상 ${num(r.est_krw)}원)` + (r.names ? ` · ai상품명 ${num(r.names.made)}개 · 복사본에 배정 ${num((r.names.assigned || 0) + (r.names.waiting_renamed || 0))}건`
           + (r.names.waiting_renamed ? `(이름 바꾸기를 기다리던 ${num(r.names.waiting_renamed)}건 포함)` : "")
@@ -519,24 +518,16 @@ const App = {
           + (r.dropped_extra?.length ? ` · 넣을 단어 중 쓸 수 없는 것 뺌: ${r.dropped_extra.join(", ")}` : "")
         : r.method === "ctx"
         ? `상품명 바꾸기(AI 키워드) 끝: ${num(r.renamed)}건 배정` + (r.kept ? ` · 이미 맥락 이름 ${num(r.kept)}건 그대로` : "")
-          + (r.fallback ? ` · 키워드 없는 원본은 예비 방식으로 ${num(r.fallback)}건` : "")
           + (r.kw_pending ? ` · AI 키워드 받는 중인 원본 ${num(r.kw_pending)}개${r.kw_wait_listings ? `(복사본 ${num(r.kw_wait_listings)}건)` : ""}는 키워드가 오면 자동으로 이름을 바꿈 — 프로그램이 켜져 있을 때 1분마다 확인, 껐다 켜도 이어서 (오른쪽 아래 현황)` : "")
           + (r.kw_failed ? ` · AI 키워드 실패 원본 ${num(r.kw_failed)}개 (오른쪽 아래에서 사유 보고 다시 받기)` : "")
           + (r.kw_none ? ` · 키워드를 아직 안 받은 원본 ${num(r.kw_none)}개` : "")
           + (r.short ? ` · 이름을 못 만든 ${num(r.short)}건은 '이름 변경 필요'` + whyMsg(r.why, r.why_list) : "") + (r.live ? ` · 이미 올라간 ${num(r.live)}건은 건너뜀` : "")
           + (r.skipped_mark ? ` · 상표 단어가 있어 건너뛴 ${num(r.skipped_mark)}건(고른 대로)` : "")
-        : (r.kw_error ? `네이버 키워드를 못 받음(${r.kw_error}) · ` : "") + `상품명 바꾸기 끝: ${num(r.renamed)}건 바꿈` + (r.short ? ` · 후보를 못 만든 ${num(r.short)}건은 그대로 (단어가 적음 → 직접 입력이나 AI)` : "")
-        + (r.live ? ` · 이미 올라간 ${num(r.live)}건은 건너뜀` : "")
-        + (r.few_words ? ` · 새 단어 후보가 설정보다 적은 원본 ${num(r.few_words)}개` : "") + aiMsg(r.ai),
-      dictfile: () => `사전 파일 넣기 끝: 명사 ${num(r.nouns)}개 · 비슷한말 있는 단어 ${num(r.syn_words)}개 (파일 ${num(r.files)}개)`,
-      keywords: () => `네이버 키워드 끝: 원본 ${num(r.sources)}개 · 새 단어 ${num(r.words)}개 · 새로 물은 단어 ${num(r.tokens)}개 (저장한 결과 ${num(r.cached)}번)`
-        + (r.not_in_dict ? ` · 사전에 없어 뺀 말 ${num(r.not_in_dict)}개` : "")
-        + (r.dict_unknown ? ` · 사전 확인 못 해 뺀 말 ${num(r.dict_unknown)}개 (우리말샘 API 키나 사전 파일 필요)` : "")
-        + (r.errors ? ` · 실패 ${r.errors} (${r.error})` : ""),
+        : `상품명 바꾸기(AI로 짓기) 끝: ${num(r.renamed)}건 바꿈` + (r.short ? ` · 후보를 못 만든 ${num(r.short)}건은 '이름 변경 필요' (직접 입력이나 다른 방식으로)` : "")
+        + (r.live ? ` · 이미 올라간 ${num(r.live)}건은 건너뜀` : ""),
+      dictfile: () => `사전 파일 넣기 끝: 명사 ${num(r.nouns)}개 (파일 ${num(r.files)}개)`,
       kipris: () => `상표 확인 끝: 조어 ${num(r.checked)}개 확인 · 등록 상표 ${num(r.registered)}개 · 출원 중 ${num(r.pending)}개`
-        + (r.in_dict ? ` · 사전 단어라 건너뜀 ${num(r.in_dict)}개` : "")
         + (r.examples?.length ? ` (예: ${r.examples.join(", ")})` : "") + (r.errors ? ` · 오류 ${r.errors}` : ""),
-      lexicon: () => `우리말샘: ${num(r.looked)}개 단어를 찾아 ${num(r.found)}개에 유의어가 있었습니다` + (r.errors ? ` · 오류 ${r.errors}` : ""),
       plan: () => `복사 끝: 새 복사본 ${num(r.created)}건${r.revived ? ` · 다시 살림 ${num(r.revived)}건` : ""}`
         + (r.exists ? ` · 그 스토어에 이미 있어 뺀 것 ${num(r.exists)}` : "")
         + (r.full ? ` · 최대 ${App.state.settings.max_copies}회라 일부·전부 못 보낸 원본 ${num(r.full)}개` : "")
@@ -1752,16 +1743,6 @@ function usageBar(used, cap) {
   const p = cap ? Math.min(100, (used / cap) * 100) : 0;
   const cls = p >= 95 ? "full" : p >= 80 ? "high" : "";
   return `<div class="usage ${cls}"><div style="width:${p}%"></div></div>`;
-}
-
-/* 재조합 AI 단어 받은 결과 한 줄 (요금은 1달러 1,400원으로 어림) */
-function aiMsg(a) {
-  if (!a) return "";
-  const parts = [];
-  if (a.asked) parts.push(`AI 단어 새로 받은 원본 ${num(a.asked)}개 (요청 ${num(a.calls)}번, 약 ${num(Math.ceil((a.cost_usd || 0) * 1400))}원)`);
-  if (a.bank) parts.push(`단어 은행으로 채운 원본 ${num(a.bank)}개 (AI 안 부름)`);
-  if (a.error) parts.push(a.error);
-  return parts.length ? " · " + parts.join(" · ") : "";
 }
 
 /* 등록 상품명을 원본과 비교해 색으로: 같은 자리 / 자리만 바뀜 / AI 단어 / 직접 넣은 단어, 아래에 빠진 원본 단어 */

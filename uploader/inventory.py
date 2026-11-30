@@ -2,7 +2,7 @@
 
 흐름
     1. 엑셀 불러오기 → sources (상품명이 완전히 같으면 '상품명 중복'으로 넣지 않음)
-    2. 상품명 후보 만들기 → names (재조합 / AI / 외부 파일 가져오기)
+    2. 상품명 후보 만들기 → names (AI 키워드 조립 / AI로 짓기 / 셔플 / 외부 파일 가져오기)
     3. 계획 만들기 → listings (원본 × 스토어마다 안 쓴 이름 하나, 스토어별 가격)
     4. 등록 실행 (engine)
 """
@@ -14,14 +14,15 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 
 import random
 
-from . import aiwords, config, convert, ctxkw, excel, keywords, lexicon, namegen, naver, nvstate, srctags
+from . import config, convert, ctxkw, excel, lexicon, namegen, naver, nvstate, srctags
 from .db import pack, unpack
 
 CHUNK = 500
-NAME_ORIGIN_ORDER = {"ready": -1, "manual": 0, "import": 1, "ctx": 2, "ai": 3, "shuffle": 4, "recombine": 5, "original": 6, "adopt": 7}
+NAME_ORIGIN_ORDER = {"ready": -1, "manual": 0, "import": 1, "ctx": 2, "ai": 3, "shuffle": 4, "old": 5, "original": 6, "adopt": 7}
 # 상품명 출처 (화면 표시): 완성 상품명 = 이미 바꿔 둔 이름(이름 완성 상품 'ready'·판매 중 상품 연결 'adopt' — 차이는 올라갔냐 뿐)
+# old = 지금은 없앤 예전 방식으로 만들어 이미 복사본에 붙었던 이름 (그대로 둠)
 ORIGIN_LABEL = {"original": "타스토어 원본 상품명", "ready": "완성 상품명", "adopt": "완성 상품명", "ctx": "ai상품명", "ai": "ai상품명",
-                "shuffle": "셔플 상품명", "recombine": "재조합 상품명", "import": "직접 입력 상품명", "manual": "직접 입력 상품명"}
+                "shuffle": "셔플 상품명", "old": "예전 상품명", "import": "직접 입력 상품명", "manual": "직접 입력 상품명"}
 
 
 def source_key(row):
@@ -289,14 +290,11 @@ def import_rows(db, rows, file_name, total_hint=0, progress=None, should_stop=No
           + (f" · 기억한 배너 뺌 {stats['rule_imgs']}장" if stats["rule_imgs"] else ""), iid))
     stats["import_id"] = iid
     stats["refs"] = refs
-    if db.one("SELECT 1 FROM dict_syn LIMIT 1"):
-        with db.tx() as c:
-            lexicon._bump(c)  # 사전 비슷한말은 원본 상품명에 나오는 말만 쓰므로 다시 읽게
     return stats
 
 
 def _name_warnings(name, lex):
-    """원본 상품명 자체의 문제 (원본 단어는 재조합해도 그대로 남으므로 미리 알린다)."""
+    """원본 상품명 자체의 문제 (원본 단어는 새 이름에도 남으므로 미리 알린다)."""
     out = []
     bad = lexicon.blocked_in(name, lex)
     if bad:
@@ -305,7 +303,7 @@ def _name_warnings(name, lex):
     if tm:
         out.append("업스타 기준상품명에 상표로 등록·출원된 단어가 있습니다: " + ", ".join(f"{w}({v})" for w, v in tm[:5])
                    + " (일반 명칭으로 쓴 것인지 확인하세요)")
-    rep = lexicon.repeated_word(namegen.tokens(name), lex, 2)
+    rep = lexicon.repeated_word(namegen.tokens(name), lex)
     if rep:
         out.append(f"반복: 업스타 기준상품명에 '{rep}'가 3번 이상 나옵니다")
     return out
@@ -582,61 +580,6 @@ def source_counts(db):
 
 # ───────────────────────── 2. 상품명 후보
 
-def _siblings(c, sid):
-    return [r["name"] for r in c.execute("SELECT name FROM names WHERE source_id=?", (sid,))]
-
-
-def generate_recombine(db, ids, per_source, progress=None, should_stop=None):
-    """원본마다 안 쓴 이름 후보가 per_source개가 되도록 재조합으로 채운다."""
-    cfg = config.load()
-    cfg["_lex"] = lexicon.get(db)
-    use_orig = 0   # 원본 이름은 복사본 이름 후보가 아님
-    stats = {"sources": 0, "added": 0, "short": 0, "few_words": 0}
-    new_min = int(cfg.get("recombine_new_min") or 0)
-    if progress:
-        progress(0, len(ids), "네이버 연관 키워드 받는 중 (아직 안 모은 원본)")
-    stats["kw_error"], stats["kw_new"] = keywords.ensure_collected(db, cfg, ids, should_stop)
-    cfg["_lex"] = lexicon.get(db)
-    stats["ai"] = aiwords.ensure_words(db, cfg, ids, progress, should_stop)
-    for i in range(0, len(ids), CHUNK):
-        if should_stop and should_stop():
-            break
-        chunk = ids[i:i + CHUNK]
-        rows = db.q(f"SELECT id, name, tags, category, n_free_names, core_kw, data FROM sources WHERE id IN ({','.join('?' * len(chunk))})",
-                    chunk)
-        _attach_words(db, cfg, rows)
-        with db.tx() as c:
-            for r in rows:
-                free = c.execute("SELECT COUNT(*) FROM names WHERE source_id=? AND listing_id IS NULL "
-                                 "AND (origin NOT IN ('original','adopt') OR ?)", (r["id"], use_orig)).fetchone()[0]
-                need = per_source - free
-                stats["sources"] += 1
-                if len(namegen.new_word_candidates(r["name"], cfg, cfg["_lex"], r["category"], **_kw_args(r))) < new_min:
-                    stats["few_words"] += 1
-                if need <= 0:
-                    continue
-                got = 0
-                for attempt in range(3):
-                    sibs = _siblings(c, r["id"])
-                    cands = namegen.recombine(r["name"], need - got, set(), sibs, cfg,
-                                              seed=f"{r['id']}:{len(sibs)}:{attempt}",
-                                              tag_words=[t for t in r["tags"].split(",") if t], category=r["category"],
-                                              **_kw_args(r))
-                    if not cands:
-                        break
-                    added, _ = add_names(c, r["id"], cands, "recombine")
-                    got += added
-                    if got >= need:
-                        break
-                stats["added"] += got
-                if got < need:
-                    stats["short"] += 1
-        db.recount_sources(chunk)
-        if progress:
-            progress(min(i + CHUNK, len(ids)), len(ids), f"새 이름 {stats['added']:,}개")
-    return stats
-
-
 def generate_ai(db, ids, per_source, progress=None, should_stop=None):
     """AI로 원본마다 이름 per_source개를 더 만든다."""
     cfg = config.load()
@@ -859,97 +802,6 @@ def _free_names(c, sid, use_orig):
         (sid, int(use_orig)))]
     rows.sort(key=lambda n: (NAME_ORIGIN_ORDER.get(n["origin"], 9), n["id"]))
     return rows
-
-
-def _kw_args(s):
-    _, kw = s.get("_kw") or ("", [])
-    return {"kw_words": kw, "ai_words": s.get("_ai") or ()}
-
-
-def _attach_words(db, cfg, rows):
-    """재조합 전에 원본 행에 네이버 키워드(_kw)·AI 단어(_ai)를 붙이고 무거운 data는 뗀다."""
-    kws = keywords.words_for(db, rows, cfg, cfg["_lex"])
-    ais = aiwords.words_for(db, rows, cfg, cfg["_lex"])
-    for r in rows:
-        r["_kw"] = kws.get(r["id"])
-        r["_ai"] = ais.get(r["id"]) or ()
-        r.pop("data", None)
-
-
-class StoreContext:
-    """스토어마다: 새 단어를 쓴 횟수, 이미 쓴 상품명(카테고리·첫 단어별 단어 집합).
-    재조합 때 많이 쓴 단어는 덜 뽑고, 같은 스토어 내 다른 상품명과 너무 비슷한 이름은 버리는 데 쓴다."""
-
-    def __init__(self, db, store_ids):
-        self.use = aiwords.use_counts(db, store_ids)
-        self.idx = {sid: {} for sid in store_ids}
-        if store_ids:
-            for r in db.q(f"""SELECT l.store_id, l.name, s.category FROM listings l JOIN sources s ON s.id=l.source_id
-                    WHERE l.name_id IS NOT NULL AND l.status!='deleted' AND l.store_id IN ({','.join('?' * len(store_ids))})""",
-                          list(store_ids)):
-                self.add(r["store_id"], r["category"], r["name"])
-
-    @staticmethod
-    def _key(category, name):
-        t = namegen.tokens(name)
-        return (lexicon.cat_key(category or ""), t[0].lower() if t else "")
-
-    def add(self, store_id, category, name):
-        self.idx.setdefault(store_id, {}).setdefault(self._key(category, name), []).append(
-            {x.lower() for x in namegen.tokens(name)})
-
-    def neighbors(self, store_id, category, original, lex):
-        first = namegen.safe_tokens(original, lex)
-        return self.idx.get(store_id, {}).get(self._key(category, " ".join(first)), [])
-
-
-def _new_words(original, name):
-    orig = {t.lower() for t in namegen.tokens(original)}
-    return [t for t in namegen.tokens(name) if t.lower() not in orig]
-
-
-def name_for_listing(c, s, store_id, cfg, now, ctx, avoid=()):
-    """한 복사본(스토어)에 맞춘 재조합 이름을 하나 만들어 후보에 넣고 돌려준다 ({id, name} 또는 None)."""
-    lex = cfg["_lex"]
-    for attempt in range(3):
-        sibs = _siblings(c, s["id"])
-        cands = namegen.recombine(s["name"], 1, set(), sibs, cfg, seed=f"{s['id']}:{store_id}:{len(sibs)}:{attempt}",
-                                  tag_words=[t for t in (s.get("tags") or "").split(",") if t],
-                                  category=s.get("category") or "", lex=lex,
-                                  use_count=ctx.use.get(store_id), avoid=avoid,
-                                  neighbors=ctx.neighbors(store_id, s.get("category"), s["name"], lex), **_kw_args(s))
-        if not cands:
-            continue
-        add_names(c, s["id"], cands, "recombine", now)
-        r = c.execute("SELECT id, name FROM names WHERE source_id=? AND norm=? AND listing_id IS NULL",
-                      (s["id"], namegen.normalize(cands[0]))).fetchone()
-        if r:
-            return dict(r)
-    return None
-
-
-def assign_name(c, lid, store_id, s, nm, now, ctx):
-    c.execute("UPDATE listings SET name_id=?, name=?, updated_at=? WHERE id=?", (nm["id"], nm["name"], now, lid))
-    c.execute("UPDATE names SET listing_id=? WHERE id=?", (lid, nm["id"]))
-    aiwords.count_use(c, store_id, s["name"], nm["name"])
-    for w in _new_words(s["name"], nm["name"]):
-        ctx.use.setdefault(store_id, {})[w] = ctx.use.get(store_id, {}).get(w, 0) + 1
-    ctx.add(store_id, s.get("category"), nm["name"])
-
-
-def _fill_names(c, s, need, cfg, now):
-    """이름 후보가 need개보다 적으면 재조합으로 채우고, 안 쓴 후보 목록을 돌려준다."""
-    use_orig = False
-    pool = _free_names(c, s["id"], use_orig)
-    if len(pool) < need and cfg.get("auto_recombine", True):
-        sibs = _siblings(c, s["id"])
-        cands = namegen.recombine(s["name"], need - len(pool), set(), sibs, cfg,
-                                  seed=f"{s['id']}:{len(sibs)}:plan",
-                                  tag_words=[t for t in (s.get("tags") or "").split(",") if t],
-                                  category=s.get("category") or "", **_kw_args(s))
-        add_names(c, s["id"], cands, "recombine", now)
-        pool = _free_names(c, s["id"], use_orig)
-    return pool
 
 
 def release_name(c, lid, name_id=None, drop_origins=None):
@@ -1269,7 +1121,7 @@ def ctx_waiting(db, sids):
     return out
 
 
-def rename_ctx(db, ids, fallback=False, progress=None, should_stop=None, redo=True, mark_mode=None):
+def rename_ctx(db, ids, progress=None, should_stop=None, redo=True, mark_mode=None):
     """AI 키워드 방식(기본): 키워드를 받은 원본은 이름 후보(A·B)를 만들어 고른 복사본에 붙인다.
     redo면 이미 이름이 있는 복사본(AI 키워드·셔플·AI로 짓기 이름 등)도 새 이름으로 바꾼다 — 바꾸기를 눌렀는데
     그대로면 안 되므로, 후보(A·B)를 다 썼으면 다른 조합으로 새 후보를 그 자리에서 만든다 (AI는 다시 부르지 않음).
@@ -1283,7 +1135,7 @@ def rename_ctx(db, ids, fallback=False, progress=None, should_stop=None, redo=Tr
     todo = [r for r in rows if not r["origin_no"] and r["status"] not in ("queued", "running")]
     set_ctx_wait(db, [r["id"] for r in todo], 0)
     st = {"listings": len(rows), "live": len(rows) - len(todo), "renamed": 0, "kept": 0, "short": 0, "no_kw": 0,
-          "fallback": 0, "method": "ctx", "skipped_mark": 0}
+          "method": "ctx", "skipped_mark": 0}
     lex = lexicon.get(db)
     if mark_mode:   # 상표 단어 확인 창에서 고른 방식 → 그 원본에 남김 (키워드가 나중에 와도 그대로)
         ctxkw.set_mark_mode(db, sorted({r["source_id"] for r in todo}), mark_mode, lex)
@@ -1372,40 +1224,31 @@ def rename_ctx(db, ids, fallback=False, progress=None, should_stop=None, redo=Tr
     if progress:
         progress(len(todo), max(1, len(todo)), "끝")
     if rest:
-        if fallback:
-            fb = rename_listings(db, [r["id"] for r in rest], "recombine", progress, should_stop)
-            st["fallback"] = fb.get("renamed", 0)
-            st["short"] += fb.get("short", 0)
-            st["ai"] = fb.get("ai")
-        else:
-            st["no_kw"] = len({r["source_id"] for r in rest})
-            st["no_kw_listings"] = len(rest)
-            rs = sorted({r["source_id"] for r in rest})
-            kst = {}
-            for i in range(0, len(rs), 900):
-                for r in db.q(f"SELECT status, COUNT(*) AS n FROM ctx_kw WHERE source_id IN ({','.join('?' * len(rs[i:i + 900]))}) GROUP BY status",
-                              rs[i:i + 900]):
-                    kst[r["status"]] = kst.get(r["status"], 0) + r["n"]
-            st["kw_pending"], st["kw_failed"] = kst.get("pending", 0), kst.get("retry", 0)
-            st["kw_none"] = st["no_kw"] - st["kw_pending"] - st["kw_failed"]
-            # 키워드를 받는 중·재시도 대기인 원본의 복사본: 키워드가 오면 이 복사본 이름을 바꿈
-            # (이미 이름이 있는 것·내린 것도 — 바꾸기를 눌렀으니까)
-            waiting = set()
-            for i in range(0, len(rs), 900):
-                waiting |= {r["source_id"] for r in db.q(f"""SELECT source_id FROM ctx_kw WHERE status IN ('pending','retry')
-                    AND source_id IN ({','.join('?' * len(rs[i:i + 900]))})""", rs[i:i + 900])}
-            set_ctx_wait(db, [r["id"] for r in rest if r["source_id"] in waiting], 1 if redo else 2)
-            st["kw_wait_listings"] = sum(1 for r in rest if r["source_id"] in waiting)
+        st["no_kw"] = len({r["source_id"] for r in rest})
+        st["no_kw_listings"] = len(rest)
+        rs = sorted({r["source_id"] for r in rest})
+        kst = {}
+        for i in range(0, len(rs), 900):
+            for r in db.q(f"SELECT status, COUNT(*) AS n FROM ctx_kw WHERE source_id IN ({','.join('?' * len(rs[i:i + 900]))}) GROUP BY status",
+                          rs[i:i + 900]):
+                kst[r["status"]] = kst.get(r["status"], 0) + r["n"]
+        st["kw_pending"], st["kw_failed"] = kst.get("pending", 0), kst.get("retry", 0)
+        st["kw_none"] = st["no_kw"] - st["kw_pending"] - st["kw_failed"]
+        # 키워드를 받는 중·재시도 대기인 원본의 복사본: 키워드가 오면 이 복사본 이름을 바꿈
+        # (이미 이름이 있는 것·내린 것도 — 바꾸기를 눌렀으니까)
+        waiting = set()
+        for i in range(0, len(rs), 900):
+            waiting |= {r["source_id"] for r in db.q(f"""SELECT source_id FROM ctx_kw WHERE status IN ('pending','retry')
+                AND source_id IN ({','.join('?' * len(rs[i:i + 900]))})""", rs[i:i + 900])}
+        set_ctx_wait(db, [r["id"] for r in rest if r["source_id"] in waiting], 1 if redo else 2)
+        st["kw_wait_listings"] = sum(1 for r in rest if r["source_id"] in waiting)
     st["fail"] = fail_list(db, ids) if (st.get("short") or st.get("no_kw")) else None   # 상품명 바꾸기 창에 보여 줄 못 만든 것 (원본별 까닭·처리 버튼)
     return st
 
 
-def rename_listings(db, ids, method="recombine", progress=None, should_stop=None):
-    """복사본 상품명 바꾸기 (아직 안 올린 복사본만).
-    method: recombine(재조합: AI가 준 새 단어로 스토어마다 따로 조립) / ai(Claude가 이름 전체를 지음, 모자라면 재조합)
-            / pool(만들어 둔 후보만)
-    재조합은 원본마다 처음 한 번 AI에게 새 단어를 받아 저장하고(단어 은행에 충분하면 AI 없이), 그 단어로 조립한다.
-    이미 바꾼 이름이 있으면 그 이름은 버리고 새로 고르며, 지난 이름에 넣었던 새 단어는 되도록 피한다."""
+def rename_listings(db, ids, progress=None, should_stop=None):
+    """복사본 상품명 바꾸기 — AI로 짓기 (아직 안 올린 복사본만): Claude가 원본마다 이름 전체를 지어 후보에 넣고 붙인다.
+    이미 바꾼 이름이 있으면 그 이름은 떼고 새로 고른다. 후보가 모자라면 그 복사본은 '이름 변경 필요'로 둔다."""
     cfg = config.load()
     cfg["_lex"] = lexicon.get(db)
     set_ctx_wait(db, ids, 0)
@@ -1414,8 +1257,7 @@ def rename_listings(db, ids, method="recombine", progress=None, should_stop=None
         chunk = ids[i:i + 900]
         rows += db.q(f"""SELECT id, store_id, source_id, name_id, name, origin_no, status FROM listings
             WHERE id IN ({','.join('?' * len(chunk))})""", chunk)
-    st = {"renamed": 0, "short": 0, "live": 0, "listings": len(rows), "few_words": 0}
-    new_min = int(cfg.get("recombine_new_min") or 0)
+    st = {"renamed": 0, "short": 0, "live": 0, "listings": len(rows), "method": "ai"}
     # 안 올린 것·내린 것(다시 올리기 전 이름 바꾸기). 지금 등록 중(queued·running)인 것은 빼기 — 네이버에 예전 이름이 올라가고 이름이 풀리지 않게
     todo = [r for r in rows if not r["origin_no"] and r["status"] not in ("queued", "running")]
     st["live"] = len(rows) - len(todo)
@@ -1423,69 +1265,37 @@ def rename_listings(db, ids, method="recombine", progress=None, should_stop=None
     for r in todo:
         by_src.setdefault(r["source_id"], []).append(r)
     src_ids = list(by_src)
-    if method == "recombine" and src_ids:
-        if progress:
-            progress(0, len(todo), "네이버 연관 키워드 받는 중 (아직 안 모은 원본)")
-        st["kw_error"], st["kw_new"] = keywords.ensure_collected(db, cfg, src_ids, should_stop)
-        cfg["_lex"] = lexicon.get(db)
-    if method == "recombine" and src_ids:
-        if progress:
-            progress(0, len(todo), "새 단어 받는 중 (단어 은행 → AI)")
-        st["ai"] = aiwords.ensure_words(db, cfg, src_ids, progress, should_stop)
-    if method == "ai" and src_ids:
+    if src_ids:
         # 원본마다 필요한 수만큼 AI로 더 짓는다 (원본별로 개수가 달라도 넉넉히 최대값으로)
         generate_ai(db, src_ids, max(len(v) for v in by_src.values()), should_stop=should_stop)
-    ctx = StoreContext(db, sorted({r["store_id"] for r in todo})) if method == "recombine" else None
     now = time.time()
     done = 0
     for i in range(0, len(src_ids), CHUNK):
         if should_stop and should_stop():
             break
         chunk = src_ids[i:i + CHUNK]
-        srcs = db.q(f"""SELECT id, name, tags, category, core_kw, data FROM sources
-            WHERE id IN ({','.join('?' * len(chunk))})""", chunk)
-        _attach_words(db, cfg, srcs)
+        srcs = db.q(f"SELECT id, name FROM sources WHERE id IN ({','.join('?' * len(chunk))})", chunk)
         with db.tx() as c:
             for s in srcs:
                 ls = by_src[s["id"]]
-                old = {}
                 for l in ls:
                     if l["name_id"]:
-                        old[l["id"]] = _new_words(s["name"], l["name"])
                         release_name(c, l["id"], l["name_id"], ("original", "adopt", "ready"))
-                if method != "pool" and len(namegen.new_word_candidates(
-                        s["name"], cfg, cfg["_lex"], s.get("category") or "", **_kw_args(s))) < new_min:
-                    st["few_words"] += 1
-                if method == "pool":
-                    pool = _free_names(c, s["id"], False)
-                elif method == "ai":
-                    pool = _fill_names(c, s, len(ls), {**cfg, "auto_recombine": False}, now)   # AI 이름만 (모자라면 그대로)
-                else:
-                    pool = None
+                pool = _free_names(c, s["id"], False)
                 for l in ls:
-                    nm = None
-                    if pool is None:
-                        nm = name_for_listing(c, s, l["store_id"], cfg, now, ctx, avoid=old.get(l["id"], ()))
-                        if not nm:   # 스토어에 맞춘 이름을 못 만들면 만들어 둔 후보라도
-                            free = _free_names(c, s["id"], False)
-                            nm = free[0] if free else None
-                    elif pool:
-                        nm = pool.pop(0)
+                    nm = pool.pop(0) if pool else None
                     if not nm:
                         c.execute("UPDATE listings SET name_id=NULL, name=?, updated_at=? WHERE id=?", (s["name"], now, l["id"]))
                         st["short"] += 1
                         continue
-                    if ctx:
-                        assign_name(c, l["id"], l["store_id"], s, nm, now, ctx)
-                    else:
-                        c.execute("UPDATE listings SET name_id=?, name=?, updated_at=? WHERE id=?", (nm["id"], nm["name"], now, l["id"]))
-                        c.execute("UPDATE names SET listing_id=? WHERE id=?", (l["id"], nm["id"]))
+                    c.execute("UPDATE listings SET name_id=?, name=?, updated_at=? WHERE id=?", (nm["id"], nm["name"], now, l["id"]))
+                    c.execute("UPDATE names SET listing_id=? WHERE id=?", (l["id"], nm["id"]))
                     st["renamed"] += 1
                 done += len(ls)
         db.recount_sources(chunk)
         if progress:
             progress(done, len(todo), f"상품명 바꿈 {st['renamed']:,}건")
-    st["fail"] = fail_list(db, ids, method="ai" if method == "ai" else "ctx") if st.get("short") else None
+    st["fail"] = fail_list(db, ids, method="ai") if st.get("short") else None
     return st
 
 
@@ -1957,7 +1767,6 @@ def query_listings(db, f, page=0, size=100):
             sib.setdefault(c["source_id"], []).append(c)
     pv = price_viewer(db)
     lex = lexicon.get(db)
-    rep_n = int(config.load().get("max_word_repeat") or 2)
     from . import baseprice
     live = [r["id"] for r in rows if r["origin_no"] and r["nv_price"]]
     diff = {x["id"]: x for x in baseprice.price_checks(db, ids=live)} if live else {}
@@ -1965,7 +1774,7 @@ def query_listings(db, f, page=0, size=100):
     for r in rows:
         r["ai_label"] = labels.get(r["name_no"]) if r["name_origin"] == "ctx" else None
         # 같은 단어 3번 이상인 이름 (예전에 만든 이름 등) → 목록에 '반복' 표시해 다시 바꾸게
-        r["rep_word"] = lexicon.repeated_word(str(r["name"] or "").split(), lex, rep_n) if r["name_id"] else None
+        r["rep_word"] = lexicon.repeated_word(str(r["name"] or "").split(), lex) if r["name_id"] else None
         kw = ctxkw.kw_of(r["ctx_words"]) if r["ctx_words"] else {"core": [], "ctx": []}
         r["ctx_words"], r["core_words"] = kw["ctx"], kw["core"]
         r["nd"] = ctxkw.name_parts(r["name"], r["source_name"], kw, r["name_origin"])

@@ -78,9 +78,6 @@ CREATE TABLE IF NOT EXISTS sources (
     n_listings INTEGER NOT NULL DEFAULT 0,   -- 이 원본이 차지한 스토어 수 (내림 포함)
     n_success INTEGER NOT NULL DEFAULT 0,    -- 그중 네이버에 올라가 있는 수
     n_free_names INTEGER NOT NULL DEFAULT 0, -- 아직 안 쓴 이름 후보 수
-    core_kw TEXT NOT NULL DEFAULT '',        -- 핵심 키워드 (네이버 검색으로 찾거나 직접 정함)
-    core_manual INTEGER NOT NULL DEFAULT 0,  -- 직접 정했으면 1 (다시 모아도 안 바꿈)
-    kw_at REAL,                              -- 네이버 키워드를 모은 때
     import_id INTEGER,
     created_at REAL NOT NULL,
     updated_at REAL NOT NULL
@@ -95,7 +92,7 @@ CREATE TABLE IF NOT EXISTS names (
     source_id INTEGER NOT NULL REFERENCES sources(id) ON DELETE CASCADE,
     name TEXT NOT NULL,
     norm TEXT NOT NULL UNIQUE,
-    origin TEXT NOT NULL,            -- original / recombine / import / ai / manual
+    origin TEXT NOT NULL,            -- original / ready / adopt / ctx / ai / shuffle / import / manual / old(없앤 예전 방식, 이미 붙은 이름)
     listing_id INTEGER,
     created_at REAL NOT NULL
 );
@@ -271,7 +268,7 @@ class DB:
         self._migrate_columns()   # 새로 만든 db: SCHEMA에 없는 나중에 더한 열도 붙인다
         self._migrate_data()
         self._remove_dropped(os.path.dirname(path))
-        from . import activity, adopt, aiwords, baseprice, clean, ctxkw, eye, keywords, kipris, lexicon, trash
+        from . import activity, adopt, baseprice, clean, ctxkw, eye, kipris, lexicon, trash
         clean.ensure(self)
         baseprice.ensure(self)
         from . import srcedit
@@ -282,8 +279,6 @@ class DB:
         custom.ensure(self)
         lexicon.ensure(self)
         kipris.ensure(self)
-        keywords.ensure(self)
-        aiwords.ensure(self)
         ctxkw.ensure(self)
         activity.ensure(self)
         trash.ensure(self)
@@ -391,8 +386,7 @@ class DB:
     NEW_COLUMNS = {
         "sources": [("seller_code", "TEXT NOT NULL DEFAULT ''"),
                     # 업스타 기준상품명에 상표 단어가 있을 때 고른 처리: drop(빼고 만들기, 기본) / allow(무시하고 넣어 만들기) / skip(건너뛰기)
-                    ("mark_mode", "TEXT NOT NULL DEFAULT ''"), ("core_kw", "TEXT NOT NULL DEFAULT ''"),
-                    ("core_manual", "INTEGER NOT NULL DEFAULT 0"), ("kw_at", "REAL"),
+                    ("mark_mode", "TEXT NOT NULL DEFAULT ''"),
                     # 직접 고른 네이버 카테고리 (인증 때문에 안 올라가는 카테고리 등) — 엑셀 카테고리 대신 이것으로 검사·등록.
                     # 엑셀을 다시 불러와도 남음
                     ("category_fix", "TEXT NOT NULL DEFAULT ''"),
@@ -478,9 +472,9 @@ class DB:
                      ("stop_at", "REAL"), ("stop_op", "TEXT NOT NULL DEFAULT ''")],
     }
 
-    # 없앤 기능이 남긴 칸·기록 (가격 도둑방지 bait_*, 가격 흔들기 tpl_jitter_*·price_seed, 모바일 할인 목록)
+    # 없앤 기능이 남긴 칸·기록 (가격 도둑방지 bait_*, 가격 흔들기 tpl_jitter_*·price_seed, 모바일 할인 목록, 네이버 키워드 core_kw·kw_at)
     REMOVED_COLUMNS = {"listings": ("bait_want", "bait", "bait_state", "bait_note", "bait_restored_at", "price_fixed", "opt_fixed"),
-                       "sources": ("price_seed",), "stores": ("tpl_jitter_min", "tpl_jitter_max", "sales_mode", "mail_to")}
+                       "sources": ("price_seed", "core_kw", "core_manual", "kw_at"), "stores": ("tpl_jitter_min", "tpl_jitter_max", "sales_mode", "mail_to")}
 
     def _drop_removed(self):
         have = {r[1] for r in self.c.execute("PRAGMA table_info(listings)")}
@@ -489,6 +483,7 @@ class DB:
             self.c.execute("""UPDATE listings SET nv_price=price WHERE price_fixed=1 AND origin_no!='' AND status!='deleted'
                 AND nv_price IS NULL""")
             self.c.commit()
+        self.c.execute("DROP INDEX IF EXISTS sources_core")   # core_kw 칸을 지우기 전에
         for t, cols in self.REMOVED_COLUMNS.items():
             have = {r[1] for r in self.c.execute(f"PRAGMA table_info({t})")}
             for col in cols:
@@ -498,7 +493,20 @@ class DB:
                     except sqlite3.Error:
                         pass   # 오래된 SQLite면 칸만 남음 (쓰지 않음)
         try:
-            self.c.execute("DELETE FROM activity WHERE kind IN ('mail', 'mail_handled')")
+            self.c.execute("""DELETE FROM activity WHERE kind IN ('mail', 'mail_handled', 'keywords', 'keywords_off', 'source_aiwords',
+                'source_core', 'lexicon') OR (kind='names' AND title LIKE '재조합%')""")
+        except sqlite3.Error:
+            pass
+        # 없앤 이름 조합 방식: 안 쓴 후보는 지우고, 복사본에 붙었던(올린) 이름은 '예전 상품명'으로 남김
+        dropped_names = self.c.execute("""DELETE FROM names WHERE origin='recombine' AND listing_id IS NULL
+            AND id NOT IN (SELECT name_id FROM listings WHERE name_id IS NOT NULL)""").rowcount
+        self.c.execute("UPDATE names SET origin='old' WHERE origin='recombine'")
+        # 없앤 우리말샘 받기: 받아 둔 유의어 묶음·'사전에 없음' 확인 결과
+        try:
+            n = self.c.execute("DELETE FROM word_groups WHERE source='opendict'").rowcount
+            self.c.execute("DELETE FROM word_dict WHERE in_dict=0")
+            if n:
+                self.c.execute("INSERT OR REPLACE INTO meta(k, v) VALUES('lexicon_version', ?)", (str(time.time()),))
         except sqlite3.Error:
             pass
         try:
@@ -506,6 +514,8 @@ class DB:
         except sqlite3.Error:
             pass
         self.c.commit()
+        if dropped_names:
+            self.recount_sources()   # 안 쓴 이름 후보 수
 
     def _busy_name_guard(self):
         busy = "(SELECT id FROM listings WHERE status IN ('queued','running'))"
@@ -607,8 +617,11 @@ class DB:
     def _remove_dropped(self, data_dir):
         """뺀 기능이 남긴 것 정리.
         - 상품 수집(→ 셀업으로): 수집 표, 수집용 크롬 프로필(네이버 로그인 상태가 남음), 진단 파일
-        - 올린 상품 일괄 변경(→ 다른 도구로): 일괄 변경 표"""
-        for t in ("collect_job", "collect_store", "collect_url", "collect_item", "collect_log", "bulk_job", "bulk_item", "mails"):
+        - 올린 상품 일괄 변경(→ 다른 도구로): 일괄 변경 표
+        - 네이버 검색광고 키워드·우리말샘 받기·예전 이름 조합 방식의 AI 단어: 그 표들"""
+        for t in ("collect_job", "collect_store", "collect_url", "collect_item", "collect_log", "bulk_job", "bulk_item", "mails",
+                  "kw_query", "source_kw", "kw_off", "kw_volume", "core_learn", "word_lookup", "dict_syn",
+                  "ai_words", "ai_asked", "ai_bank", "word_use"):
             self.c.execute(f"DROP TABLE IF EXISTS {t}")
         import shutil
         for d in ("collect_chrome", "collect_debug"):

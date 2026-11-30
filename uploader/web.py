@@ -12,7 +12,7 @@ import uuid
 from flask import Flask, Response, jsonify, request, send_from_directory
 
 from . import custom
-from . import VERSION, activity, adopt, aiwords, baseprice, bulkedit, srcedit, chem, chrome, clean, eye, excel, nvgone, nvstate, srctags, ctxkw, templates, trash, config, convert, engine, inventory, keywords, lexicon, naver, optimage, orders, videocheck, watermark
+from . import VERSION, activity, adopt, baseprice, bulkedit, srcedit, chem, chrome, clean, eye, excel, nvgone, nvstate, srctags, ctxkw, templates, trash, config, convert, engine, inventory, lexicon, naver, optimage, orders, videocheck, watermark
 from .db import DB
 from .tasks import Tasks
 
@@ -678,9 +678,9 @@ def create_app(db=None):
     @app.post("/api/settings")
     def save_settings():
         v = body()
-        ints = ("recombine_fixed_prefix", "recombine_new_min", "recombine_new_max", "max_word_repeat", "opendict_daily_limit", "kipris_limit", "kw_daily_limit", "kw_min_volume", "kw_related_max", "kw_refresh_days", "kw_max_words", "core_scan_words", "return_fee", "exchange_fee", "workers_per_store", "delete_workers", "max_parallel_stores", "price_round",
+        ints = ("kipris_limit", "return_fee", "exchange_fee", "workers_per_store", "delete_workers", "max_parallel_stores", "price_round",
                 "name_max_len", "ai_products_per_call", "ai_workers", "sales_valid_hours", "nv_reuse_hours")
-        floats = ("wm_size_pct", "wm_opacity", "wm_margin_pct", "recombine_replace_ratio", "delay_sec", "delete_rps", "display_discount_pct", "recombine_max_overlap", "image_cache_gb")
+        floats = ("wm_size_pct", "wm_opacity", "wm_margin_pct", "delay_sec", "delete_rps", "display_discount_pct", "image_cache_gb")
         for k in ints:
             if k in v:
                 v[k] = convert.to_int(v[k], config.DEFAULTS[k])
@@ -717,8 +717,8 @@ def create_app(db=None):
         """바꾼 설정을 이미 만든 것에 다시 적용: names(안 쓴 이름 후보 지우기). 가격은 바꿀 때 바로 다시 계산함."""
         what = body().get("what")
         if what == "names":
-            n = db.one("SELECT COUNT(*) AS n FROM names WHERE listing_id IS NULL AND origin IN ('recombine','ai','ctx','shuffle')")["n"]
-            db.x("DELETE FROM names WHERE listing_id IS NULL AND origin IN ('recombine','ai','ctx','shuffle')")
+            n = db.one("SELECT COUNT(*) AS n FROM names WHERE listing_id IS NULL AND origin IN ('ai','ctx','shuffle')")["n"]
+            db.x("DELETE FROM names WHERE listing_id IS NULL AND origin IN ('ai','ctx','shuffle')")
             db.x("UPDATE ctx_kw SET names_made=0 WHERE status='ok'")   # 맥락 키워드는 그대로, 이름은 다음에 다시 만듦
             db.recount_sources()
             return jsonify({"count": n})
@@ -1470,71 +1470,8 @@ def create_app(db=None):
             "detail_preview": _detail_preview(row),   # 올릴 때 모양 (사진 사이 틈·추적 그림·표 옵션·기억한 배너 정리)
             "source_url": _source_url(row),
         })
-        s["kw"] = _source_kw(sid, row)
-        s["ai"] = _source_ai(sid, row)
         s["ctx"] = ctxkw.source_info(db, sid)
         return jsonify(s)
-
-    def _source_ai(sid, row):
-        """원본에 받아 둔 AI 단어 (재조합에 쓰는 것 / 빠진 이유)."""
-        cfg = config.load()
-        lex = lexicon.get(db)
-        src = db.one("SELECT id, name FROM sources WHERE id=?", (sid,))
-        used = {w for w, _ in aiwords.words_for(db, [{**src, "data": None, "_row": row}], {**cfg, "ai_words_enabled": True},
-                                                 lex).get(sid, [])}
-        d = aiwords.source_words(db, sid)
-        for w in d["words"]:
-            w["used"] = w["word"] in used
-            w["why"] = "" if w["used"] else ("끈 단어" if w["off"] or w["all_off"] else
-                                             "상표 단어" if lex.mark_of(w["word"]) else
-                                             "금지 단어" if not lex.ok_new_word(w["word"]) else "원본에 없는 속성")
-        d["has_key"] = aiwords.has_key(cfg)
-        d["enabled"] = aiwords.enabled(cfg)
-        return d
-
-    @app.post("/api/sources/<int:sid>/aiwords")
-    def source_aiwords(sid):
-        b = request.get_json(force=True) or {}
-        if b.get("reset"):
-            aiwords.forget(db, sid)
-        elif b.get("word"):
-            aiwords.set_off(db, sid, str(b["word"]), bool(b.get("off")), bool(b.get("all")))
-        return jsonify({"ok": True})
-
-    def _source_kw(sid, row):
-        """원본의 네이버 연관 키워드에서 온 새 단어 (재조합에 쓰는 것 / 빠진 이유)."""
-        cfg = config.load()
-        lex = lexicon.get(db)
-        src = db.one("SELECT id, name, kw_at FROM sources WHERE id=?", (sid,))
-        _, used = keywords.words_for(db, [{**src, "data": None, "_row": row}], {**cfg, "use_naver_keywords": True},
-                                     lex)[sid]
-        toks = keywords.head_tokens(src["name"], int(cfg.get("core_scan_words") or 5), lex)
-        off = {r["word"] for r in db.q(f"SELECT word FROM kw_off WHERE core IN ('', {','.join('?' * len(toks))})", toks)} \
-            if toks else {r["word"] for r in db.q("SELECT word FROM kw_off WHERE core=''")}
-        words = []
-        for r in db.q("SELECT word, malls FROM source_kw WHERE source_id=? ORDER BY malls DESC", (sid,)):
-            why = ""
-            if r["word"] not in used:
-                if r["word"] in off:
-                    why = "끈 단어"
-                elif not lex.ok_new_word(r["word"]):
-                    why = "상표 단어" if lex.mark_of(r["word"]) else "금지 단어"
-                elif lexicon.attrs_in(r["word"], lex):
-                    why = "원본에 없는 속성"
-                else:
-                    why = "순위 밖"
-            words.append({**r, "used": r["word"] in used, "why": why})
-        return {"tokens": toks, "collected_at": src["kw_at"], "words": words, "has_key": keywords.has_keys(cfg)}
-
-    @app.post("/api/sources/<int:sid>/core")
-    def source_core(sid):
-        """핵심 키워드 직접 정하기 → 이 원본에 쓰고, 단어를 기억해 같은 단어가 나오는 다른 원본에도 씀."""
-        core = (body().get("core") or "").strip()
-        old = db.one("SELECT core_kw FROM sources WHERE id=?", (sid,))
-        db.x("UPDATE sources SET core_kw=?, core_manual=?, kw_at=NULL WHERE id=?", (core, 1 if core else 0, sid))
-        if core:
-            keywords.learn_core(db, core, other=(old or {}).get("core_kw"))
-        return jsonify({"ok": True})
 
     @app.post("/api/sources/import")
     def import_sources():
@@ -1610,17 +1547,11 @@ def create_app(db=None):
         if not ids:
             return fail("대상 상품이 없습니다.")
         per = max(1, min(int(b.get("per_source") or 5), 100))
-        method = b.get("method")
+        if not config.load().get("anthropic_api_key") and os.environ.get("UPLOADER_FAKE_API") != "1":
+            return fail("설정 → AI 상품명에서 Anthropic API 키를 먼저 넣어 주세요.")
         try:
-            if method == "ai":
-                cfg = config.load()
-                if not cfg.get("anthropic_api_key") and os.environ.get("UPLOADER_FAKE_API") != "1":
-                    return fail("설정 → AI 상품명에서 Anthropic API 키를 먼저 넣어 주세요.")
-                tid = tasks.start("names", f"AI 상품명 · {len(ids):,}개 상품",
-                                  lambda **kw: inventory.generate_ai(db, ids, per, **kw))
-            else:
-                tid = tasks.start("names", f"재조합 상품명 · {len(ids):,}개 상품",
-                                  lambda **kw: inventory.generate_recombine(db, ids, per, **kw))
+            tid = tasks.start("names", f"AI 상품명 · {len(ids):,}개 상품",
+                              lambda **kw: inventory.generate_ai(db, ids, per, **kw))
         except RuntimeError as e:
             return fail(str(e))
         return jsonify({"task": tid, "count": len(ids)})
@@ -2582,20 +2513,18 @@ def create_app(db=None):
                 return fail(str(e))
             return jsonify({"task": tid})
         if method == "ctx":
-            fb = False
             try:
                 tid = tasks.start("rename", f"상품명 바꾸기(AI 키워드) · 복사본 {len(ids):,}건",
-                                  lambda **kw: inventory.rename_ctx(db, ids, fb, redo=bool(b.get("redo", False)),
+                                  lambda **kw: inventory.rename_ctx(db, ids, redo=bool(b.get("redo", False)),
                                                                     mark_mode=b.get("mark_mode"), **kw))
             except RuntimeError as e:
                 return fail(str(e))
             return jsonify({"task": tid})
         if method == "ai" and not config.load().get("anthropic_api_key") and os.environ.get("UPLOADER_FAKE_API") != "1":
             return fail("설정 → AI 상품명에서 Anthropic API 키를 먼저 넣어 주세요.")
-        label = {"ai": "AI로 짓기"}[method]
         try:
-            tid = tasks.start("rename", f"상품명 바꾸기({label}) · 복사본 {len(ids):,}건",
-                              lambda **kw: inventory.rename_listings(db, ids, method, **kw))
+            tid = tasks.start("rename", f"상품명 바꾸기(AI로 짓기) · 복사본 {len(ids):,}건",
+                              lambda **kw: inventory.rename_listings(db, ids, **kw))
         except RuntimeError as e:
             return fail(str(e))
         return jsonify({"task": tid})
@@ -2646,7 +2575,7 @@ def create_app(db=None):
         n, still = orders.set_manual_lock(db, ids, bool(b.get("lock")))
         return jsonify({"count": n, "still_locked": still})
 
-    # ── 단어 사전 (재조합 새 단어, 금지 단어)
+    # ── 단어 사전 (금지 단어·일반명사 묶음·속성 단어)
 
     @app.get("/api/lexicon")
     def lexicon_get():
@@ -2655,52 +2584,8 @@ def create_app(db=None):
     @app.post("/api/lexicon")
     def lexicon_save():
         b = body()
-        lexicon.save_text(db, b.get("groups", ""), b.get("blocked", ""), b.get("opendict"), b.get("attrs"))
+        lexicon.save_text(db, b.get("groups", ""), b.get("blocked", ""), b.get("attrs"))
         return jsonify(lexicon.export_text(db))
-
-    @app.post("/api/lexicon/preview")
-    def lexicon_preview():
-        """재조합 미리보기: 상품명(또는 원본 번호)으로 이름 몇 개를 만들어 본다. 저장하지 않음."""
-        from . import namegen
-        b = body()
-        name, category = (b.get("name") or "").strip(), (b.get("category") or "").strip()
-        cfg = config.load()
-        lex = lexicon.get(db)
-        kw, kw_error, kw_state = [], None, "off"
-        if b.get("source_id"):
-            sid = int(b["source_id"])
-            if keywords.has_keys(cfg) and cfg.get("use_naver_keywords", True):
-                kw_error, _ = keywords.ensure_collected(db, cfg, [sid])  # 아직 안 모았으면 지금 네이버에서
-            src = db.one("SELECT id, name, category, core_kw, kw_at, data FROM sources WHERE id=?", (sid,))
-            if src:
-                name, category = src["name"], src["category"]
-                _, kw = keywords.words_for(db, [src], cfg, lex)[src["id"]]
-                kw_state = "ok" if src["kw_at"] else ("error" if kw_error else "nokey")
-        elif name and keywords.has_keys(cfg) and cfg.get("use_naver_keywords", True):
-            try:
-                kw = keywords.words_for_name(db, cfg, name, lex)
-                kw_state = "ok"
-            except Exception as e:  # noqa: BLE001
-                kw_error, kw_state = str(e)[:300], "error"
-        if not keywords.has_keys(cfg):
-            kw_state = "nokey"
-        if not name:
-            return fail("상품명을 넣어 주세요.")
-        lex = lexicon.get(db)  # 키워드를 모으며 사전이 다시 읽혔을 수 있음
-        out = namegen.recombine(name, int(b.get("count") or 5), set(), [name], cfg, seed=f"preview:{time.time()}",
-                                lex=lex, category=category, kw_words=kw)
-        orig = name.split()
-        detail = namegen.new_word_detail(name, cfg, lex, category, kw)
-        return jsonify({
-            "original": name, "category": category, "original_len": len(name),
-            "candidates": [w for w, _, _, _ in detail],
-            "sources": [{"word": w, "from": o, "rank": pr} for w, _, pr, o in detail],
-            "new_min": int(cfg.get("recombine_new_min") or 0), "new_max": int(cfg.get("recombine_new_max") or 0),
-            "original_repeat": lexicon.repeated_word(orig, lex, int(cfg.get("max_word_repeat") or 2)),
-            "kw_state": kw_state, "kw_error": kw_error, "kw_count": len(kw),
-            "marks": [{"word": w, "verdict": v} for w, v in lexicon.marks_in(name, lex)],
-            "names": [{"name": n, "len": len(n), "new": [w for w in n.split() if w not in orig]} for n in out],
-        })
 
     @app.post("/api/lexicon/dictfolder")
     def lexicon_dictfolder():
@@ -2712,7 +2597,7 @@ def create_app(db=None):
 
     @app.post("/api/lexicon/dictfile")
     def lexicon_dictfile():
-        """우리말샘·표준국어대사전 '사전 내려받기' 파일 (zip / xml / json)."""
+        """국어사전 '사전 내려받기' 파일 (zip / xml / json)."""
         f = request.files.get("file")
         if not f or not f.filename:
             return fail("파일을 골라 주세요.")
@@ -2733,15 +2618,6 @@ def create_app(db=None):
             os.remove(path)
             return fail(str(e))
 
-    @app.post("/api/lexicon/fetch")
-    def lexicon_fetch():
-        cfg = config.load()
-        try:
-            tid = tasks.start("lexicon", "우리말샘에서 유의어 받기", lambda **kw: lexicon.fetch_opendict(db, cfg, **kw))
-        except RuntimeError as e:
-            return fail(str(e))
-        return jsonify({"task": tid})
-
     # ── 상표 확인 (키프리스)
 
     @app.get("/api/trademark")
@@ -2760,7 +2636,6 @@ def create_app(db=None):
             "in_dict": db.one("SELECT COUNT(*) AS n FROM word_dict WHERE in_dict=1")["n"],
             "todo": len(kipris.words_to_check(db, "all", 10 ** 6)),
             "has_key": bool(cfg.get("kipris_key")) or fake,
-            "has_opendict": bool(cfg.get("opendict_key")) or bool(dict_words),
             "rows": rows,
         })
 
@@ -2768,7 +2643,7 @@ def create_app(db=None):
     def trademark_check():
         from . import kipris
         b = body()
-        scope = b.get("scope") if b.get("scope") in ("original", "keywords", "names", "all") else "all"
+        scope = b.get("scope") if b.get("scope") in ("original", "names", "all") else "all"
         cfg = config.load()
         if not cfg.get("kipris_key") and os.environ.get("UPLOADER_FAKE_API") != "1":
             return fail("설정 → 상표 확인에 키프리스(KIPRIS Plus) 키를 먼저 넣어 주세요.")
@@ -2986,83 +2861,6 @@ def create_app(db=None):
             hdr.update({"X-WM-Area": f"{x0},{y0},{sw},{sh}", "X-WM-Size": f"{im.width},{im.height}",
                         "Access-Control-Expose-Headers": "X-WM-Area, X-WM-Size"})
         return Response(out, mimetype="image/jpeg", headers=hdr)
-
-    # ── 네이버 키워드
-
-    @app.get("/api/keywords")
-    def keywords_list():
-        """상품명 속 단어별로 받아 둔 연관 키워드 → 새 단어 후보 (끈 단어·사전에 없는 말·속성 표시)."""
-        a = request.args
-        cfg = config.load()
-        lex = lexicon.get(db)
-        page, size = int(a.get("page", 0)), 30
-        q = (a.get("q") or "").strip()
-        where, args = "WHERE query LIKE 'rel:%'", []
-        if q:
-            where += " AND query LIKE ?"
-            args.append(f"rel:%{q}%")
-        total = db.one(f"SELECT COUNT(*) AS n FROM kw_query {where}", args)["n"]
-        rows = db.q(f"SELECT query, data, fetched_at FROM kw_query {where} ORDER BY fetched_at DESC LIMIT ? OFFSET ?",
-                    args + [size, page * size])
-        off = {}
-        for r in db.q("SELECT core, word FROM kw_off"):
-            off.setdefault(r["core"], set()).add(r["word"])
-        tokens = []
-        for r in rows:
-            t = r["query"][4:]
-            cand = keywords.token_words(t, keywords._unpack(r["data"]), cfg, lex)
-            ws = list(cand)
-            known = {x["word"]: x["in_dict"] for x in db.q(
-                f"SELECT word, in_dict FROM word_dict WHERE word IN ({','.join('?' * len(ws))})", ws)} if ws else {}
-            dict_words = {w for g in lex.syn.values() for w in g} | set(lex.syn) | lex.attrs
-            dead = off.get("", set()) | off.get(t, set())
-            words = []
-            for w, (v, kind) in sorted(cand.items(), key=lambda x: -x[1][0])[:40]:
-                in_dict = True if w in dict_words else (None if w not in known else bool(known[w]))
-                words.append({"word": w, "n": 0, "malls": v, "kind": kind, "off": w in dead,
-                              "all_off": w in off.get("", set()), "attr": bool(lexicon.attrs_in(w, lex)),
-                              "bad": "" if lex.ok_new_word(w) else ("상표" if lex.mark_of(w) else "금지"),
-                              "nodict": cfg.get("kw_dict_only", True) and in_dict is False})
-            tokens.append({"core": t, "n": len(words), "words": words, "fetched_at": r["fetched_at"]})
-        st = db.one("SELECT COUNT(*) AS total, SUM(kw_at IS NOT NULL) AS done FROM sources WHERE valid=1")
-        return jsonify({
-            "cores": tokens, "total": total, "page": page, "size": size,
-            "stats": {"sources": st["total"] or 0, "done": st["done"] or 0,
-                      "queries": db.one("SELECT COUNT(*) AS n FROM kw_query WHERE query LIKE 'rel:%'")["n"],
-                      "words": db.one("SELECT COUNT(DISTINCT word) AS n FROM source_kw")["n"],
-                      "volumes": db.one("SELECT COUNT(*) AS n FROM kw_volume")["n"]},
-            "has_key": keywords.has_keys(cfg), "has_searchad": keywords.has_keys(cfg),
-            "enabled": bool(cfg.get("use_naver_keywords", True)),
-        })
-
-    @app.post("/api/keywords/collect")
-    def keywords_collect():
-        b = body()
-        cfg = config.load()
-        ids = None
-        if b.get("filter"):
-            ids = inventory.source_ids(db, {**_filter_from(b["filter"]), "status": b["filter"].get("status") or "valid"})
-            if not ids:
-                return fail("대상 상품이 없습니다.")
-        elif b.get("source_id"):
-            ids = [int(b["source_id"])]
-        try:
-            tid = tasks.start("keywords", "네이버 키워드 모으기", lambda **kw: keywords.collect(db, cfg, ids, **kw))
-        except RuntimeError as e:
-            return fail(str(e))
-        return jsonify({"task": tid})
-
-    @app.post("/api/keywords/off")
-    def keywords_off():
-        b = body()
-        word, core = (b.get("word") or "").strip(), "" if b.get("all") else (b.get("core") or "").strip()
-        if not word:
-            return fail("단어가 없습니다.")
-        if b.get("off"):
-            db.x("INSERT OR IGNORE INTO kw_off(core, word) VALUES(?,?)", (core, word))
-        else:
-            db.x("DELETE FROM kw_off WHERE word=? AND (core=? OR ?)", (word, core, 1 if b.get("all") else 0))
-        return jsonify({"ok": True})
 
     @app.get("/api/orders/list")
     def order_rows():

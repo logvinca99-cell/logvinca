@@ -61,44 +61,8 @@ DEFAULTS = {
     "price_round": 100,
 
     # ── 상품명
-    # 원본 상품명을 그대로 쓰는 것도 허용할지 (원본 스토어와 이름이 같아짐)
-    # 재조합: 이름 후보가 모자라면 계획 만들 때 자동으로 만든다
-    "auto_recombine": True,
     "name_max_len": 50,
-    # 재조합에 상품태그 단어를 섞을지 (엑셀 태그가 상품과 안 맞는 경우가 있어 기본 꺼짐)
-    "recombine_use_tags": False,
-    # 재조합: 원본의 앞 몇 단어를 그대로 맨 앞에 고정할지
-    "recombine_fixed_prefix": 3,
-    # 재조합: 유의어를 덧붙이지 않고 원래 단어 자리에 바꿔 넣는 비율 (0~1)
-    "recombine_replace_ratio": 0.4,
-    # 재조합 때 새로 넣을 단어 수 (단어 사전의 유의어·카테고리 단어, 한글 일반명사만)
-    "recombine_new_min": 1,
-    "recombine_new_max": 2,
-    # 남는 칸을 최대 글자 수까지 채움 (노출에 유리)
-    "recombine_fill": True,
-    # 카테고리 이름의 단어를 새 단어로 쓸지
-    "use_category_words": False,
-    # 한 상품명 안에서 같은 단어를 몇 번까지 허용할지 (다른 단어 안에 들어간 것도 셈)
-    "max_word_repeat": 2,
-    # 우리말샘 오픈 API 키 (opendict.korean.go.kr, 무료) — 단어 사전에서 유의어 받기
-    "opendict_key": "",
-    "opendict_daily_limit": 1000,
-    # 같은 원본의 다른 이름과 단어가 이만큼 이상 겹치면 너무 비슷하다고 보고 버림 (0~1)
-    "recombine_max_overlap": 0.85,
-    # 네이버 키워드 (검색광고 API, searchad.naver.com → 도구 → API 사용 관리, 무료)
-    #   핵심 키워드 = 앞 5단어 중 검색량이 가장 큰 단어, 새 단어 = 핵심 키워드 연관 키워드에서 핵심을 뺀 말
-    "use_naver_keywords": True,
-    "searchad_customer_id": "",
-    "searchad_api_key": "",
-    "searchad_secret": "",
-    "kw_daily_limit": 1000,          # 한 번에 부를 API 횟수 (같은 핵심 키워드는 저장한 결과 재사용)
-    "kw_min_volume": 30,             # 연관 키워드 월간 검색량이 이만큼 이상인 것만
-    "kw_dict_only": True,            # 국어사전에 있는 말만 (브랜드·고유명사 거르기, 우리말샘 API·사전 파일)
-    "kw_related_max": 200,           # 핵심 키워드마다 볼 연관 키워드 수
-    "kw_refresh_days": 60,           # 이만큼 지나면 다시 모음
-    "kw_max_words": 15,              # 원본 하나에 넘길 단어 수
-    "core_scan_words": 5,            # 핵심 키워드를 찾을 앞 단어 수
-    # 키프리스(KIPRIS Plus) 상표 확인 키 (plus.kipris.or.kr) — 상표로 등록된 단어는 새 단어로 쓰지 않음
+    # 키프리스(KIPRIS Plus) 상표 확인 키 (plus.kipris.or.kr) — 상표로 등록된 단어는 상품명에 쓰지 않음
     "kipris_key": "",
     # 출원·공고 중(아직 등록 전)인 상표 단어도 쓰지 않을지
     "kipris_block_pending": True,
@@ -116,7 +80,7 @@ DEFAULTS = {
     "wm_font": "",                   # 글자 워터마크 글꼴 파일 (비우면 맑은 고딕 등)
 
     # ── 상품명 방식: 맥락 키워드 조립 (기본). [원본 앞 4단어] + [AI 맥락 키워드 최대 6개] + [원본 나머지 3~6개], 최대 name_max_len자
-    #    AI는 원본마다 한 번 '맥락 키워드'(장소·사람·용도·상황) 목록만 만든다. 키워드가 없는 원본만 예전 재조합(예비)
+    #    AI는 원본마다 한 번 '맥락 키워드'(장소·사람·용도·상황) 목록만 만든다. 키워드가 없는 원본은 '상품명 변경 필요'로 둠
     "ctx_head_n": 4,                 # 앞 고정 단어 수
     "ctx_ai_per_name": 6,            # 이름당 AI 키워드 (최대)
     "ctx_tail_min": 3,               # 원본 나머지 단어 (최소~최대)
@@ -128,14 +92,6 @@ DEFAULTS = {
     "ctx_mode": "instant",           # 키워드 받기 기본 방식: instant(즉시, 1~2분) / batch(일괄, 50% 할인, 몇 분~몇 시간)
     "krw_rate": 1330,                # 비용 안내 환율 (원/달러)
     "shuffle_fixed": 3,              # 셔플: 앞에서 고정할 단어 수 (기본값, 바꾸기 창에서 바꿀 수 있음)
-
-    # ── 재조합 새 단어 (AI): 원본마다 처음 한 번 AI에게 '넣어도 되는 단어'를 받아 저장, 이름 조립은 재조합이 함
-    "ai_words_enabled": True,
-    "ai_words_model": "claude-sonnet-5-5",
-    "ai_words_effort": "low",
-    "ai_words_per_call": 20,         # 한 번에 보낼 원본 수
-    "ai_words_max": 15,              # 원본 하나에 받을 단어 수 (대략)
-    "ai_bank_min": 8,                # 단어 은행에서 이만큼 찾으면 AI를 부르지 않음 (0이면 은행 안 씀)
 
     # ── AI 상품명 (Claude API)
     "anthropic_api_key": "",
@@ -171,7 +127,7 @@ DEFAULTS = {
     "extra": {},
 }
 
-SECRET_KEYS = ("anthropic_api_key", "opendict_key", "kipris_key", "searchad_secret")
+SECRET_KEYS = ("anthropic_api_key", "kipris_key")
 # 원본 하나를 올릴 수 있는 최대 스토어 수 (내린 것은 세지 않음) — AI 이름 A·B 두 개에 맞춰 고정 (설정에서 바꾸지 않음)
 MAX_COPIES = 2
 _lock = threading.Lock()
@@ -201,7 +157,16 @@ def migrate_legacy_data():
 
 REMOVED_KEYS = ("orders_auto_sync_minutes", "orders_auto_off_v1", "orders_initial_days", "orders_refresh_days", "refresh_new_name", "ctx_names_per_source", "phone_view", "phone_key", "price_jitter_pct", "price_jitter_min", "price_jitter_max", "use_original_name", "bait_enabled", "bait_pct",
                 "bait_price_pct", "bait_ratio", "gmail_user", "gmail_app_password", "mail_from", "mail_days", "mail_auto_minutes",
-                "max_copies", "name_method", "price_exact_v1", "ctx_kw_count", "ai_names_per_product")
+                "max_copies", "name_method", "price_exact_v1", "ctx_kw_count", "ai_names_per_product",
+                # 네이버 검색광고 키워드
+                "use_naver_keywords", "searchad_customer_id", "searchad_api_key", "searchad_secret", "kw_daily_limit", "kw_min_volume",
+                "kw_dict_only", "kw_related_max", "kw_refresh_days", "kw_max_words", "core_scan_words",
+                # 우리말샘 키
+                "opendict_key", "opendict_daily_limit",
+                # 예전 이름 조합 방식
+                "auto_recombine", "recombine_use_tags", "recombine_fixed_prefix", "recombine_replace_ratio", "recombine_new_min",
+                "recombine_new_max", "recombine_fill", "recombine_max_overlap", "use_category_words", "max_word_repeat",
+                "ai_words_enabled", "ai_words_model", "ai_words_effort", "ai_words_per_call", "ai_words_max", "ai_bank_min")
 
 
 def load():
@@ -209,14 +174,21 @@ def load():
     if os.path.exists(CONFIG_PATH):
         with open(CONFIG_PATH, encoding="utf-8") as f:
             saved = json.load(f)
-        if "kipris_block_pending" not in saved:
-            saved.pop("use_category_words", None)  # 이 버전부터 상품명에 카테고리를 쓰지 않음 (예전 설정도 끔)
         if saved.get("nv_reuse_hours") == 6 and "quota_auto_resume" not in saved:
             saved["nv_reuse_hours"] = 24   # 자동 네이버 상태 확인은 하루에 한 번이 기본 (예전 기본 6시간을 쓰던 설정도)
         if "ctx_mode_v2" not in saved:
             saved["ctx_mode"] = "instant"   # 키워드 받기 기본을 즉시로 (예전 기본 일괄은 결과가 늦게 와 헷갈림) — 설정에서 바꿈
-        for k in REMOVED_KEYS:   # 없앤 기능의 예전 설정
-            saved.pop(k, None)
+        dropped = [k for k in REMOVED_KEYS if k in saved]   # 없앤 기능의 예전 설정
+        for k in dropped:
+            saved.pop(k)
+        if dropped:   # 파일에서도 지움 (예전 키·비밀번호가 남지 않게)
+            try:
+                tmp = CONFIG_PATH + ".clean.tmp"
+                with open(tmp, "w", encoding="utf-8") as f:
+                    json.dump(saved, f, ensure_ascii=False, indent=2)
+                os.replace(tmp, CONFIG_PATH)
+            except OSError:
+                pass
         cfg.update(saved)
     cfg["customs_tax_type"] = customs_code(cfg.get("customs_tax_type"))
     if cfg.get("option_table_style") not in ("strong", "basic", "a", "c", "d", "e", "f", "g", "h", "i"):
