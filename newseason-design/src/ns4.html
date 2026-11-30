@@ -7,7 +7,7 @@ if(V==='A'){
  if(P==='top') h=`<div class="corner l sy">NEW<br>SEASON</div><div class="corner r sy">SELECT<br>STORE</div>
  <div class="huge gs" style="top:120px;font-size:292px">뉴시즌</div>
  <div style="position:absolute;left:0;right:0;top:400px;text-align:center" class="sy"><span style="font-size:24px;letter-spacing:.5em;padding-left:.5em">NEW · SEASON</span></div>
- <div class="strip" style="bottom:0;height:150px;flex-direction:column;gap:6px"><span style="font-size:22px;font-weight:700;color:#BDBDBD">주문 후 준비되어 발송되는 상품으로</span><b style="font-size:38px;font-weight:900">받아보시기까지 <span style="color:#1FCB5F">약 2주</span> 소요됩니다</b></div>`;
+ <div class="strip" style="bottom:0;height:150px;flex-direction:column;gap:6px"><span style="font-size:22px;font-weight:700;color:#BDBDBD">DELIVERY</span><b style="font-size:44px;font-weight:900">배송기간 <span style="color:#1FCB5F">약 2주</span></b></div>`;
  else h=`<div class="corner l sy" style="top:40px;left:60px">NEW<br>SEASON</div><div class="corner r sy" style="top:40px;right:60px">STORE<br>EVENT</div>
  <div class="huge gs" style="top:58px;font-size:214px">3,000원</div>
  <div class="strip" style="bottom:0;height:110px"><b style="font-size:32px;font-weight:900">알림받기 + 리뷰로 최대 <span style="color:#1FCB5F">3,000원</span> 혜택</b><span style="font-size:24px;font-weight:700;color:#BDBDBD">알림받기 1,000원 · 리뷰 최대 2,000원</span></div>`;
@@ -16,8 +16,8 @@ if(V==='B'){
  const tw=P==='top'?430:520, th=P==='top'?520:360, ty=P==='top'?60:16;
  const body=P==='top'?`<div class="sy" style="margin-top:96px;font-size:15px;letter-spacing:.32em;color:#5E7A6C">SEASON 01 · NEW ARRIVAL</div>
   <div class="bg" style="margin-top:16px;font-size:96px;line-height:1">뉴시즌</div><div class="br" style="margin-top:12px;font-size:30px;letter-spacing:.06em">NEW SEASON</div>
-  <div class="dash" style="margin:26px 0 22px"></div><div class="dg" style="font-size:46px;line-height:.9;color:#3D5A4C">주문 후 준비되어 발송되는 상품</div>
-  <div style="margin-top:10px;font-size:34px;font-weight:900">받아보시기까지 <span style="background:#0E4D35;color:#fff;padding:0 .25em;border-radius:6px">약 2주</span></div>
+  <div class="dash" style="margin:26px 0 22px"></div><div class="dg" style="font-size:46px;line-height:.9;color:#3D5A4C">재고 없이, 주문받고 준비합니다</div>
+  <div style="margin-top:10px;font-size:34px;font-weight:900">DELIVERY · <span style="background:#0E4D35;color:#fff;padding:0 .25em;border-radius:6px">약 2주</span></div>
   <div class="bar" style="margin-top:26px"></div>`:
   `<div class="sy" style="margin-top:62px;font-size:14px;letter-spacing:.32em;color:#5E7A6C">NEW SEASON · STORE EVENT</div>
   <div class="dg" style="margin-top:6px;font-size:44px;line-height:.9;color:#3D5A4C">알림받기 + 리뷰로</div>
@@ -30,7 +30,7 @@ if(V==='C'){
  const th=P==='top'?78:70;
  h=`<div class="tape g ab" style="--th:${th}px">${tapeTxt('NEW SEASON ✦ 뉴시즌 ✦ ')}</div><div class="tape k ab" style="--th:${th}px">${tapeTxt('NEW SEASON ✦ 뉴시즌 ✦ ')}</div>`;
  h+=P==='top'?`<div class="center" style="padding:30px 46px;border:4px solid #0B0B0B;border-radius:6px"><div class="ab" style="font-size:66px;letter-spacing:.02em;line-height:1">NEW SEASON</div><div class="gs" style="font-size:40px;margin-top:10px">뉴시즌</div></div>
- <div style="position:absolute;left:0;right:0;bottom:0;height:120px;background:#0B0B0B;color:#fff;display:flex;align-items:center;justify-content:center;z-index:6;font-size:32px;font-weight:900">받아보시기까지&nbsp;<span style="color:#1FCB5F">약 2주</span>&nbsp;소요됩니다</div>`:
+ <div style="position:absolute;left:0;right:0;bottom:0;height:120px;background:#0B0B0B;color:#fff;display:flex;align-items:center;justify-content:center;z-index:6;font-size:32px;font-weight:900"><span class="ab" style="color:#1FCB5F;letter-spacing:.04em">2 WEEKS DELIVERY</span>&nbsp;&nbsp;·&nbsp;&nbsp;도착까지 평균 2주</div>`:
  `<div class="center" style="padding:22px 56px;border:4px solid #0B0B0B;border-radius:6px"><div style="font-size:26px;font-weight:800">알림받기 + 리뷰로</div><div class="gs" style="font-size:84px;line-height:1.1">최대 3,000원 혜택</div><div style="font-size:20px;font-weight:800;margin-top:6px">알림받기 1,000원 할인 · 리뷰 적립 최대 2,000원</div></div>`;
 }
 document.body.innerHTML+=h+'<div class="grain"></div>';
