@@ -75,6 +75,7 @@ App.page("listings", {
       <div class="run-others" id="l-run-others" hidden></div>
       <div id="l-sales-warn"></div>
       <div id="l-stop"></div>
+      <div id="l-gone"></div>
       <div id="l-left"></div>
       <div id="l-push"></div>
       <div id="l-pchk"></div>
@@ -215,6 +216,7 @@ App.page("listings", {
       });
     }).catch(() => {});
     App.api(`/api/listings/stopped?store_id=${this.f.store_id}`).then((p) => this.paintStopped(p)).catch(() => {});
+    App.api(`/api/listings/gone?store_id=${this.f.store_id}`).then((p) => this.paintGone(p)).catch(() => {});   // 판매자센터에서 지워진 상품
     App.api(`/api/listings/leftover?store_id=${this.f.store_id}`).then((p) => {   // 남아 있는 예전 상품 ([네이버 상태 확인]에서 찾음)
       const box = $("#l-left");
       if (!box) return;
@@ -931,6 +933,93 @@ App.page("listings", {
         App.run = await App.api("/api/run"); this.renderRun(App.run); App.renderSideRun();
       } catch (e) { App.toast(e.message, true); }
       this.load();
+    });
+  },
+
+  /* 판매자센터에서 지워진 상품 알림 (남아 있는 예전 상품과 다름: 이쪽은 업스타는 판매 중인데 네이버에 없음) */
+  paintGone(p) {
+    const box = $("#l-gone");
+    if (!box) return;
+    const stale = p.hours != null && p.hours > (p.reuse_hours || 24);
+    if (!setHtml(box, p.n ? `<div class="notice warn gone-band" style="margin-bottom:10px"><b>판매자센터에서 지워진 상품 ${num(p.n)}건</b> —
+      업스타는 판매 중으로 알고 있지만 네이버 스토어에는 없습니다${p.locked ? ` (그중 잠김 ${num(p.locked)}건)` : ""}.
+      <span class="${stale ? "c-warn" : "muted"} small">마지막 상태 확인 ${esc(p.ago)}${stale ? " — 오래됐으니 [네이버 상태 확인]을 다시 누른 뒤 정리하세요" : ""}</span>
+      <button class="btn tiny primary" id="l-gone-go">보기</button></div>` : "")) return;
+    $("#l-gone-go")?.addEventListener("click", () => this.gone(p));
+  },
+
+  /* 판매자센터에서 지워진 상품 목록 → [내림으로 정리] · [업스타에서 삭제] · [원본까지 삭제] (고른 것만, 각각 2차 확인. 자동으로 하지 않음) */
+  gone(p) {
+    const sid = +this.f.store_id;
+    const rows = p.rows || [];
+    const row = (r) => `<tr><td><input type="checkbox" class="gn-ck" value="${r.id}" data-locked="${r.locked ? 1 : 0}" checked></td>
+      <td class="lo-name" title="${esc(r.name)}">${esc(r.name)}</td>
+      <td class="nowrap"><b>${esc(r.channel_no)}</b><div class="muted small">원 ${esc(r.origin_no)}</div></td>
+      <td class="small">${esc(r.seller_code || "")}</td>
+      <td class="small nowrap">${esc(r.nv_ago || "")}</td>
+      <td class="small">${r.locked ? `<span class="flag warn" title="${esc(r.lock_note || "")}">잠김</span>` : ""}</td></tr>`;
+    const picked = () => [...document.querySelectorAll(".gn-ck:checked")];
+    const ids = () => picked().map((x) => +x.value);
+    const nLocked = () => picked().filter((x) => x.dataset.locked === "1").length;
+    let pv = null, pvKey = "";
+    const loadPv = async () => {   // 원본까지 삭제 미리 보기 (고른 것이 바뀌면 다시)
+      const key = ids().join(",");
+      if (key === pvKey) return;
+      pvKey = key; pv = null;
+      if (!key) return;
+      try {
+        const r = await App.api("/api/listings/gone_action", { json: { store_id: sid, action: "drop_preview", ids: ids() } });
+        if (pvKey === key) pv = r;
+      } catch (e) { /* 미리 보기 실패 — 확인 글은 일반 안내로 */ }
+    };
+    const need = () => (ids().length ? "" : "고른 상품이 없습니다.");
+    const done = (msg) => { App.toast(msg); App.refreshState(); this.load(); };
+    App.openModal({
+      title: `판매자센터에서 지워진 상품 ${num(rows.length)}건`, wide: true,
+      body: (b) => {
+        b.innerHTML = `<p class="small">업스타는 <b>판매 중</b>으로 알고 있는데 [네이버 상태 확인]에서 <b>네이버 스토어에 없거나 '삭제'</b>로 나온 상품입니다 (판매자센터에서 직접 지운 것).
+          판매중지·판매금지는 여기 없습니다. <b>누를 때만</b> 바꿉니다 — 자동으로 바꾸지 않습니다.</p>
+          <div class="lo-wrap"><table class="grid lo-table"><thead><tr><th><input type="checkbox" id="gn-all" checked title="모두 고르기"></th><th>상품명</th><th>상품번호(채널)</th><th>관리코드</th><th>마지막 상태 확인</th><th>잠김</th></tr></thead>
+          <tbody>${rows.map(row).join("")}</tbody></table></div>
+          <ul class="small" style="margin:8px 0 0;padding-left:18px">
+            <li><b>내림으로 정리</b>: 판매자센터에서 지운 그대로 '내림'으로 — 지난 회차 기록에 남고 남은 자리가 늘며, [다시 올리기]로 올릴 수 있습니다 (네이버에는 안 보냄)</li>
+            <li><b>업스타에서 삭제</b>: 내림으로 정리한 뒤 복사본을 휴지통으로 (네이버에는 안 보냄, 휴지통에서 되살릴 수 있음)</li>
+            <li><b>원본까지 삭제</b>: 그 원본과 모든 스토어 복사본 삭제 — <b>다른 스토어에서 판매 중인 복사본은 네이버에서 내립니다</b> (판매 이력 확인·잠금 보호·시간당 한도 멈춤 그대로)</li></ul>
+          <label class="check" style="margin-top:6px" data-noconfirm><input type="checkbox" id="gn-locked"><span>업스타에서 삭제할 때 <b>잠긴(판매 이력) 상품도</b> 함께 <span class="muted small">— 끄면 잠긴 것은 남깁니다 (기본)</span></span></label>`;
+        $("#gn-all", b).addEventListener("change", (e) => { b.querySelectorAll(".gn-ck").forEach((x) => { x.checked = e.target.checked; }); loadPv(); });
+        b.querySelectorAll(".gn-ck").forEach((x) => x.addEventListener("change", loadPv));
+        loadPv();
+      },
+      buttons: [{ label: "닫기" },
+        { label: "원본까지 삭제", danger: true, validate: need,
+          confirm: () => (pv ? `고른 ${num(ids().length)}건의 원본 ${num(pv.sources)}개와 그 원본의 모든 스토어 복사본을 지웁니다. `
+            + `다른 스토어 판매 중 ${num(pv.other_live)}건도 네이버에서 내림${pv.stores.length ? ` (${pv.stores.join(", ")})` : ""}, 잠긴 ${num(pv.locked)}건은 남김`
+            + `${pv.locked ? " (잠긴 줄이 있는 원본도 남김)" : ""}. 다 내려가면 원본도 휴지통으로.`
+            : `고른 ${num(ids().length)}건의 원본과 그 원본의 모든 스토어 복사본을 지웁니다 (다른 스토어 판매 중인 것은 네이버에서 내림, 잠긴 것은 남김).`),
+          onClick: async () => {
+            const r = await App.api("/api/listings/gone_action", { json: { store_id: sid, action: "drop", ids: ids() } });
+            done(`내림으로 정리 ${num(r.tidied)}건 · 원본 ${num(r.trashed)}개 휴지통으로`
+              + (r.dropping ? ` · 다른 스토어 판매 중 ${num(r.dropping)}건 ${r.started ? "네이버에서 내리는 중 (다 내리면 원본도 휴지통으로)" : "내리기 대기"}` : "")
+              + (r.kept_sold ? ` · 잠긴 줄이 있는 원본 ${num(r.kept_sold)}개는 남김` : "") + (r.busy ? ` · 처리 중 ${num(r.busy)}건은 끝난 뒤 이어서` : "")
+              + (r.error ? ` · ${r.error}` : ""));
+            if (r.started) App.renderSideRun?.();
+          } },
+        { label: "업스타에서 삭제", danger: true, validate: need,
+          confirm: () => {
+            const inc = $("#gn-locked")?.checked, m = nLocked();
+            return `고른 ${num(ids().length)}건을 내림으로 정리한 뒤 업스타에서 휴지통으로 옮깁니다 (네이버에는 안 보냄).`
+              + (m ? (inc ? ` 잠긴(판매 이력) ${num(m)}건도 함께 지웁니다.` : ` 잠긴(판매 이력) ${num(m)}건은 빼고 남깁니다.`) : "");
+          },
+          onClick: async () => {
+            const r = await App.api("/api/listings/gone_action", { json: { store_id: sid, action: "remove", ids: ids(), include_locked: !!$("#gn-locked")?.checked } });
+            done(`업스타에서 삭제 ${num(r.moved)}건 (휴지통)` + (r.skipped_locked ? ` · 잠긴 ${num(r.skipped_locked)}건은 남김` : ""));
+          } },
+        { label: "내림으로 정리", primary: true, validate: need,
+          confirm: () => `고른 ${num(ids().length)}건을 '내림'으로 바꿉니다 — 지난 회차 기록에 남고 남은 자리가 늘며 다시 올리기로 올릴 수 있습니다 (네이버에는 안 보냄 — 이미 판매자센터에서 지움).`,
+          onClick: async () => {
+            const r = await App.api("/api/listings/gone_action", { json: { store_id: sid, action: "tidy", ids: ids() } });
+            done(`내림으로 정리 ${num(r.tidied)}건 — 다시 올리기로 올릴 수 있습니다`);
+          } }],
     });
   },
 

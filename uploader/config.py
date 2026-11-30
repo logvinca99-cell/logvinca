@@ -171,6 +171,10 @@ DEFAULTS = {
     "workers_per_store": 2,
     "max_parallel_stores": 33,
     "delay_sec": 0.3,
+    # 내리기만 하는 건: 이미지 준비 없이 바로 지우기를 스토어마다 이만큼 함께 (1~8), 초당 이만큼까지 보냄
+    # (네이버가 초당 한도로 잠시 거절하면 그 스토어는 자동으로 느리게 · 시간당 한도에 걸리면 그 스토어는 멈춤 그대로)
+    "delete_workers": 5,
+    "delete_rps": 6,
 
     "extra": {},
 }

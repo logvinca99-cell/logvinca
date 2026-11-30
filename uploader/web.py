@@ -12,7 +12,7 @@ import uuid
 from flask import Flask, Response, jsonify, request, send_from_directory
 
 from . import custom
-from . import VERSION, activity, adopt, aiwords, baseprice, bulkedit, srcedit, chem, chrome, clean, eye, excel, mail, nvstate, srctags, ctxkw, templates, trash, config, convert, engine, inventory, keywords, lexicon, naver, optimage, orders, videocheck, watermark
+from . import VERSION, activity, adopt, aiwords, baseprice, bulkedit, srcedit, chem, chrome, clean, eye, excel, mail, nvgone, nvstate, srctags, ctxkw, templates, trash, config, convert, engine, inventory, keywords, lexicon, naver, optimage, orders, videocheck, watermark
 from .db import DB
 from .tasks import Tasks
 
@@ -700,9 +700,9 @@ def create_app(db=None):
     @app.post("/api/settings")
     def save_settings():
         v = body()
-        ints = ("recombine_fixed_prefix", "recombine_new_min", "recombine_new_max", "max_word_repeat", "opendict_daily_limit", "kipris_limit", "kw_daily_limit", "kw_min_volume", "kw_related_max", "kw_refresh_days", "kw_max_words", "core_scan_words", "mail_days", "mail_auto_minutes", "max_copies", "return_fee", "exchange_fee", "workers_per_store", "max_parallel_stores", "price_round",
+        ints = ("recombine_fixed_prefix", "recombine_new_min", "recombine_new_max", "max_word_repeat", "opendict_daily_limit", "kipris_limit", "kw_daily_limit", "kw_min_volume", "kw_related_max", "kw_refresh_days", "kw_max_words", "core_scan_words", "mail_days", "mail_auto_minutes", "max_copies", "return_fee", "exchange_fee", "workers_per_store", "delete_workers", "max_parallel_stores", "price_round",
                 "name_max_len", "ai_names_per_product", "ai_products_per_call", "ai_workers", "sales_valid_hours", "nv_reuse_hours")
-        floats = ("wm_size_pct", "wm_opacity", "wm_margin_pct", "recombine_replace_ratio", "delay_sec", "display_discount_pct", "recombine_max_overlap", "image_cache_gb")
+        floats = ("wm_size_pct", "wm_opacity", "wm_margin_pct", "recombine_replace_ratio", "delay_sec", "delete_rps", "display_discount_pct", "recombine_max_overlap", "image_cache_gb")
         for k in ints:
             if k in v:
                 v[k] = convert.to_int(v[k], config.DEFAULTS[k])
@@ -2247,6 +2247,8 @@ def create_app(db=None):
                 res["message"] += (f" · 남아 있는 예전 상품 {lo.get('old', 0):,}개"
                                    + (f" · 업스타가 모르는 업스타 코드 상품 {lo['unknown']:,}개" if lo.get("unknown") else "")
                                    + " (복사본 화면 위 알림)")
+            if res.get("gone"):
+                res["message"] += f" · 판매자센터에서 지워진 상품 {res['gone']:,}건 (복사본 화면 위 알림 [보기]에서 정리 — 자동으로 바꾸지 않음)"
             return res
         try:
             return jsonify({"task": tasks.start("nvcheck", f"네이버 상태 확인 · {st['name']}", job)})
@@ -2459,6 +2461,54 @@ def create_app(db=None):
         st = db.store(sid) or {}
         return jsonify({"rows": rows, "old": sum(r["kind"] == "old" for r in rows), "unknown": sum(r["kind"] == "unknown" for r in rows),
                         "checked_at": st.get("nv_checked_at")})
+
+    @app.get("/api/listings/gone")
+    def listings_gone():
+        """판매자센터에서 지워진 상품: 업스타는 판매 중인데 [네이버 상태 확인]에서 네이버에 없거나 '삭제'로 나온 복사본 (판매중지·판매금지 제외)."""
+        sid = int(request.args.get("store_id") or 0)
+        out = nvgone.summary(db, sid, runner.busy_ids())
+        cfg = config.load()
+        out["reuse_hours"] = float(cfg.get("nv_reuse_hours") if cfg.get("nv_reuse_hours") is not None else 24)
+        out["ago"] = nvstate.ago(out["checked_at"])
+        out["hours"] = (time.time() - float(out["checked_at"])) / 3600 if out["checked_at"] else None
+        for r in out["rows"]:
+            r["nv_ago"] = nvstate.ago(r["nv_at"])
+        return jsonify(out)
+
+    @app.post("/api/listings/gone_action")
+    def listings_gone_action():
+        """판매자센터에서 지워진 상품 정리 (사장님이 누를 때만). action: tidy(내림으로 정리) · remove(업스타에서 삭제)
+        · drop_preview / drop(원본까지 삭제 — 다른 스토어 판매 중 복사본은 네이버에서 내림). tidy·remove는 네이버에 보내지 않음."""
+        b = body()
+        sid = int(b.get("store_id") or 0)
+        if not db.store(sid):
+            return fail("스토어를 골라 주세요.")
+        busy = runner.busy_ids()
+        ids = [r["id"] for r in nvgone.rows(db, sid, busy)] if b.get("all") else [int(x) for x in b.get("ids") or []]
+        if not ids:
+            return fail("고른 상품이 없습니다.")
+        act = b.get("action")
+        if act == "tidy":
+            return jsonify(nvgone.tidy(db, sid, ids, busy))
+        if act == "remove":
+            t0 = _trash_top()
+            out = nvgone.remove(db, sid, ids, include_locked=bool(b.get("include_locked")), busy=busy)
+            return jsonify({**out, "trash_from": t0, "trash_to": _trash_top()})
+        if act == "drop_preview":
+            return jsonify(nvgone.drop_preview(db, sid, ids, busy))
+        if act == "drop":
+            t0 = _trash_top()
+            out = nvgone.drop(db, sid, ids, busy)
+            drop = out.pop("drop_scheduled")
+            out.update(trash_from=t0, trash_to=_trash_top(), dropping=len(drop), started=False)
+            if drop:   # 다른 스토어 판매 중 복사본 내리기 (판매 이력 확인·잠금·시간당 한도 멈춤은 엔진이 그대로)
+                try:
+                    runner.start({"ids": drop, "kinds": ["delete"]})
+                    out["started"] = True
+                except (RuntimeError, naver.ApiError) as e:
+                    out["error"] = str(e)
+            return jsonify(out)
+        return fail("알 수 없는 정리 방법입니다.")
 
     @app.post("/api/listings/leftover_delete")
     def listings_leftover_delete():

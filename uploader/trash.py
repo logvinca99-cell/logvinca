@@ -140,7 +140,7 @@ def trash_sources(db, ids, keep_naver=False):
     return st
 
 
-def trash_listings(db, ids, keep_naver=False):
+def trash_listings(db, ids, keep_naver=False, include_locked=False):
     """복사본을 휴지통으로 (아직 안 올린 것·내린 것만). 붙어 있던 이름은 원본의 안 쓴 후보로 돌아간다.
     keep_naver=True: 네이버에 올라가 있는 것도 이 프로그램에서만 뺀다 (네이버 상품은 그대로 — 내리지 않음). 처리 중인 것은 뺌."""
     from .inventory import release_name
@@ -152,8 +152,9 @@ def trash_listings(db, ids, keep_naver=False):
         rows = db.q(f"""SELECT l.id, l.source_id, l.origin_no, l.status, l.name, l.name_id, l.price, l.round, l.seller_code,
             l.registered_at, l.deleted_at, l.locked, t.name AS store, s.name AS source_name
             FROM listings l JOIN stores t ON t.id=l.store_id JOIN sources s ON s.id=l.source_id WHERE l.id IN ({m})""", chunk)
-        st["skipped_locked"] += sum(1 for r in rows if r["locked"])   # 판매 이력·직접 잠금은 지우지 않음
-        rows = [r for r in rows if not r["locked"]]
+        if not include_locked:   # 판매 이력·직접 잠금은 지우지 않음 (판매자센터에서 지운 상품을 사장님이 '잠긴 것도'로 고른 때만 예외)
+            st["skipped_locked"] += sum(1 for r in rows if r["locked"])
+            rows = [r for r in rows if not r["locked"]]
         go = [r for r in rows if not (r["status"] in ("queued", "running") if keep_naver else _busy_listing(r))]
         st["skipped_live"] += len(rows) - len(go)
         with db.tx() as c:

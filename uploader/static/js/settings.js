@@ -104,6 +104,8 @@ const SETTING_SECTIONS = [
     ["max_parallel_stores", "동시에 돌릴 스토어 수", "number"],
     ["workers_per_store", "스토어당 동시 등록 수 (1~8)", "number"],
     ["delay_sec", "건마다 쉬는 시간 (초)", "number", { step: 0.1 }],
+    ["delete_workers", "내리기만 할 때 스토어당 동시 수 (1~8)", "number"],
+    ["delete_rps", "내리기 초당 최대 (네이버가 잠시 거절하면 자동으로 느리게)", "number", { step: 0.5 }],
   ] },
   { tab: "speed", title: "고급", fields: [["extra", "모든 상품에 덧붙일 API 필드 (JSON)", "json"]] },
 ];

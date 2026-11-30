@@ -322,11 +322,15 @@ class Client:
                 if u:
                     raise apiuse.QuotaPaused(self.store_id, u)
                 return r   # (스토어를 모를 때) 시간당 한도 초과: 몇 초 기다려서는 안 풀림 → 바로 알림
+            if r.status_code == 429:
+                apiuse.pace_slow(self.store_id)   # 초당 한도로 잠시 거절 → 이 스토어 속도 낮춤 (함께 보내는 내리기)
             if r.status_code == 429 or r.status_code >= 500:
                 wait = min(2 ** attempt, 30) + random.random()
                 if on_wait:
                     on_wait(f"네이버가 잠시 거절함({r.status_code}), {wait:.0f}초 뒤 다시 시도")
                 time.sleep(wait)
+                if r.status_code == 429:
+                    apiuse.pace_gate(self.store_id)   # 다시 보낼 때도 그 스토어 간격 지킴 (한꺼번에 다시 보내 또 거절되지 않게)
                 continue
             return r
         return r
@@ -578,6 +582,8 @@ class FakeClient:
     """네이버에 접속하지 않고 그럴듯한 지연과 가끔의 실패를 흉내 낸다. 이미지 내려받기도 흉내 낸다."""
 
     fake = True
+    _sent = {}
+    burst_429 = 0
     _seq = 0
     _bodies = {}
     _class_lock = threading.Lock()
@@ -611,7 +617,37 @@ class FakeClient:
                     if left <= 0:
                         apiuse.record(self.store_id, kind, 429)
                         raise apiuse.QuotaPaused(self.store_id, apiuse.hit_quota(self.store_id))
+        self._burst(kind)
         apiuse.record(self.store_id, kind, 200)
+
+    def _burst(self, kind):
+        """시연: 기록 폴더 fake_rps.json {스토어 번호: 초당 최대 요청 수}가 있으면 그보다 빨리 보낸 요청은
+        진짜처럼 '잠시 거절(429)' → 속도 낮추고 1~2초 뒤 다시 (시험용)."""
+        p = os.path.join(config.DATA_DIR, "fake_rps.json")
+        if not os.path.exists(p):
+            return
+        try:
+            with open(p, encoding="utf-8") as f:
+                lim = float(json.load(f).get(str(self.store_id)) or 0)
+        except (ValueError, OSError):
+            return
+        if lim <= 0:
+            return
+        for attempt in range(6):
+            now = time.time()
+            with FakeClient._class_lock:
+                ts = [t for t in FakeClient._sent.get(self.store_id, []) if now - t < 1.0]
+                over = len(ts) >= lim
+                if not over:
+                    ts.append(now)
+                FakeClient._sent[self.store_id] = ts
+            if not over:
+                return
+            apiuse.record(self.store_id, kind, 429)
+            FakeClient.burst_429 += 1
+            apiuse.pace_slow(self.store_id)
+            time.sleep(min(2 ** attempt, 30) * 0.5 + random.random() * 0.5)
+            apiuse.pace_gate(self.store_id)
 
     def iter_products(self, on_wait=None, on_page=None):
         """시연: 기록 폴더의 fake_store_products.json {스토어 번호: [상품 …]} (API 모양 그대로)."""

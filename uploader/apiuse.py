@@ -116,6 +116,90 @@ def clear(store_id):
             pass
 
 
+# ── 초당 속도 (내리기 여러 개를 함께 보낼 때): 스토어마다 초당 rps개 간격으로 보내고,
+#    네이버가 '잠시 거절'(초당 한도 429 — 시간당 한도 QUOTA_LIMIT 말고)하면 그 스토어 속도를 반으로 (최소 초당 1개),
+#    거절된 속도의 85%를 넘지 않게 기억해 두고 거절 없이 10건 보낼 때마다 0.5씩 그 선까지 되돌림
+#    (거절 없이 300건 더 가면 선도 0.5씩 올려 다시 시험).
+_pace = {}
+_pace_lock = threading.Lock()
+
+
+def _new(rps):
+    return {"rps": rps, "next": 0.0, "ok": 0, "slow": 0, "max": rps, "ceil": rps, "calm": 0}
+
+
+def pace_wait(store_id, rps):
+    """보내기 전 차례 기다리기 (그 스토어 간격 유지). 지금 속도(초당)를 돌려줌."""
+    rps = max(0.5, float(rps or 1))
+    with _pace_lock:
+        st = _pace.setdefault(store_id, _new(rps))
+        if st["max"] != rps:   # 설정을 바꿈
+            st.update(max=rps, ceil=min(st["ceil"], rps) if st["slow"] else rps, rps=min(st["rps"], rps) if st["slow"] else rps)
+        now = time.time()
+        at = max(now, st["next"])
+        st["next"] = at + 1.0 / st["rps"]
+        cur = st["rps"]
+    if at > now:
+        time.sleep(at - now)
+    return cur
+
+
+def pace_gate(store_id):
+    """다시 보내기(잠시 거절 뒤) 전에도 그 스토어 간격을 지킴 — 속도를 맞추는 중인 스토어만 (아니면 바로)."""
+    with _pace_lock:
+        st = _pace.get(store_id)
+        if not st:
+            return
+        now = time.time()
+        at = max(now, st["next"])
+        st["next"] = at + 1.0 / st["rps"]
+    if at > now:
+        time.sleep(at - now)
+
+
+def pace_ok(store_id):
+    with _pace_lock:
+        st = _pace.get(store_id)
+        if not st:
+            return
+        st["ok"] += 1
+        st["calm"] += 1
+        if st["calm"] >= 300 and st["ceil"] < st["max"]:
+            st["ceil"], st["calm"] = min(st["max"], st["ceil"] + 0.5), 0
+        if st["ok"] >= 10 and st["rps"] < st["ceil"]:
+            st["rps"], st["ok"] = min(st["ceil"], st["rps"] + 0.5), 0
+
+
+def pace_slow(store_id):
+    """초당 한도로 잠시 거절됨 → 그 스토어 속도 반으로 (최소 초당 1개), 거절된 속도의 85%를 되돌릴 선으로."""
+    if store_id is None:
+        return None
+    with _pace_lock:
+        st = _pace.setdefault(store_id, _new(1.0))
+        if time.time() - st.get("slow_at", 0) > 3.0:   # 함께 보낸 여러 건·그 다시 보내기가 거절돼도 한 번만 낮춤
+            st["ceil"] = max(1.0, min(st["ceil"], st["rps"] * 0.85))
+            st["rps"] = max(1.0, st["rps"] / 2)
+            st["slow_at"] = time.time()
+        st["ok"] = st["calm"] = 0
+        st["slow"] += 1
+        st["next"] = max(st["next"], time.time() + 1.0)
+        return st["rps"]
+
+
+def pace_info(store_id):
+    with _pace_lock:
+        st = _pace.get(store_id)
+        return dict(st) if st else None
+
+
+def pace_reset(store_id=None):
+    with _pace_lock:
+        if store_id is None:
+            _pace.clear()
+        else:
+            _pace.pop(store_id, None)
+
+
 def record(store_id, kind, status=200):
     """요청 하나를 센다 (보낸 뒤)."""
     if store_id is None or _db is None:

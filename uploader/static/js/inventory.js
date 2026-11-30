@@ -396,23 +396,39 @@ App.page("inventory", {
     });
   },
 
+  /* 원본 삭제: 판매 중 복사본이 있으면 기본은 '네이버에서 내리고 같이 삭제'(= 원본·복사본 모두 삭제) — 고를 수 있게 세 가지로 */
   async remove() {
     const n = this.targetCount();
+    const target = this.target();
+    let pv = null;
+    try { pv = await App.api("/api/chem/delete_preview", { json: target }); } catch (e) { /* 미리 보기 실패 → 판매 중 없는 것처럼 안내 */ }
+    const live = pv ? pv.drop_listings || 0 : 0;
     const ok = await App.confirmDanger({
       title: `원본 ${num(n)}개 삭제`,
-      body: `<p>고른 원본 <b>${num(n)}개</b>를 <b>휴지통</b>으로 옮깁니다. 그 원본의 복사본(아직 안 올린 것·내린 것)과 이름 후보도 함께 옮겨집니다.</p>
-        <p class="muted small">네이버에 올라가 있거나 처리 중인 복사본이 있는 원본은 지우지 않습니다(먼저 복사본에서 '내리기') — 아래를 켜면 그런 원본도 이 프로그램에서만 뺍니다.
-          휴지통에서 되살리거나 완전히 지울 수 있습니다.</p>
-        <label class="check del-keep"><input type="checkbox" id="del-keep"><span><b>네이버 상품은 그대로 두고 이 프로그램에서만 빼기</b>
-          <span class="muted small" style="display:block">판매 중인 복사본도 네이버에서 내리지 않고, 이 프로그램에서만 휴지통으로 (잘못 가져온 상품을 빼고 다시 가져올 때 등)</span></span></label>`,
+      body: `<p>고른 원본 <b>${num(n)}개</b>를 <b>휴지통</b>으로 옮깁니다. 그 원본의 <b>모든 스토어 복사본</b>(안 올린 것·내린 것)과 이름 후보도 함께 옮겨집니다.</p>
+        ${live ? `<div class="notice warn" style="margin:6px 0">이 중 원본 <b>${num(pv.drop_sources)}개</b>는 네이버에서 <b>판매 중인 복사본 ${num(live)}건</b>이 있습니다. 어떻게 할까요?</div>
+        <div class="del-mode">
+          <label class="check"><input type="radio" name="del-mode" value="drop" checked><span><b>판매 중 복사본은 네이버에서 내리고 같이 삭제</b> <span class="muted small">(추천 · = 원본·복사본 모두 삭제)</span>
+            <span class="muted small" style="display:block">판매 중 ${num(live)}건을 네이버에서 내린 뒤 원본도 휴지통으로 — 판매 이력 확인·잠금 보호·시간당 한도 멈춤 그대로${pv.kept_sold ? `, 잠긴 줄이 있는 원본 ${num(pv.kept_sold)}개는 원본과 잠긴 줄을 남김` : ""}</span></span></label>
+          <label class="check"><input type="radio" name="del-mode" value="skip"><span><b>판매 중 복사본이 있는 원본은 남기기</b>
+            <span class="muted small" style="display:block">네이버에 올라가 있지 않은 원본만 휴지통으로 (판매 중인 원본은 그대로 — 먼저 복사본에서 '내리기')</span></span></label>
+          <label class="check del-keep"><input type="radio" name="del-mode" value="keep"><span><b>네이버 상품은 그대로 두고 이 프로그램에서만 빼기</b>
+            <span class="muted small" style="display:block">판매 중인 복사본도 네이버에서 내리지 않고, 이 프로그램에서만 휴지통으로 (잘못 가져온 상품을 빼고 다시 가져올 때 등)</span></span></label>
+        </div>` : `<p class="muted small">네이버에서 판매 중인 복사본은 없습니다.${pv && pv.kept_sold ? ` 판매 이력·잠금이 있는 원본 ${num(pv.kept_sold)}개는 지우지 않습니다.` : ""}</p>`}
+        <p class="muted small">휴지통에서 되살리거나 완전히 지울 수 있습니다. 네이버에서 내린 상품은 다시 올려야 합니다.</p>`,
+      ok: "삭제합니다",
     });
-    const keep = $("#del-keep")?.checked;
+    const mode = live ? ($("input[name=del-mode]:checked")?.value || "drop") : "skip";
     if (!ok) return;
+    const after = () => { this.clearSel(); this.load(); };
+    if (mode === "drop") return App._deleteEverywhere(target, after);
+    if (mode === "keep") return App._forget({ ...target }, after);
     try {
-      const r = await App.api("/api/sources/delete", { json: { ...this.target(), keep_naver: !!keep } });
-      App.toast(`원본 ${num(r.moved)}개를 휴지통으로 옮겼습니다` + (keep ? " (네이버 상품은 그대로)" : "")
-        + (r.skipped_live ? (keep ? ` · 지금 처리 중이라 남긴 원본 ${num(r.skipped_live)}개` : ` · 네이버에 올라가 있는 복사본이 있어 뺀 원본 ${num(r.skipped_live)}개 ('네이버는 그대로 두고 이 프로그램에서만 빼기'를 켜면 뺄 수 있음)`) : ""));
-      this.clearSel(); this.load(); App.refreshState();
+      const r = await App.api("/api/sources/delete", { json: { ...target, keep_naver: false } });
+      App.toast(`원본 ${num(r.moved)}개를 휴지통으로 옮겼습니다`
+        + (r.skipped_live ? ` · 네이버에 올라가 있는(또는 처리 중인) 복사본이 있어 남긴 원본 ${num(r.skipped_live)}개` : "")
+        + (r.skipped_locked ? ` · 판매 이력·잠금이 있어 남긴 원본 ${num(r.skipped_locked)}개` : ""));
+      after(); App.refreshState();
     } catch (e) { App.toast(e.message, true); }
   },
 

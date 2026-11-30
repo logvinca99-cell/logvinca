@@ -54,6 +54,13 @@ def estimate(db, targets, cfg):
     workers = max(1, int(cfg.get("workers_per_store") or 1))
     parallel = max(1, int(cfg.get("max_parallel_stores") or 1))
     recent = db.recent_seconds()
+    # 내리기만 하는 건은 따로 함께 (delete_workers개, 초당 delete_rps개까지) — 이미지 준비 없이 지우기만
+    dw = max(1, min(int(cfg.get("delete_workers") or 5), 8))
+    del_sec = max(1.0 / max(0.5, float(cfg.get("delete_rps") or 6)), 0.5 / dw)
+    del_n = collections.Counter(t["store_id"] for t in targets if t.get("op") == "delete")
+    n_all = len(targets)
+    all_store = {t["store_id"] for t in targets}
+    targets = [t for t in targets if t.get("op") != "delete"]
     per_store = collections.Counter(t["store_id"] for t in targets)
     if len(recent) >= 5:
         per = sum(recent) / len(recent) + float(cfg.get("delay_sec") or 0)
@@ -66,13 +73,15 @@ def estimate(db, targets, cfg):
         store_sec = {sid: (GUESS_BASE_SEC * n + GUESS_PER_IMAGE_SEC * imgs[sid]
                            + float(cfg.get("delay_sec") or 0) * n) / workers for sid, n in per_store.items()}
         basis = "어림값 (실제 등록 기록이 쌓이면 정확해집니다)"
+    for sid in all_store:
+        store_sec[sid] = store_sec.get(sid, 0) + del_n[sid] * del_sec
     # 스토어를 parallel개씩 나란히 돌릴 때 걸리는 시간 (긴 스토어부터 빈 자리에 배정)
     lanes = [0.0] * min(parallel, max(1, len(store_sec)))
     for sec in sorted(store_sec.values(), reverse=True):
         i = lanes.index(min(lanes))
         lanes[i] += sec
-    return {"seconds": max(lanes) if store_sec else 0, "basis": basis, "count": len(targets),
-            "stores": len(per_store), "workers": workers, "parallel": min(parallel, len(per_store) or 1)}
+    return {"seconds": max(lanes) if store_sec else 0, "basis": basis, "count": n_all,
+            "stores": len(all_store), "workers": workers, "parallel": min(parallel, len(per_store) or 1)}
 
 
 def seller_code(cfg, store, t):
@@ -581,19 +590,27 @@ class Runner:
                 synced = synced or store.get("_synced")
                 with self.lock:
                     self.state["stores"][sid]["status"] = "처리 중"
-                q = queue.Queue()
-                for t in batch:
-                    q.put(t)
-                workers = max(1, min(int(cfg.get("workers_per_store") or 1), 8))
-                ths = [threading.Thread(target=self._worker, daemon=True,
-                                        args=(cfg, store, client, categories, q, pool, cache)) for _ in range(workers)]
-                for t in ths:
-                    t.start()
-                for t in ths:
-                    t.join()
+                # 내리기만 하는 건(이미지 준비 없음)은 따로 여러 개를 함께 (delete_workers, 초당 delete_rps까지 — 거절되면 자동으로 느리게),
+                # 나머지(새 등록·최신화·다시 올리기)는 workers_per_store개씩
+                dels = [t for t in batch if t["op"] == "delete"]
+                rest_b = [t for t in batch if t["op"] != "delete"]
                 left = []
-                while not q.empty():
-                    left.append(q.get_nowait())
+                for grp, workers in ((dels, max(1, min(int(cfg.get("delete_workers") or 5), 8))),
+                                     (rest_b, max(1, min(int(cfg.get("workers_per_store") or 1), 8)))):
+                    if not grp:
+                        continue
+                    q = queue.Queue()
+                    for t in grp:
+                        q.put(t)
+                    if not left:
+                        ths = [threading.Thread(target=self._worker, daemon=True,
+                                                args=(cfg, store, client, categories, q, pool, cache)) for _ in range(min(workers, len(grp)))]
+                        for t in ths:
+                            t.start()
+                        for t in ths:
+                            t.join()
+                    while not q.empty():
+                        left.append(q.get_nowait())
                 if left and apiuse.until(sid):   # 한도로 멈춤 → 남은 건은 대기로, 풀리면 이어서
                     self._quota_hold(sid, [t["id"] for t in left], store0["name"])
                     with self.lock:
@@ -684,7 +701,7 @@ class Runner:
                 return
             self._one(cfg, store, client, categories, pool, cache, t)
             self._drop_follow(t, store)
-            if delay:
+            if delay and t["op"] != "delete":   # 내리기는 초당 속도(delete_rps)로 간격을 맞춤
                 time.sleep(delay)
 
     def _stage(self, lid, label, stage):
@@ -699,13 +716,14 @@ class Runner:
             s = self.db.one("SELECT drop_pending FROM sources WHERE id=?", (t["source_id"],))
             if not s or not s["drop_pending"]:
                 return
-            l = self.db.one("SELECT id, status, op, origin_no, locked FROM listings WHERE id=?", (t["id"],))
+            l = self.db.one("SELECT id, status, op, origin_no, locked, message FROM listings WHERE id=?", (t["id"],))
             if not l or l["status"] in ("queued", "running") or l["locked"]:
                 chem.after_drop(self.db, t["source_id"])
                 return
             if l["origin_no"] and l["status"] != "deleted":
                 if not (l["status"] == "planned" and l["op"] == "delete"):
-                    self.db.set_listing(l["id"], "planned", op="delete", stage="", message="원본·복사본 모두 삭제 — 처리가 끝나 내리기 대기 (다시 시작하면 내림)")
+                    why = f" · 지난 시도: {l['message'][:120]}" if l["status"] == "fail" and l["message"] else ""   # 못 내린 까닭(판매 이력 확인 전 등)은 남김
+                    self.db.set_listing(l["id"], "planned", op="delete", stage="", message="원본·복사본 모두 삭제 — 처리가 끝나 내리기 대기 (다시 시작하면 내림)" + why)
                     self._log("info", f"내리기 대기로 · {t['name'][:40]} (원본·복사본 모두 삭제 중)", store["name"])
                 return
             if l["status"] != "deleted" or not l["origin_no"]:
@@ -803,7 +821,9 @@ class Runner:
             if op == "delete":
                 if live:
                     self._stage(lid, label, "내리는 중")
+                    apiuse.pace_wait(sid, cfg.get("delete_rps") or 6)   # 스토어마다 초당 delete_rps개까지 (거절되면 자동으로 느리게)
                     removed = client.delete_product(t["origin_no"], on_wait=on_wait)
+                    apiuse.pace_ok(sid)
                     self._archive(t, op, counted=removed is not False)
                     self.db.set_listing(lid, "deleted", op="create", stage="", message="", origin_no="",
                                         channel_no="", deleted_at=time.time(), seconds=time.time() - t0,
