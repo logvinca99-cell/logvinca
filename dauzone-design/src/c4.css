@@ -1,0 +1,11 @@
+@import url("dz.css");
+:root{--o:#FF6A13;--k:#111;--g:#F4F4F4}
+body{color:var(--k);background:#fff}
+.pp{font-family:"PP";font-weight:800;line-height:1;letter-spacing:.01em}
+.wm .z{color:var(--o)}
+.card{background:#fff;border:3px solid var(--k);border-radius:18px;display:flex;flex-direction:column;align-items:center;position:relative;z-index:5}
+.hl{color:var(--o)}
+.chip{background:var(--k);color:#fff}.chip b{color:#FFB37A}
+.lab{font-family:"PP";font-weight:700;letter-spacing:.2em;padding-left:.2em;line-height:1;color:var(--o)}
+.side{position:absolute;top:0;bottom:0;background:var(--o);display:flex;align-items:center;justify-content:center;z-index:2}
+.tagk{background:var(--k);color:#fff;padding:0 .25em;border-radius:8px}

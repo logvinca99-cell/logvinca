@@ -1,0 +1,22 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><link rel="stylesheet" href="c4.css"><style>
+body.board{width:1200px;height:640px}body.prof{width:640px;height:640px}body.top{width:860px;height:560px}body.ban{width:1920px;height:400px}
+.sw{display:flex;gap:18px;justify-content:center;margin-top:30px}
+.sw div{text-align:center;font-family:"PP";font-weight:700;font-size:15px;color:#333}
+.sw i{display:block;width:72px;height:72px;border-radius:50%;margin:0 auto 10px;border:3px solid #111}
+.kr{font-weight:900;letter-spacing:.45em;padding-left:.45em}
+.band{position:absolute;left:0;right:0;bottom:0;height:140px;display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:6;background:var(--o);color:var(--k)}
+.band small{font-size:23px;font-weight:800}.band b{margin-top:8px;font-size:34px;font-weight:900;letter-spacing:-.03em}
+.corner{position:absolute;top:0;width:120px;height:100%;background:var(--o)}
+.road{position:absolute;left:0;right:0;height:6px;background:repeating-linear-gradient(90deg,#111 0 40px,transparent 40px 70px);opacity:.12}
+</style></head><body><script>
+const P=new URLSearchParams(location.search).get('p');document.body.className=P;
+const logo=(sw,ws,ks)=>`<span class="sign" style="display:block;width:${sw}px"></span><div class="wm pp" style="font-size:${ws}px;margin-top:16px">DAU <span class="z">ZONE</span></div><div class="kr" style="font-size:${ks}px;margin-top:12px">다우존</div>`;
+const chips=`<div style="display:flex;gap:12px;margin-top:16px"><span class="chip" style="font-size:23px;padding:7px 22px">알림받기 <b>1,000원</b> 할인</span><span class="chip" style="font-size:23px;padding:7px 22px">리뷰 적립 <b>최대 2,000원</b></span></div>`;
+let h='';
+if(P==='board')h=`<div class="corner" style="left:0"></div><div class="corner" style="right:0"></div><div class="c">${logo(150,70,26)}<div class="sw">${[['#FF6A13','ORANGE'],['#111111','INK'],['#FFFFFF','WHITE'],['#F4F4F4','LIGHT']].map(([c,n])=>`<div><i style="background:${c}"></i>${n}<br>${c}</div>`).join('')}</div></div>`;
+if(P==='prof')h=`<div style="position:absolute;inset:0;background:#fff"></div><div class="c"><span class="sign" style="display:block;width:440px"></span></div>`;
+if(P==='top')h=`<div class="corner" style="left:0;width:90px;height:420px"></div><div class="corner" style="right:0;width:90px;height:420px"></div><div class="c" style="bottom:140px">${logo(124,62,22)}</div><div class="band"><small>주문 후 준비되어 발송되는 상품으로</small><b>받아보시기까지 <span class="tagk">약 2주</span> 소요됩니다</b></div>`;
+if(P==='ban')h=`<div class="side" style="left:0;width:22%"><span class="sign" style="display:block;width:250px"></span></div><div class="side" style="right:0;width:22%"><span class="sign" data-t="3,000" data-sub="MAX WON" style="display:block;width:250px"></span></div>
+ <div class="c"><div class="card" style="padding:30px 84px 28px"><div class="lab" style="font-size:16px">DAU ZONE EVENT</div><div style="font-size:30px;font-weight:800;margin-top:12px">알림받기 + 리뷰로</div><div class="big" style="font-size:88px;margin-top:4px">최대 <span class="hl">3,000원</span> 혜택</div>${chips}</div></div>`;
+document.body.innerHTML=h;
+</script><script src="c4sign.js"></script></body></html>
