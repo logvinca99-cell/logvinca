@@ -34,7 +34,7 @@ function dur(sec) {
 }
 
 /* 상품명을 못 만든 까닭별 수 (상품명 바꾸기 결과) */
-const WHY_LABEL = { no_head: "금지어·상표 단어를 빼니 앞 단어 없음", same_origin: "AI 키워드에 새 단어 없음", dup: "이미 있는 이름과 겹침",
+const WHY_LABEL = { no_head: "금지어·상표 단어를 빼니 앞 단어 없음", same_origin: "AI 키워드에 새 단어 없음", dup: "이미 있는 상품명과 겹침",
   repeat: "같은 단어 반복", mark: "상표 단어", retry: "다시 하면 됨", no_kw: "AI 키워드 없음", mark_skip: "상표 단어로 건너뜀" };
 function whyMsg(w, list) {
   const xs = Object.entries(w || {}).filter(([, n]) => n);
@@ -483,7 +483,7 @@ const App = {
       out += `<div class="task running">
         <div class="task-top"><b>AI 키워드 받는 중 (일괄) · 원본 ${num(n)}개</b><span><button class="link-btn" data-ctx="check">지금 확인</button> · <button class="link-btn" data-ctx="cancel">중지</button></span></div>
         <div class="bar thin"><div class="bar-indef"></div></div>
-        <div class="task-msg">보낸 지 ${min(c.now - first)} · 보통 1시간 안, 길면 24시간${chk ? ` · 마지막 확인 ${min(c.now - chk)} 전` : ""} · 끝나면 이름을 만들어 복사본에 자동으로 붙입니다</div></div>`;
+        <div class="task-msg">보낸 지 ${min(c.now - first)} · 보통 1시간 안, 길면 24시간${chk ? ` · 마지막 확인 ${min(c.now - chk)} 전` : ""} · 끝나면 상품명을 만들어 복사본에 자동으로 붙입니다</div></div>`;
     }
     if (c.retry && !this.taskClosed.has(`ctxfail${c.retry}`)) {
       out += `<div class="task error">
@@ -494,7 +494,7 @@ const App = {
     if (l && l.ended_at && c.now - l.ended_at < 300 && !act.length && !this.taskClosed.has(`ctxrun${l.id}`)) {
       out += `<div class="task done"><div class="task-top"><b>AI 키워드 받기 끝 (${l.mode === "batch" ? "일괄" : "즉시"})</b><span>끝 ${close(`ctxrun${l.id}`)}</span></div>
         <div class="bar thin"><div class="bar-ok" style="width:100%"></div></div>
-        <div class="task-msg">받음 ${num(l.ok)}개${l.failed ? ` · 실패 ${num(l.failed)}개` : ""} · 실제 약 ${num(Math.ceil(l.cost_usd * l.rate))}원 · 이름은 복사본에 자동으로 붙었습니다</div></div>`;
+        <div class="task-msg">받음 ${num(l.ok)}개${l.failed ? ` · 실패 ${num(l.failed)}개` : ""} · 실제 약 ${num(Math.ceil(l.cost_usd * l.rate))}원 · 상품명은 복사본에 자동으로 붙었습니다</div></div>`;
     }
     return out;
   },
@@ -504,26 +504,26 @@ const App = {
     const msg = {
       import: () => `원본 넣기 끝: 새로 ${num(r.added)}개 · 오류 ${num(r.invalid)}개` + (r.dup ? ` · 상품명 중복이라 안 넣음 ${num(r.dup)}개 (덮어쓰지 않음)` : "") + (r.img_skipped ? ` · 대표 이미지 겹쳐서 버림 ${num(r.img_skipped)}개` : ""),
       names: () => r.not_found !== undefined
-        ? `상품명 가져오기 끝: 새 이름 ${num(r.added)}개 · 다른 이름과 중복 ${num(r.dup)}개 · 원본 못 찾음 ${num(r.not_found)}줄`
+        ? `상품명 가져오기 끝: 새 상품명 ${num(r.added)}개 · 다른 상품명과 중복 ${num(r.dup)}개 · 원본 못 찾음 ${num(r.not_found)}줄`
           + (r.rejected ? ` · 반복·금지 단어로 버림 ${num(r.rejected)}개 (예: ${r.rejected_examples?.[0] || ""})` : "")
-        : `AI 상품명 만들기 끝: 새 이름 ${num(r.added)}개`
+        : `AI 상품명 만들기 끝: 새 상품명 ${num(r.added)}개`
           + (r.rejected ? ` · 반복·금지 단어로 버림 ${num(r.rejected)}개` : "")
           + (r.failed ? ` · 실패 ${num(r.failed)}개 (${r.errors?.[0] || ""})` : ""),
       ctxkw: () => `AI 키워드(즉시) 끝: 원본 ${num(r.ok)}개 받음` + (r.failed ? ` · 재시도 대기 ${num(r.failed)}개 (${r.errors?.[0] || ""})` : "")
         + ` · 실제 약 ${num(r.krw)}원 (예상 ${num(r.est_krw)}원)` + (r.names ? ` · ai상품명 ${num(r.names.made)}개 · 복사본에 배정 ${num((r.names.assigned || 0) + (r.names.waiting_renamed || 0))}건`
-          + (r.names.waiting_renamed ? `(이름 바꾸기를 기다리던 ${num(r.names.waiting_renamed)}건 포함)` : "")
-          + (r.names.none ? ` · 못 만든 이름 자리 ${num(r.names.none)}개` : "") + (r.names.skipped_mark ? ` · 상표 단어로 건너뛴 원본 ${num(r.names.skipped_mark)}개` : "") : ""),
-      rename: () => r.method === "shuffle" ? `상품명 바꾸기(셔플) 끝: ${num(r.renamed)}건 바꿈` + (r.short ? ` · 못 만든 ${num(r.short)}건은 '이름 변경 필요'` : "") + (r.live ? ` · 이미 올라간 ${num(r.live)}건은 건너뜀` : "")
+          + (r.names.waiting_renamed ? `(상품명 바꾸기를 기다리던 ${num(r.names.waiting_renamed)}건 포함)` : "")
+          + (r.names.none ? ` · 못 만든 상품명 자리 ${num(r.names.none)}개` : "") + (r.names.skipped_mark ? ` · 상표 단어로 건너뛴 원본 ${num(r.names.skipped_mark)}개` : "") : ""),
+      rename: () => r.method === "shuffle" ? `상품명 바꾸기(셔플) 끝: ${num(r.renamed)}건 바꿈` + (r.short ? ` · 못 만든 ${num(r.short)}건은 '상품명 변경 필요'` : "") + (r.live ? ` · 이미 올라간 ${num(r.live)}건은 건너뜀` : "")
           + (r.skipped_mark ? ` · 상표 단어가 있어 건너뛴 ${num(r.skipped_mark)}건(고른 대로)` : "")
           + (r.dropped_extra?.length ? ` · 넣을 단어 중 쓸 수 없는 것 뺌: ${r.dropped_extra.join(", ")}` : "")
         : r.method === "ctx"
-        ? `상품명 바꾸기(AI 키워드) 끝: ${num(r.renamed)}건 배정` + (r.kept ? ` · 이미 맥락 이름 ${num(r.kept)}건 그대로` : "")
-          + (r.kw_pending ? ` · AI 키워드 받는 중인 원본 ${num(r.kw_pending)}개${r.kw_wait_listings ? `(복사본 ${num(r.kw_wait_listings)}건)` : ""}는 키워드가 오면 자동으로 이름을 바꿈 — 프로그램이 켜져 있을 때 1분마다 확인, 껐다 켜도 이어서 (오른쪽 아래 현황)` : "")
+        ? `상품명 바꾸기(AI 키워드) 끝: ${num(r.renamed)}건 배정` + (r.kept ? ` · 이미 ai상품명 ${num(r.kept)}건 그대로` : "")
+          + (r.kw_pending ? ` · AI 키워드 받는 중인 원본 ${num(r.kw_pending)}개${r.kw_wait_listings ? `(복사본 ${num(r.kw_wait_listings)}건)` : ""}는 키워드가 오면 자동으로 상품명을 바꿈 — 프로그램이 켜져 있을 때 1분마다 확인, 껐다 켜도 이어서 (오른쪽 아래 현황)` : "")
           + (r.kw_failed ? ` · AI 키워드 실패 원본 ${num(r.kw_failed)}개 (오른쪽 아래에서 사유 보고 다시 받기)` : "")
           + (r.kw_none ? ` · 키워드를 아직 안 받은 원본 ${num(r.kw_none)}개` : "")
-          + (r.short ? ` · 이름을 못 만든 ${num(r.short)}건은 '이름 변경 필요'` + whyMsg(r.why, r.why_list) : "") + (r.live ? ` · 이미 올라간 ${num(r.live)}건은 건너뜀` : "")
+          + (r.short ? ` · 상품명을 못 만든 ${num(r.short)}건은 '상품명 변경 필요'` + whyMsg(r.why, r.why_list) : "") + (r.live ? ` · 이미 올라간 ${num(r.live)}건은 건너뜀` : "")
           + (r.skipped_mark ? ` · 상표 단어가 있어 건너뛴 ${num(r.skipped_mark)}건(고른 대로)` : "")
-        : `상품명 바꾸기(AI로 짓기) 끝: ${num(r.renamed)}건 바꿈` + (r.short ? ` · 후보를 못 만든 ${num(r.short)}건은 '이름 변경 필요' (직접 입력이나 다른 방식으로)` : "")
+        : `상품명 바꾸기(AI로 짓기) 끝: ${num(r.renamed)}건 바꿈` + (r.short ? ` · 후보를 못 만든 ${num(r.short)}건은 '상품명 변경 필요' (직접 입력이나 다른 방식으로)` : "")
         + (r.live ? ` · 이미 올라간 ${num(r.live)}건은 건너뜀` : ""),
       dictfile: () => `사전 파일 넣기 끝: 명사 ${num(r.nouns)}개 (파일 ${num(r.files)}개)`,
       kipris: () => `상표 확인 끝: 조어 ${num(r.checked)}개 확인 · 등록 상표 ${num(r.registered)}개 · 출원 중 ${num(r.pending)}개`
@@ -533,7 +533,7 @@ const App = {
         + (r.full ? ` · 최대 ${App.state.settings.max_copies}회라 일부·전부 못 보낸 원본 ${num(r.full)}개` : "")
         + (r.capacity ? ` · 스토어 자리 부족 ${num(r.capacity)}` : "") + (r.invalid ? ` · 오류 원본 ${num(r.invalid)}개는 뺌` : "")
         + (r.named ? ` · 후보상품명 바로 붙음 ${num(r.named)}건` : "")
-        + (r.created - (r.named || 0) > 0 ? " · 나머지는 복사본 화면 '이름 변경 필요'에서 상품명을 바꾼 뒤 올리세요" : ""),
+        + (r.created - (r.named || 0) > 0 ? " · 나머지는 복사본 화면 '상품명 변경 필요'에서 상품명을 바꾼 뒤 올리세요" : ""),
       clean_import: () => `엑셀 올리기 끝: ${num(r.total)}개 → 정리함 · 가격 한 칸으로 ${num(r.price)}개 · 상품코드 비움 ${num(r.code)}개` + (r.dup ? ` · 상품명 중복이라 안 넣음 ${num(r.dup)}개` : "") + (r.img_skipped ? ` · 대표 이미지 겹쳐서 버림 ${num(r.img_skipped)}개` : "") + (r.trackers ? ` · 숨은 추적 그림 뺌 ${num(r.trackers)}개` : "")
         + (r.rule_imgs ? ` · 기억한 공통 이미지 뺌 ${num(r.rule_imgs)}장` : "") + " · 상세 정리 화면에서 이어서",
       clean_chem: () => `생활화학 판정 끝: 인증 대상 카테고리 상품 ${num(r.target)}개 · 물건 ${num(r.tool)} · 화학제품 ${num(r.chemical)} · 애매 ${num(r.unclear)}`
@@ -550,7 +550,7 @@ const App = {
         + (r.need_orders ? " · 판매 이력 받기 필요(그 전엔 최신화·내리기 안 함)" : "")
         + " — 가져오기 화면에서 확인",
       nvcheck: () => `네이버 상태 확인 끝: ${r.message || ""}`,
-      baseprice: () => `기준 가격 수정 → ${r.message || ""}`,
+      baseprice: () => (r.head ? r.message || "" : `기준 가격 수정 → ${r.message || ""}`),
       adopt_check: () => `맞춰 보기 끝 (${r.store}): 새로 연결될 상품 ${num(r.linked)}개 · 스토어에 없어 뺄 ${num((r.dropped || 0) + (r.no_code || 0))} · 판매자코드 맞는 줄 ${Math.round((r.match_rate || 0) * 1000) / 10}% — 판매 중 상품 연결 화면에서 결과 확인 후 가져오기`,
       srctags: () => `출처 태그 채우기 끝: 원본 ${num(r.total)}개 중 ${num(r.changed)}개에 더함 · 수집 스토어 ${num(r.store)}개 · 가져온 날 ${num(r.date)}개`,
       revalidate: () => `다시 검사 끝: ${num(r.total)}개` + (r.invalid !== undefined ? ` · 오류 ${num(r.invalid)}개` : ""),
@@ -858,10 +858,10 @@ const App = {
   importSources(file, mode = "") {
     const ready = mode === "ready";
     this.openModal({
-      title: ready ? "이름 완성 상품 넣기" : "수집 상품 넣기",
+      title: ready ? "상품명 완성 상품 넣기" : "수집 상품 넣기",
       body: `<p><b>${esc(file.name)}</b> → <b>상세 정리</b> → 원본. ${ready
-          ? "파일 상품명(이미 바꿔 둔 이름)이 업스타 기준상품명이자 <b>후보상품명①번</b>이 됩니다 — 복사하면 바로 올릴 준비(AI 비용 없음)."
-          : "파일 상품명은 <b>타스토어 원본 상품명</b>으로 두고, 올릴 이름은 AI 키워드로 만듭니다."}
+          ? "파일 상품명(이미 바꿔 둔 상품명)이 업스타 기준상품명이자 <b>후보상품명①번</b>이 됩니다 — 복사하면 바로 올릴 준비(AI 비용 없음)."
+          : "파일 상품명은 <b>타스토어 원본 상품명</b>으로 두고, 올릴 상품명은 AI 키워드로 만듭니다."}
           상품명이 완전히 같은 원본${ready ? "이나 이미 쓰는 상품명" : ""}은 넣지 않습니다.</p>
         <p class="small muted" style="margin:0 0 8px">파일은 먼저 <b>상세 정리</b> 새 묶음이 되고, 화면이 상세 정리로 넘어갑니다 — 공통 이미지(다른 스토어 배너)·전화번호 등을 정리한 뒤
           맨 아래 <b>[원본 상품으로 넣기]</b>를 누르면 원본이 됩니다. 기억한 배너·추적 그림 빼기는 어느 길이든 똑같이 합니다.</p>
@@ -880,7 +880,7 @@ const App = {
         this.upload("/api/clean/import", file, extra).then((r) => {
           if (!r?.task) return;
           setTimeout(() => this.taskModal(r.task, {
-            title: `${ready ? "이름 완성 상품 넣기" : "수집 상품 넣기"} → 상세 정리`,
+            title: `${ready ? "상품명 완성 상품 넣기" : "수집 상품 넣기"} → 상세 정리`,
             doneText: (t) => `상세 정리 묶음 #${t.result.batch_id}를 만들었습니다 — 정리 중 ${num(t.result.total)}개`
               + (t.result.dup ? ` · 상품명 중복이라 안 넣음 ${num(t.result.dup)}개` : "") + (t.result.img_skipped ? ` · 대표 이미지 겹쳐서 버림 ${num(t.result.img_skipped)}개` : ""),
             go: (t) => this.goClean(t.result.batch_id), goLabel: "상세 정리 화면으로 가기", autoGo: true,
@@ -1243,7 +1243,7 @@ const App = {
           <div class="radio-cards" style="margin-top:8px">
             <label><input type="radio" name="mk" value="drop" checked><div><b>상표 단어 빼고 만들기</b><span class="muted small">그 단어를 빼고 다음 원본 단어로 채워 만듭니다 (추천)</span></div></label>
             <label><input type="radio" name="mk" value="allow"><div><b>상표 단어 무시하고 그대로 넣어 만들기</b><span class="muted small">위 표의 상표 단어는 그대로 씁니다 (표에 없는 다른 상표 단어는 계속 막음)</span></div></label>
-            <label><input type="radio" name="mk" value="skip"><div><b>이 원본들은 건너뛰기</b><span class="muted small">상품명을 만들지 않고 '이름 변경 필요'로 둡니다</span></div></label>
+            <label><input type="radio" name="mk" value="skip"><div><b>이 원본들은 건너뛰기</b><span class="muted small">상품명을 만들지 않고 '상품명 변경 필요'로 둡니다</span></div></label>
           </div></div>`,
         buttons: [{ label: "취소" }, { label: "이대로 진행", primary: true, noConfirm: true, onClick: (b) => { end($("input[name=mk]:checked", b).value); } }],
       });
@@ -1269,7 +1269,7 @@ const App = {
         return;
       }
       if (est.have && !target.again) {   // 이미 받은 원본뿐 → 새로 받을지 물어봄 (비용 듦)
-        if (await App.yes("AI 키워드 새로 받기", `고른 원본 ${num(est.have)}개는 이미 AI 키워드가 있습니다.\n새로 받을까요? 받으면 안 쓴 ai상품명은 지우고 새 키워드로 다시 만듭니다 (이미 붙은·올라간 이름은 그대로). 다음 화면에 비용 안내가 나오고, 거기서 시작을 눌러야 받습니다.`, { label: "새로 받기" }))
+        if (await App.yes("AI 키워드 새로 받기", `고른 원본 ${num(est.have)}개는 이미 AI 키워드가 있습니다.\n새로 받을까요? 받으면 안 쓴 ai상품명은 지우고 새 키워드로 다시 만듭니다 (이미 붙은·올라간 상품명은 그대로). 다음 화면에 비용 안내가 나오고, 거기서 시작을 눌러야 받습니다.`, { label: "새로 받기" }))
           return this.ctxConfirm({ ...target, again: true }, after);
         if (after) after(false);
         return;
@@ -1298,7 +1298,7 @@ const App = {
         ${est.pending ? `<p class="muted small">지금 일괄 처리 중인 원본 ${num(est.pending)}개는 다시 보내지 않습니다.</p>` : ""}
         <div class="radio-cards">
           <label><input type="radio" name="cm" value="batch" ${!inst ? "checked" : ""}><div><b>일괄 처리 (50% 할인)</b>
-            <span class="muted small">결과가 오기까지 몇 분~몇 시간. 프로그램을 꺼도 다시 켜면 이어서 확인합니다. 결과가 오면 빈 후보상품명 칸 수만큼 ai상품명을 만들고(수집 상품 A·B, 완성 상품명이 있는 원본은 A만) 이름 없는 복사본에 바로 배정합니다.</span></div></label>
+            <span class="muted small">결과가 오기까지 몇 분~몇 시간. 프로그램을 꺼도 다시 켜면 이어서 확인합니다. 결과가 오면 빈 후보상품명 칸 수만큼 ai상품명을 만들고(수집 상품 A·B, 완성 상품명이 있는 원본은 A만) 상품명 없는 복사본에 바로 배정합니다.</span></div></label>
           <label><input type="radio" name="cm" value="instant" ${inst ? "checked" : ""}><div><b>즉시</b>
             <span class="muted small">1~2분 안에 받습니다. 첫 요청 1개로 지시문을 캐시에 기억시킨 뒤 나머지를 한꺼번에 보냅니다 (요금은 일괄의 약 2배 — 원본 ${num(est.sources)}개면 차이 약 ${num(Math.max(0, i.krw - b.krw))}원).</span></div></label>
         </div>
@@ -1312,7 +1312,7 @@ const App = {
             return !!t;
           }
           const r = await this.api("/api/ctx/start", { json: { ...target, mode } });
-          this.toast(r.started ? `일괄 처리를 보냈습니다: 원본 ${num(r.sources)}개 · 요청 ${num(r.requests)}건 (예상 약 ${num(r.est_krw)}원). 오른쪽 아래에서 진행을 볼 수 있고, 끝나면 이름이 자동으로 붙습니다.` : r.message);
+          this.toast(r.started ? `일괄 처리를 보냈습니다: 원본 ${num(r.sources)}개 · 요청 ${num(r.requests)}건 (예상 약 ${num(r.est_krw)}원). 오른쪽 아래에서 진행을 볼 수 있고, 끝나면 상품명이 자동으로 붙습니다.` : r.message);
           this.refreshState();
           if (after) after(true, mode);
           return true;
@@ -1519,7 +1519,7 @@ const App = {
       body: `<label class="check del-src"><input type="checkbox" id="del-all" checked><span><b>원본까지 같이 삭제</b> <span class="muted small">(기본)</span>
           <span class="muted small" style="display:block">원본 ${num(pe.sources)}개와 그 원본의 <b>모든 스토어 복사본</b>을 지웁니다.</span></span></label>
         <div id="del-all-on"><ul>
-          <li>네이버에 안 올라간 원본 <b>${num(pe.now)}개</b> → 바로 휴지통 (복사본·이름 후보·AI 키워드 함께)</li>
+          <li>네이버에 안 올라간 원본 <b>${num(pe.now)}개</b> → 바로 휴지통 (복사본·상품명 후보·AI 키워드 함께)</li>
           ${pe.drop_listings ? `<li>판매 중인 복사본 <b>${num(pe.drop_listings)}건</b>(원본 ${num(pe.drop_sources)}개, 다른 스토어 포함) → <b>${now ? "네이버에서 바로 내린 뒤" : "'이 쪽 완료·다음'(또는 닫기) 때 네이버에서 내린 뒤"}</b> 원본도 휴지통</li>` : ""}
           ${pe.kept_sold ? `<li>판매 이력·잠금이 있는 원본 <b>${num(pe.kept_sold)}개</b> → 원본과 잠긴 복사본은 남기고, 잠기지 않은 복사본만 내리거나 휴지통으로</li>` : ""}</ul>
           ${wait && pe.drop_listings && now ? '<p class="small muted">지금 등록이 도는 중이면 내리기는 그 스토어 차례에 함께 붙어 처리됩니다.</p>' : ""}
@@ -1622,7 +1622,7 @@ const App = {
     this.openModal({
       title: "파일 불러오기",
       body: `<p><b>${esc(file.name)}</b> 파일을 무엇으로 불러올까요?</p>
-        <p class="muted small">수집 상품: 셀업 양식 엑셀(타스토어 원본 상품명). 상품명이 완전히 같은 원본이 이미 있으면 넣지 않습니다(덮어쓰지 않음). 이름을 이미 바꾼 파일은 원본 상품 화면의 [이름 완성 상품 넣기]로.<br>
+        <p class="muted small">수집 상품: 셀업 양식 엑셀(타스토어 원본 상품명). 상품명이 완전히 같은 원본이 이미 있으면 넣지 않습니다(덮어쓰지 않음). 상품명을 이미 바꾼 파일은 원본 상품 화면의 [상품명 완성 상품 넣기]로.<br>
         상품명: 외부 AI 도구 등에서 만든 새 상품명 파일. 판매자코드(또는 업스타 기준상품명) 열과 상품명 열이 있어야 합니다.<br>
         판매 이력: 아바닛 등 주문 수집 웹에서 내려받은 주문 파일. 판매된 복사본은 최신화·내리기에서 빠집니다.</p>
         `,
@@ -1752,7 +1752,7 @@ const ND_ROLE = {
   fixed: ["nd-fixed", "앞 고정 단어 (원본 앞 단어 그대로 · A는 4개, B는 3개)"], keep: ["nd-keep", "지킨 원본 핵심 단어 (AI가 고른 keep)"],
   orig: ["nd-orig", "그 밖의 원본 단어"], core: ["nd-core", "AI 다른 이름·용도 (보라)"], ctx: ["nd-ai", "AI 맥락 (장소·사람·용도)"],
   ai: ["nd-ai", "AI가 넣은 말 (AI로 짓기 · 키워드를 다시 받기 전 예전 키워드)"],
-  add: ["nd-add", "직접 넣은 단어 (원본에도 AI 키워드에도 없음: 직접 고친 이름 · 셔플의 '넣을 단어')"],
+  add: ["nd-add", "직접 넣은 단어 (원본에도 AI 키워드에도 없음: 직접 고친 상품명 · 셔플의 '넣을 단어')"],
   same: ["nd-orig", "원본 단어"], move: ["nd-orig", "원본 단어"],
 };
 function nameDiff(nd) {
@@ -1763,7 +1763,7 @@ function nameDiff(nd) {
 
 const ND_LEGEND = `<div class="nd-legend"><span class="nd-fixed">앞 고정</span><span class="nd-keep">원본 핵심(keep)</span>
   <span class="nd-orig">원본 단어</span><span class="nd-core">AI 다른 이름</span><span class="nd-ai">AI 맥락</span>
-  <span class="nd-add" title="원본에도 AI 키워드에도 없는 단어: 직접 고친 이름이나 셔플의 '넣을 단어'에 적은 것">직접 넣은 단어</span><span><s>빠진 원본 단어</s></span></div>`;
+  <span class="nd-add" title="원본에도 AI 키워드에도 없는 단어: 직접 고친 상품명이나 셔플의 '넣을 단어'에 적은 것">직접 넣은 단어</span><span><s>빠진 원본 단어</s></span></div>`;
 
 /* 스토어 목록을 사업자별로 묶기 (순서는 서버가 사업자·스토어 순서대로 줌) → [[사업자 이름, [스토어…]], …] */
 function byBusiness(stores) {

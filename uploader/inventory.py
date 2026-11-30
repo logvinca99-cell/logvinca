@@ -626,7 +626,7 @@ def generate_ai(db, ids, per_source, progress=None, should_stop=None):
             stats["sources"] = done
             if progress:
                 u = namer.usage
-                progress(done, len(ids), f"새 이름 {stats['added']:,}개 · 입력 {u['input']:,} / 출력 {u['output']:,} 토큰")
+                progress(done, len(ids), f"새 상품명 {stats['added']:,}개 · 입력 {u['input']:,} / 출력 {u['output']:,} 토큰")
             if not (should_stop and should_stop()):
                 nxt = next(it, None)
                 if nxt:
@@ -708,7 +708,7 @@ def import_names(db, fileobj, filename, progress=None, should_stop=None):
         if len(batch) >= CHUNK:
             flush()
             if progress:
-                progress(stats["rows"], None, f"{stats['rows']:,}줄 · 새 이름 {stats['added']:,}개")
+                progress(stats["rows"], None, f"{stats['rows']:,}줄 · 새 상품명 {stats['added']:,}개")
         if should_stop and should_stop():
             break
     if batch:
@@ -716,7 +716,7 @@ def import_names(db, fileobj, filename, progress=None, should_stop=None):
     db.recount_sources()
     db.x("UPDATE imports SET total=?, added=?, skipped=?, note=? WHERE id=?",
          (stats["rows"], stats["added"], stats["dup"] + stats["not_found"],
-          f"원본 못 찾음 {stats['not_found']} · 여러 원본에 맞아 건너뜀 {stats['ambiguous']} · 다른 이름과 중복 {stats['dup']}", iid))
+          f"원본 못 찾음 {stats['not_found']} · 여러 원본에 맞아 건너뜀 {stats['ambiguous']} · 다른 상품명과 중복 {stats['dup']}", iid))
     stats["key_col"], stats["name_cols"] = key_col, name_cols
     stats["rejected"] = len(rejected)
     stats["rejected_examples"] = rejected[:5]
@@ -741,8 +741,8 @@ def source_detail(db, sid):
         n["label"] = labels.get(n["id"], _ai_label(i))
     s["listings"] = db.q("""SELECT l.id, l.name, l.price, l.status, l.op, l.round, l.message, l.channel_no, l.sold_count,
         l.origin_no, l.seller_code, l.registered_at, l.deleted_at, l.store_id, st.name AS store_name, st.store_url,
-        n.origin AS name_origin
-        FROM listings l JOIN stores st ON st.id=l.store_id LEFT JOIN names n ON n.id=l.name_id
+        n.origin AS name_origin, pn.name AS push_name
+        FROM listings l JOIN stores st ON st.id=l.store_id LEFT JOIN names n ON n.id=l.name_id LEFT JOIN names pn ON pn.id=l.name_push
         WHERE l.source_id=? ORDER BY l.status='deleted', st.id""",
                          (sid,))
     k = db.one("SELECT words FROM ctx_kw WHERE source_id=?", (sid,))
@@ -789,7 +789,7 @@ def assign_ctx_names(db, sids, only=None, newest=False):
                     continue
                 nm = pool.pop(0)
                 c.execute("""UPDATE listings SET name_id=?, name=?, updated_at=?,
-                    message=CASE WHEN message LIKE '이름 못 만듦%' THEN '' ELSE message END WHERE id=?""", (nm["id"], nm["name"], now, l["id"]))
+                    message=CASE WHEN message LIKE '상품명 못 만듦%' OR message LIKE '이름 못 만듦%' THEN '' ELSE message END WHERE id=?""", (nm["id"], nm["name"], now, l["id"]))
                 c.execute("UPDATE names SET listing_id=? WHERE id=?", (l["id"], nm["id"]))
                 n += 1
         db.recount_sources(chunk)
@@ -1034,8 +1034,8 @@ def fail_list(db, ids, limit=500, method="ctx"):
             if method == "ctx":
                 key, why = ctxkw.why_fail(c, cfg, lex, sid)
             else:
-                key, why = "other", {"shuffle": "셔플로 만들 수 있는 새 이름이 없음 (앞 고정 단어·남은 단어로는 모두 겹치거나 막힘)",
-                                     "ai": "AI로 짓기에서 쓸 수 있는 이름이 나오지 않음 (겹침·금지어·상표)"}.get(method, "이름을 못 만듦")
+                key, why = "other", {"shuffle": "셔플로 만들 수 있는 새 상품명이 없음 (앞 고정 단어·남은 단어로는 모두 겹치거나 막힘)",
+                                     "ai": "AI로 짓기에서 쓸 수 있는 상품명이 나오지 않음 (겹침·금지어·상표)"}.get(method, "상품명을 못 만듦")
             found, _ = ctxkw.source_marks(lex, name)
             k = c.execute("SELECT words FROM ctx_kw WHERE source_id=? AND status='ok'", (sid,)).fetchone()
             km = ctxkw.kw_marks(lex, ctxkw.kw_of(k["words"])) if k and k["words"] else {}
@@ -1161,10 +1161,10 @@ def rename_ctx(db, ids, progress=None, should_stop=None, redo=True, mark_mode=No
     mine = [r for r in todo if r["source_id"] in ok]
     rest = [r for r in todo if r["source_id"] not in ok]
     if progress:
-        progress(0, len(todo), "맥락 키워드로 이름 후보 만드는 중")
+        progress(0, len(todo), "맥락 키워드로 상품명 후보 만드는 중")
     st["names"] = ctxkw.build_names(db, sorted(ok))
     if progress:
-        progress(len(mine) // 2, max(1, len(todo)), "이름 후보를 복사본에 붙이는 중")
+        progress(len(mine) // 2, max(1, len(todo)), "상품명 후보를 복사본에 붙이는 중")
     avoid = {}   # 떼어 낸 이름은 다시 붙이지 않음
     redone = []  # 이름을 다시 바꾸는 복사본 → A·B가 아니라 새 조합으로 (안 쓴 B는 다음 스토어 몫으로 남김)
     with db.tx() as c:
@@ -1215,7 +1215,7 @@ def rename_ctx(db, ids, progress=None, should_stop=None, redo=True, mark_mode=No
             for sid in sorted({r["source_id"] for r in left_rows}):
                 why[sid] = ctxkw.why_fail(c, cfg, lex, sid)
             for r in left_rows:
-                c.execute("UPDATE listings SET message=? WHERE id=?", ("이름 못 만듦: " + why[r["source_id"]][1], r["id"]))
+                c.execute("UPDATE listings SET message=? WHERE id=?", ("상품명 못 만듦: " + why[r["source_id"]][1], r["id"]))
         st["why"] = {}
         for r in left_rows:
             k = why[r["source_id"]][0]
@@ -1306,9 +1306,9 @@ def set_listing_name(db, lid, name):
     if not l:
         raise ValueError("복사본이 없습니다.")
     if l["origin_no"]:
-        raise ValueError("이미 올라간 복사본입니다. 최신화로 다시 올릴 때 이름을 바꾸세요.")
+        raise ValueError("이미 올라간 복사본입니다. 최신화로 다시 올릴 때 상품명을 바꾸세요.")
     if l["status"] in ("queued", "running"):
-        raise ValueError("지금 등록 중인 복사본입니다. 등록이 끝난 뒤에 이름을 바꾸세요.")
+        raise ValueError("지금 등록 중인 복사본입니다. 등록이 끝난 뒤에 상품명을 바꾸세요.")
     from . import ctxname
     src_words = set((db.one("SELECT name FROM sources WHERE id=?", (l["source_id"],)) or {}).get("name", "").split())
     claims = [w for w in str(name or "").split() if w not in src_words and ctxname.claim_word(w)]
@@ -1320,8 +1320,8 @@ def set_listing_name(db, lid, name):
         added, dup = add_names(c, l["source_id"], [name], "manual", now, cfg, rejected)
         if not added:
             if rejected:
-                raise ValueError(f"쓸 수 없는 이름입니다: {rejected[0]}")
-            raise ValueError("타스토어 원본 상품명이거나, 다른 상품·스토어에서 쓰는(또는 후보에 있는) 이름입니다." if dup else "이름을 넣어 주세요.")
+                raise ValueError(f"쓸 수 없는 상품명입니다: {rejected[0]}")
+            raise ValueError("타스토어 원본 상품명이거나, 다른 상품·스토어에서 쓰는(또는 후보에 있는) 상품명입니다." if dup else "상품명을 넣어 주세요.")
         nid = c.execute("SELECT id, name FROM names WHERE source_id=? AND norm=?",
                         (l["source_id"], namegen.normalize(namegen.clean(name, 100)))).fetchone()
         if l["name_id"]:
@@ -1753,8 +1753,8 @@ def query_listings(db, f, page=0, size=100):
         l.nv_status, l.nv_disp, l.nv_at,
         t.id AS store_id, t.name AS store_name, t.store_url,
         COALESCE(NULLIF(t.code,''), 'S'||printf('%02d', t.id)) AS store_code,
-        n.origin AS name_origin, n.id AS name_no, k.words AS ctx_words
-        {base} LEFT JOIN names n ON n.id=l.name_id LEFT JOIN ctx_kw k ON k.source_id=l.source_id
+        n.origin AS name_origin, n.id AS name_no, k.words AS ctx_words, pn.name AS push_name
+        {base} LEFT JOIN names n ON n.id=l.name_id LEFT JOIN ctx_kw k ON k.source_id=l.source_id LEFT JOIN names pn ON pn.id=l.name_push
         {where} ORDER BY l.id LIMIT ? OFFSET ?""", (*args, size, page * size))
     # 같은 원본의 다른 스토어 복사본 (바로 가기 버튼용)
     sids = sorted({r["source_id"] for r in rows})

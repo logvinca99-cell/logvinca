@@ -330,7 +330,7 @@ def save(db, b):
                   (sid, name))["n"] + db.one("""SELECT COUNT(*) AS n FROM custom_products WHERE store_id=? AND name=? AND id!=?
                   AND status='success'""", (sid, name, cid))["n"]
     if same:
-        warn.append(f"이 스토어에 같은 이름으로 판매 중인 상품이 이미 {same}개 있습니다 (네이버 중복 상품 주의)")
+        warn.append(f"이 스토어에 같은 상품명으로 판매 중인 상품이 이미 {same}개 있습니다 (네이버 중복 상품 주의)")
     return {"id": cid, "warnings": warn}
 
 

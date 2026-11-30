@@ -771,7 +771,7 @@ class Runner:
                     return
             live = op in ("refresh", "delete", "reupload") and bool(t["origin_no"])
             if op != "delete" and not t.get("name_id"):
-                raise naver.ApiError("이름 변경 필요 · 후보상품명이 없습니다 — 타스토어 원본 상품명 그대로는 올리지 않습니다 (복사본 화면에서 상품명 바꾸기)"
+                raise naver.ApiError("상품명 변경 필요 · 후보상품명이 없습니다 — 타스토어 원본 상품명 그대로는 올리지 않습니다 (복사본 화면에서 상품명 바꾸기)"
                                      + (" — 올라가 있는 상품은 지우지 않았습니다" if live else ""))
             if op in ("create", "reupload"):
                 from . import lexicon

@@ -140,9 +140,9 @@ def preview(db, path, filename, store_id):
                 it["why"].append(f"상품명: 쓸 수 없는 표현 '{claims[0]}'")
             elif db.one("SELECT 1 FROM names WHERE norm=? AND NOT (source_id=? AND (listing_id IS NULL OR listing_id=?))",
                         (norm, l["source_id"], lid)):
-                it["why"].append("상품명: 다른 상품·스토어에서 쓰는(썼던) 이름")
+                it["why"].append("상품명: 다른 상품·스토어에서 쓰는(썼던) 상품명")
             elif norm in seen_names:
-                it["why"].append(f"상품명: 이 파일 {seen_names[norm]}행과 같은 이름")
+                it["why"].append(f"상품명: 이 파일 {seen_names[norm]}행과 같은 상품명")
             else:
                 seen_names[norm] = line
                 it["name_ok"] = True
@@ -198,7 +198,7 @@ def apply(db, pv, how=""):
             nid = c.execute("SELECT id, name, listing_id FROM names WHERE source_id=? AND norm=?",
                             (l["source_id"], namegen.normalize(x["name_new"]))).fetchone()
             if not nid or (nid["listing_id"] not in (None, l["id"])):
-                out["name_skip"].append(f"{x['line']}행: {rej[0] if rej else '그새 다른 곳에서 쓰는 이름'}")
+                out["name_skip"].append(f"{x['line']}행: {rej[0] if rej else '그새 다른 곳에서 쓰는 상품명'}")
                 continue
             c.execute("UPDATE names SET listing_id=? WHERE id=?", (l["id"], nid["id"]))   # 이 복사본 몫으로 잡아 둠
             if l["origin_no"] and l["status"] != "deleted":   # 판매 중 → 네이버 상품명만 바꾸기 대기 (성공하면 이름이 바뀜)
@@ -220,7 +220,7 @@ def name_pending_count(db, store_id=None):
     return db.one(f"SELECT COUNT(*) AS n FROM listings WHERE {w}", a)["n"]
 
 
-def push_names(db, store_id=None, progress=None, should_stop=None, lids=None):
+def push_names(db, store_id=None, progress=None, should_stop=None, lids=None, note="일괄 수정 → 네이버 상품명 바꿈"):
     """판매 중 복사본의 네이버 상품명만 바꾸기 (지우지 않음). 성공하면 이 프로그램의 이름도 바꾸고 예전 이름은 '다 쓴 이름'으로."""
     from .inventory import release_name
     from . import apiuse
@@ -257,7 +257,7 @@ def push_names(db, store_id=None, progress=None, should_stop=None, lids=None):
                 if cur and cur["name_id"] and cur["name_id"] != nm["id"]:
                     release_name(c, r["id"], cur["name_id"])   # 판매 중이던 이름 → 다 쓴 이름
                 c.execute("UPDATE listings SET name_id=?, name=?, name_push=NULL, ctx_wait=0, message=?, updated_at=? WHERE id=?",
-                          (nm["id"], nm["name"], "일괄 수정 → 네이버 상품명 바꿈", time.time(), r["id"]))
+                          (nm["id"], nm["name"], note, time.time(), r["id"]))
             out["ok"] += 1
         except apiuse.QuotaPaused as e:
             db.set_listing(r["id"], None, message=f"네이버 상품명 바꾸기 — {e} · 대기로 남음"[:600])

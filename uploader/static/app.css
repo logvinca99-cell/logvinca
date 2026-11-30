@@ -1274,3 +1274,17 @@ h2, .sec-title { font-size: var(--h2); font-weight: 700; letter-spacing: -.01em;
 .lo-wrap { max-height: 52vh; overflow: auto; }
 .lo-table td { vertical-align: top; }
 .lo-name { max-width: 380px; overflow: hidden; text-overflow: ellipsis; }
+
+/* 상품명 바꾸기 (판매 중·원본·금지어 빼기) */
+.push-wait { margin-top: 3px; padding: 2px 8px; border-radius: 6px; background: var(--warn-soft); color: var(--warn); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
+.nm-check { min-height: 18px; font-size: 12.5px; margin: -4px 0 6px; }
+.nm-check.ok { color: var(--ok); }
+.nm-check.bad { color: var(--err); }
+.src-name-edit { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.src-name-edit input { flex: 1 1 260px; min-width: 0; }
+.bf-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.bf-row input { flex: 0 1 240px; min-width: 0; }
+.bf-tbl td { vertical-align: top; }
+.bf-tbl .bf-arrow { color: var(--muted); padding: 0 4px; }
+.bf-tbl mark { background: var(--err-soft); color: var(--err); padding: 0 2px; border-radius: 3px; }
+.bf-new { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 8px; }

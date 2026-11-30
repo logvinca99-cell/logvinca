@@ -141,7 +141,7 @@ App.page("listings", {
         ${r ? `<div class="sc-run">● 지금 처리 중 · ${num(r.done || 0)} / ${num(r.total || 0)}${r.status ? ` · ${esc(r.status)}` : ""}</div>` : ""}
         <div class="sc-bigs">
           ${big(s.noname, "상품명 변경 필요", "bad")}
-          ${big(s.named || 0, "올릴 준비 됨 (이름·검수 완료)", "ready")}
+          ${big(s.named || 0, "올릴 준비 됨 (상품명·검수 완료)", "ready")}
           ${big(s.live, "판매 중", "live")}
         </div>
         <div class="sc-small">
@@ -384,7 +384,7 @@ App.page("listings", {
       App.pickCategory({ target: { listing_filter: this.target() }, what: `고른 복사본 ${num(n)}건의 원본`, after: () => this.load() });
     }
     if (id === "cancel") {
-      if (!await App.yes("대기·실패 취소", "고른 건 중 대기·실패 할 일을 취소할까요?\n새 등록이면 계획을 지우고 이름을 후보로 돌립니다. 최신화·내리기면 판매 중으로 되돌립니다.", { label: "할 일 취소", danger: true })) return;
+      if (!await App.yes("대기·실패 취소", "고른 건 중 대기·실패 할 일을 취소할까요?\n새 등록이면 계획을 지우고 상품명을 후보로 돌립니다. 최신화·내리기면 판매 중으로 되돌립니다.", { label: "할 일 취소", danger: true })) return;
       try {
         const r = await App.api("/api/listings/cancel", { json: this.target() });
         App.toast(`${num(r.cancelled)}건을 취소했습니다.`);
@@ -402,7 +402,7 @@ App.page("listings", {
     const on = this.selAll || this.sel.has(l.id);
     const live = !!l.origin_no;
     const noname = !l.name_id && !live && l.status !== "deleted";
-    const flags = (noname ? `<span class="flag bad" title="후보상품명이 없어 올리지 않습니다 (타스토어 원본 상품명 그대로는 올리지 않음)">이름 변경 필요</span>` : "")
+    const flags = (noname ? `<span class="flag bad" title="후보상품명이 없어 올리지 않습니다 (타스토어 원본 상품명 그대로는 올리지 않음)">상품명 변경 필요</span>` : "")
       + (l.rep_word ? `<span class="flag warn" title="'${esc(l.rep_word)}'가 3번 이상 나옵니다 — 상품명 바꾸기로 다시 만드세요">반복: ${esc(l.rep_word)}</span>` : "")
       + (l.name_origin ? `<span class="org org-${l.name_origin}" title="${l.name_origin === "ctx" ? "ai상품명 양식 (A = 첫 복사용, B = 양식이 조금 다른 두 번째) — 원본 상품 화면에서 후보상품명 칸 전체를 볼 수 있음" : ""}">${l.name_origin === "ctx" && l.ai_label ? `ai상품명${esc(l.ai_label)}` : ORIGIN[l.name_origin] || l.name_origin}</span>` : "") + lockFlag(l) + salesFlag(l) + eyeFlag(l)
       + (l.adopted ? '<span class="flag adopted" title="판매 중 상품 연결로 들어온 원본">연결함</span>' : "")
@@ -414,8 +414,10 @@ App.page("listings", {
       <td>${noname ? `<div class="p-name">${esc(l.name)}</div>` : nameDiff(l.nd)}
         ${!noname ? `<div class="orig-name">원본: ${esc(l.source_name)}</div>` : ""}
         <div class="p-sub"><span>원본 #${l.source_id}</span>${flags}</div>
+        ${live && l.push_name ? pushWait(l.push_name) : ""}
         <div class="row-acts" data-stop>
           ${!live && l.status !== "deleted" ? `<button class="btn ${noname ? "primary" : ""}" data-rename="${l.id}">상품명 바꾸기</button>` : ""}
+          ${live && l.status !== "deleted" ? `<button class="btn" data-live-rename="${l.id}" title="지우지 않고 네이버 상품명만 바꿈 (상품번호·리뷰 그대로)">상품명 바꾸기</button>` : ""}
           <button class="btn sm cust-btn" data-cust="${l.id}" title="이 복사본 내용 그대로 고객 맞춤 상품 만들기 (가격·출고지·이미지 등 고쳐서 따로 올림 — 복사 수에 안 들어감)">맞춤 복사</button>
           ${l.others.map((o) => `<button class="go-store" data-go="${o.id}" title="같은 원본이 있는 다른 스토어로">→ ${esc(o.store_name)}</button>`).join("")}
         </div></td>
@@ -547,17 +549,17 @@ App.page("listings", {
       title: this._rn.title,
       body: `<div class="form"><div class="radio-cards">
           <label><input type="radio" name="rn" value="ctx" checked><div><b>AI 키워드 (기본)</b><span class="muted small">[원본 앞 ${num(s.ctx_head_n)}단어] + 원본 핵심 단어(keep) + 다른 이름(core) + 용도·조합(core2) + 맥락 + 남은 원본 단어 (A·B는 보라·맥락을 나눠 쓰고, B는 앞 3단어만 두고 섞음), 최대 ${num(s.name_max_len)}자. 키워드가 없는 원본은 먼저 받습니다(이 창에서 비용 안내).</span></div></label>
-          <label><input type="radio" name="rn" value="ai"><div><b>AI로 짓기</b><span class="muted small">AI(${esc(s.ai_model)})가 원본을 보고 이름 전체를 새로 짓습니다 (비용 듦).</span></div></label>
+          <label><input type="radio" name="rn" value="ai"><div><b>AI로 짓기</b><span class="muted small">AI(${esc(s.ai_model)})가 원본을 보고 상품명 전체를 새로 짓습니다 (비용 듦).</span></div></label>
           <label><input type="radio" name="rn" value="shuffle"><div><b>셔플 (AI 안 씀)</b><span class="muted small">앞 단어를 고정하고 나머지 단어 순서를 섞습니다. 넣을 단어를 적으면 그 단어도 고정 단어 뒤에서 함께 섞입니다.</span>
             <div class="shuffle-opts" style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px">
               <label class="field" style="margin:0">앞에서 고정할 단어 수 <input type="number" id="rn-fixed" min="0" max="10" value="${num(s.shuffle_fixed || 3)}" style="width:80px"></label>
               <label class="field" style="margin:0;flex:1;min-width:220px">넣을 단어 (띄어쓰기·쉼표로 구분, 비워도 됨) <input id="rn-extra" placeholder="예: 업소용 카페"></label>
             </div></div></label>
         </div>
-        <label class="check"><input type="checkbox" id="rn-redo"> 이미 이름이 붙은 복사본도 새 이름으로 바꾸기 <span class="muted small">(끄면 '이름 변경 필요'인 것만 — 기본)</span></label>
+        <label class="check"><input type="checkbox" id="rn-redo"> 이미 상품명이 붙은 복사본도 새 상품명으로 바꾸기 <span class="muted small">(끄면 '상품명 변경 필요'인 것만 — 기본)</span></label>
         <label class="check"><input type="checkbox" id="rn-again"> AI 키워드를 새로 받기 <span class="muted small">(AI 키워드 방식 · 이미 받은 원본도 — 비용 듦, 이 창에서 즉시·일괄과 비용 안내)</span></label>
         ${keyOk ? "" : '<p class="c-err small">AI 키워드·AI로 짓기는 설정 → API 키에서 Anthropic 키를 먼저 넣어야 합니다.</p>'}
-        <p class="muted small">이미 올라간 복사본은 바꾸지 않습니다(최신화로 다시 올릴 때 바뀜). 모든 이름은 금지어·상표·전체 스토어 중복을 검사합니다.
+        <p class="muted small">이미 올라간 복사본은 바꾸지 않습니다(최신화로 다시 올릴 때 바뀜). 모든 상품명은 금지어·상표·전체 스토어 중복을 검사합니다.
           못 만든 것은 이 창에서 까닭과 함께 보여 주고 바로 처리할 수 있습니다.</p></div>`,
       buttons: [{ label: "취소" }, { label: "바꾸기", primary: true, noConfirm: true, onClick: (b) => {
         const R = this._rn;
@@ -631,12 +633,12 @@ App.page("listings", {
   _rnMarkStep(mc) {
     return this._rnAsk(`<div class="form">
         <div class="notice warn"><b>상표 단어가 들어 있는 원본 ${num(Math.max(mc.sources, mc.kw_sources))}개</b> — 어떻게 만들지 고르세요.</div>
-        ${mc.sources ? `<p class="small"><b>업스타 기준상품명</b>에 든 상표 단어 — 원본 ${num(mc.sources)}개 (그대로면 이 원본은 이름을 못 만듦)</p>${this._rnMarkTable(mc.words)}` : ""}
+        ${mc.sources ? `<p class="small"><b>업스타 기준상품명</b>에 든 상표 단어 — 원본 ${num(mc.sources)}개 (그대로면 이 원본은 상품명을 못 만듦)</p>${this._rnMarkTable(mc.words)}` : ""}
         ${mc.kw_sources ? `<p class="small" style="margin-top:8px"><b>AI 키워드</b>에 든 상표 단어 — 원본 ${num(mc.kw_sources)}개</p>${this._rnMarkTable(mc.kw_words)}` : ""}
         <div class="radio-cards" style="margin-top:8px">
           <label><input type="radio" name="mk" value="drop" checked><div><b>상표 단어 빼고 만들기</b><span class="muted small">그 단어를 빼고 다음 원본 단어로 채워 만듭니다 (추천)</span></div></label>
           <label><input type="radio" name="mk" value="allow"><div><b>상표 단어 무시하고 그대로 넣어 만들기</b><span class="muted small">위 표의 상표 단어는 그대로 씁니다 (표에 없는 상표 단어는 계속 막음)</span></div></label>
-          <label><input type="radio" name="mk" value="skip"><div><b>이 원본들은 건너뛰기</b><span class="muted small">'이름 변경 필요'로 둡니다</span></div></label>
+          <label><input type="radio" name="mk" value="skip"><div><b>이 원본들은 건너뛰기</b><span class="muted small">'상품명 변경 필요'로 둡니다</span></div></label>
         </div></div>`,
     [{ label: "취소" }, { label: "이대로 진행", primary: true, value: (b) => $("input[name=mk]:checked", b).value }]);
   },
@@ -646,11 +648,11 @@ App.page("listings", {
     const [eb, ei] = await Promise.all([App.api("/api/ctx/estimate", { json: { ...t, mode: "batch" } }), App.api("/api/ctx/estimate", { json: { ...t, mode: "instant" } })]);
     const inst = (App.state.settings.ctx_mode || "instant") === "instant";
     return this._rnAsk(`<div class="form">
-        <div class="notice">${esc(what)} <b>${num(est.sources)}개</b>는 AI 키워드를 받아야 이름을 만들 수 있습니다 (비용 듦).</div>
+        <div class="notice">${esc(what)} <b>${num(est.sources)}개</b>는 AI 키워드를 받아야 상품명을 만들 수 있습니다 (비용 듦).</div>
         ${est.has_key ? "" : '<p class="c-err small">설정 → AI 상품명에 Anthropic API 키를 먼저 넣어야 합니다.</p>'}
         <div class="radio-cards">
-          <label><input type="radio" name="rc" value="instant" ${inst ? "checked" : ""}><div><b>즉시</b> 약 <b>${num(ei.krw)}원</b><span class="muted small">1~2분 안에 받고, 이 창에서 바로 이름을 붙입니다.</span></div></label>
-          <label><input type="radio" name="rc" value="batch" ${inst ? "" : "checked"}><div><b>일괄 (50% 할인)</b> 약 <b>${num(eb.krw)}원</b><span class="muted small">몇 분~몇 시간 뒤 받으면 자동으로 이름이 붙습니다. 키워드가 있는 원본은 지금 바로 바꿉니다.</span></div></label>
+          <label><input type="radio" name="rc" value="instant" ${inst ? "checked" : ""}><div><b>즉시</b> 약 <b>${num(ei.krw)}원</b><span class="muted small">1~2분 안에 받고, 이 창에서 바로 상품명을 붙입니다.</span></div></label>
+          <label><input type="radio" name="rc" value="batch" ${inst ? "" : "checked"}><div><b>일괄 (50% 할인)</b> 약 <b>${num(eb.krw)}원</b><span class="muted small">몇 분~몇 시간 뒤 받으면 자동으로 상품명이 붙습니다. 키워드가 있는 원본은 지금 바로 바꿉니다.</span></div></label>
         </div></div>`,
     [{ label: "취소" }, { label: "키워드 없이 진행", value: "skip" }, { label: "키워드 받고 진행", primary: true, value: (b) => $("input[name=rc]:checked", b).value }]);
   },
@@ -658,7 +660,7 @@ App.page("listings", {
   async _rnKeywords(t, mode) {
     const r = await App.api("/api/ctx/start", { json: { ...t, mode } });
     if (mode !== "instant") {
-      this._rn.note = r.started ? `AI 키워드를 일괄로 보냈습니다 (원본 ${num(r.sources)}개, 예상 약 ${num(r.est_krw)}원) — 받으면 그 원본 복사본에 이름이 자동으로 붙습니다.` : r.message;
+      this._rn.note = r.started ? `AI 키워드를 일괄로 보냈습니다 (원본 ${num(r.sources)}개, 예상 약 ${num(r.est_krw)}원) — 받으면 그 원본 복사본에 상품명이 자동으로 붙습니다.` : r.message;
       return true;
     }
     if (!r.task) { this._rn.note = r.message || ""; return true; }
@@ -731,7 +733,7 @@ App.page("listings", {
     const open = rows.filter((x) => x.state === "open");
     const fixed = rows.reduce((a, x) => a + x.made.length, 0);
     const head = `<b>${num(R.renamed + fixed)}건 바꿈</b>` + (open.length ? ` · <span class="c-err">못 만든 ${num(open.reduce((a, x) => a + x.listings.length, 0))}건 (원본 ${num(open.length)}개)</span>` : "")
-      + (res.live ? ` · 이미 올라간 ${num(res.live)}건은 건너뜀` : "") + (res.kept ? ` · 이미 이름이 붙은 ${num(res.kept)}건은 그대로` : "");
+      + (res.live ? ` · 이미 올라간 ${num(res.live)}건은 건너뜀` : "") + (res.kept ? ` · 이미 상품명이 붙은 ${num(res.kept)}건은 그대로` : "");
     const has = (f) => open.some(f);
     const markish = (x) => x.marks.length || x.kw_marks.length;
     const kwish = (x) => ["same_origin", "dup", "no_kw", "retry", "mark", "no_head", "repeat"].includes(x.key);
@@ -855,7 +857,7 @@ App.page("listings", {
         const w = await App.api("/api/listings/rename", { json: { ids: lids, method: "ctx", redo: false } });
         R.task = w.task; App._rnQuiet = App._rnQuiet || new Set(); App._rnQuiet.add(w.task);
         await this._rnPoll(w.task);
-        rows.forEach((x) => { x.state = "wait"; x.note = r.started ? "AI 키워드를 일괄로 보냄 — 받으면 이름이 자동으로 붙습니다" : (r.message || ""); });
+        rows.forEach((x) => { x.state = "wait"; x.note = r.started ? "AI 키워드를 일괄로 보냄 — 받으면 상품명이 자동으로 붙습니다" : (r.message || ""); });
         this._rnRender();
       } catch (e) { rows.forEach((x) => { x.state = "open"; }); App.toast(e.message, true); this._rnRender(); }
     }));
@@ -1052,7 +1054,7 @@ App.page("listings", {
   schedule(op) {
     const name = OP[op];
     const label = {
-      refresh: "<b>최신화</b>: 올린 지 오래된 판매 중 상품을 네이버에서 지우고 같은 이름으로 다시 올립니다",
+      refresh: "<b>최신화</b>: 올린 지 오래된 판매 중 상품을 네이버에서 지우고 같은 상품명으로 다시 올립니다",
       reupload: "<b>다시 올리기</b>: 문제가 있는 상품을 네이버에서 지우고 <b>같은 상품명·지금 가격</b>으로 다시 올립니다. <b>이미 내린(내림) 건은 지우는 단계 없이 다시 올립니다.</b> 스토어에서 이미 지운 상품이어도 됩니다",
       delete: "<b>내리기</b>: 판매 중인 상품을 네이버에서 지웁니다",
     }[op];
@@ -1183,7 +1185,7 @@ App.page("listings", {
           <li><a href="/api/listings/bulk_template.xlsx?store_id=${sid}">⬇ 이 스토어 양식 받기</a> — 복사본마다 번호·상품번호·지금 상품명·지금 손님 가격이 들어 있습니다.</li>
           <li>바꿀 줄에만 <b>새 상품명</b>·<b>새 손님 가격</b>(손님이 실제로 내는 금액)을 적습니다. 빈 칸은 그대로. 네이버 판매가·할인은 표시 할인율로 알아서 계산합니다.</li>
           <li>올리면 미리보기가 나오고, 확인하면 바꿉니다. <b>손님 가격을 고치면 원본의 기준 가격이 바뀌어 다른 스토어 복사본도 같이</b> 바뀝니다(역마진 수정).</li></ol>
-        <p class="small muted" style="margin:0 0 8px">판매 중 상품(잠긴 것 포함)은 지우지 않고 네이버의 가격·상품명만 바꿉니다. 상품명은 직접 고치기와 같은 검사(금지 단어·상표·반복·모든 스토어 통틀어 같은 이름 금지)를 거칩니다. 다른 스토어 양식은 받지 않습니다.</p>
+        <p class="small muted" style="margin:0 0 8px">판매 중 상품(잠긴 것 포함)은 지우지 않고 네이버의 가격·상품명만 바꿉니다. 상품명은 직접 고치기와 같은 검사(금지 단어·상표·반복·모든 스토어 통틀어 같은 상품명 금지)를 거칩니다. 다른 스토어 양식은 받지 않습니다.</p>
         <label class="btn"><input type="file" id="be-file" accept=".xlsx,.xlsm" hidden>고친 양식 올리기 (미리보기)</label><div id="be-out"></div>`,
       buttons: [{ label: "닫기" }, { label: "바꾸기", primary: true,
         get confirm() { return pv ? `복사본 ${num(pv.ok)}개를 바꿉니다 (손님 가격 ${num(pv.n_price)} · 상품명 ${num(pv.n_name)})${pv.others ? ` — 손님 가격을 고친 원본의 다른 스토어 복사본 ${num(pv.others)}건도 같이 바뀜` : ""}. 판매 중 ${num(pv.n_live)}건은 지우지 않고 네이버 값만 바꿉니다.` : ""; },
@@ -1343,6 +1345,12 @@ App.page("listings", {
       if (e.target.closest("a")) return;   // 새 상품 ↗ · 원본 ↗ 는 새 창
       const rn = e.target.closest("[data-rename]");
       if (rn) return this.renameModal([+rn.dataset.rename]);
+      const lr = e.target.closest("[data-live-rename]");
+      if (lr) {
+        const x = this.rows.find((r) => r.id === +lr.dataset.liveRename);
+        if (x) App.liveRename({ id: x.id, name: x.name, store: x.store_name, sourceId: x.source_id, sourceName: x.source_name, pushName: x.push_name });
+        return;
+      }
       const src = e.target.closest("[data-src]");
       if (src) return App.pages.inventory.openSource(+src.dataset.src);
       const go = e.target.closest("[data-go]");
@@ -1382,11 +1390,12 @@ App.page("listings", {
                   <button class="btn sm" id="d-mkt" title="상품번호를 복사하고 판매자센터 상품조회를 엽니다">${l.marketing_link ? "마케팅 링크 다시 만들기" : "마케팅 링크 만들기"}</button></div>` : ""}</div>` : "")
             + `<div class="gallery">${img(l.thumb, "g-main")}</div>
               ${!l.origin_no && l.status !== "deleted" ? `<div class="notice ${l.name_id ? "" : "err"} name-edit">
-                <div><b>${l.name_id ? "바꾼 상품명" : "이름 변경 필요 — 후보상품명이 없어 올리지 않습니다"}</b></div>
-                <div class="add-name"><input id="d-name" value="${esc(l.name)}" maxlength="100"><button class="btn primary" id="d-name-save">이 이름으로</button></div>
+                <div><b>${l.name_id ? "바꾼 상품명" : "상품명 변경 필요 — 후보상품명이 없어 올리지 않습니다"}</b></div>
+                <div class="add-name"><input id="d-name" value="${esc(l.name)}" maxlength="100"><button class="btn primary" id="d-name-save">이 상품명으로</button></div>
                 <span class="muted small">직접 고쳐 저장하거나 <button class="link-btn" id="d-rename">상품명 바꾸기</button>(AI 키워드·AI로 짓기·셔플). 금지어·상표·33개 스토어 중복을 검사합니다.</span></div>` : ""}
               <dl class="kv"><dt>스토어</dt><dd>${esc(l.store_name)}</dd>
-              <dt>등록 상품명</dt><dd>${l.name_id ? nameDiff(l.nd) + ND_LEGEND : `${esc(l.name)} <span class="flag bad">후보상품명 없음</span>`}</dd>
+              <dt>등록 상품명</dt><dd>${l.name_id ? nameDiff(l.nd) + ND_LEGEND : `${esc(l.name)} <span class="flag bad">후보상품명 없음</span>`}
+                ${l.origin_no && l.status !== "deleted" ? `${l.push_name ? pushWait(l.push_name) : ""}<button class="btn sm" id="d-live-rename" title="지우지 않고 네이버 상품명만 바꿈 (상품번호·리뷰 그대로)">상품명 바꾸기</button>` : ""}</dd>
               <dt>업스타 기준상품명</dt><dd>${esc(l.source_name)} <button class="btn sm" id="d-src">원본 보기</button></dd>
               <dt>판매자 관리코드</dt><dd>${esc(l.seller_code || l.next_seller_code)} <span class="muted">(${l.round}회차${l.seller_code ? "" : ", 등록하면 붙음"})</span></dd>
               <dt>원본 번호</dt><dd>#${l.source_id}</dd>
@@ -1424,6 +1433,8 @@ App.page("listings", {
             target: { ids: [l.source_id] }, current: l.category, excel: l.category_excel, what: `원본 #${l.source_id}`,
             after: () => { this.openListing(id); if ($("#l-rows")) this.load(); } })));
           $("#d-rename", b)?.addEventListener("click", () => this.renameModal([id]));
+          $("#d-live-rename", b)?.addEventListener("click", () => App.liveRename({ id, name: l.name, store: l.store_name, sourceId: l.source_id,
+            sourceName: l.source_name, pushName: l.push_name, after: () => { if (!$("#drawer").hidden) this.openListing(id); } }));
           $(".d-chem", b)?.addEventListener("click", async () => { if (await App.yes("생활화학 판정", CHEM_JUDGE_TXT, { label: "판정 시작" })) App.startTask(App.api("/api/chem/judge", { json: { ids: [l.source_id] } })); });
           $$("[data-go]", b).forEach((x) => x.addEventListener("click", () => { App.closeDrawer(); this.goto(+x.dataset.go); }));
           $("#d-custom", b)?.addEventListener("click", () => { App.closeDrawer(); App.customEdit({ listingId: id, storeId: l.store_id }, () => { this._custOn = false; if ($("#l-rows")) this.load(); }); });
@@ -1469,3 +1480,103 @@ App.page("listings", {
     });
   },
 });
+
+/* 네이버 반영 대기 중인 바꿀 상품명 (복사본 목록 줄·복사본 상세·원본 상세 복사본 목록) */
+function pushWait(name) {
+  return `<div class="push-wait" title="네이버에 아직 못 바꿈 — 복사본 화면 [네이버 반영 다시 시도]로 다시 보냅니다 (자동으로 다시 보내지 않음)">네이버 반영 대기 · 바꿀 상품명: <b>${esc(name)}</b></div>`;
+}
+
+/* 상품명 바로 검사: 칸에 쓰는 대로 금지어·상표 단어·반복 단어·다른 스토어와 겹침을 보여 줌. 검사 결과(ok)를 돌려주는 함수 */
+function nameChecker(input, line, payload) {
+  let seq = 0, last = { ok: false, why: "확인 중" };
+  const run = async () => {
+    const my = ++seq;
+    const v = input.value.trim();
+    if (!v) { last = { ok: false, why: "상품명을 넣어 주세요." }; line.className = "nm-check bad"; line.textContent = "✘ " + last.why; return last; }
+    try {
+      const r = await App.api("/api/names/check", { json: { ...payload(), name: v } });
+      if (my !== seq) return last;
+      last = r;
+    } catch (e) { last = { ok: false, why: e.message }; }
+    line.className = `nm-check ${last.ok ? "ok" : "bad"}`;
+    line.textContent = last.ok ? "✓ 쓸 수 있는 상품명입니다" : "✘ " + last.why;
+    return last;
+  };
+  onTyped(input, run, 250);
+  run();
+  return { check: run, get: () => last };
+}
+
+/* 판매 중 복사본 상품명 바꾸기: 지우지 않고 네이버 상품명만 바로 (상품번호·리뷰 그대로). 실패·한도면 '네이버 반영 대기'.
+   원본 상품명(업스타 기준상품명)도 같이 고칠 수 있음. after: 끝난 뒤(바뀜·대기) 화면 다시 그리기 */
+App.liveRename = function ({ id, name, store, sourceId, sourceName, pushName, after }) {
+  let ck, sk;
+  const self = this;
+  this.openModal({
+    title: `상품명 바꾸기 · ${store || ""} (판매 중)`,
+    body: (b) => {
+      b.innerHTML = `<div class="form lr-form">
+        <p class="small" style="margin:0">판매 중인 상품이라 <b>지우지 않고 네이버 상품명만</b> 바꿉니다 — 상품번호·리뷰·판매 기록은 그대로입니다.
+          저장하면 바로 네이버로 보내고, 실패하거나 시간당 한도로 멈춘 스토어면 <b>네이버 반영 대기</b>로 남습니다 ([네이버 반영 다시 시도]로 다시 — 자동으로 다시 보내지 않음).</p>
+        <dl class="kv"><dt>지금 상품명</dt><dd>${esc(name)}</dd>
+          ${pushName ? `<dt>대기 중</dt><dd>${pushWait(pushName)}</dd>` : ""}</dl>
+        <label class="field">새 상품명<input id="lr-name" value="${esc(pushName || name)}" maxlength="100" autofocus></label>
+        <div id="lr-why" class="nm-check"></div>
+        <label class="check"><input type="checkbox" id="lr-src-on"> 원본 상품명도 같이 고치기 <span class="muted small">(업스타 기준상품명 — 다른 스토어 복사본 상품명은 그대로)</span></label>
+        <div id="lr-src" hidden><label class="field">업스타 기준상품명<input id="lr-src-name" value="${esc(sourceName || "")}" maxlength="100"></label>
+          <div id="lr-src-why" class="nm-check"></div>
+          <p class="muted small" style="margin:0">원본 상품명을 고치면 그 원본의 AI 키워드와 아직 안 쓴 ai상품명 후보는 다시 만들어집니다.</p></div>
+      </div>`;
+      ck = nameChecker($("#lr-name", b), $("#lr-why", b), () => ({ kind: "copy", listing_id: id }));
+      $("#lr-src-on", b).addEventListener("change", (e) => {
+        $("#lr-src", b).hidden = !e.target.checked;
+        if (e.target.checked && !sk) sk = nameChecker($("#lr-src-name", b), $("#lr-src-why", b), () => ({ kind: "source", source_id: sourceId }));
+      });
+    },
+    buttons: [{ label: "취소" }, { label: "저장하고 네이버에 반영", primary: true,
+      validate: (b) => {
+        if (!ck.get().ok) return `새 상품명: ${ck.get().why}`;
+        if ($("#lr-src-on", b).checked && sk && !sk.get().ok && sk.get().why !== "지금 상품명과 같습니다.") return `원본 상품명: ${sk.get().why}`;
+        return "";
+      },
+      confirm: () => `${store} 판매 중 복사본 상품명: ${name} → ${$("#lr-name").value.trim()} (지우지 않고 네이버 상품명만)`
+        + ($("#lr-src-on").checked && $("#lr-src-name").value.trim() !== sourceName ? ` · 원본 상품명: ${sourceName} → ${$("#lr-src-name").value.trim()}` : ""),
+      onClick: async (b) => {
+        const nv = $("#lr-name", b).value.trim();
+        const sv = $("#lr-src-on", b).checked ? $("#lr-src-name", b).value.trim() : "";
+        const r = await self.api(`/api/listings/${id}/live_name`, { json: { name: nv, source_name: sv } });
+        if (r.source_error) self.toast(`원본 상품명은 못 고침: ${r.source_error}`, true);
+        self.taskSeen[r.task] = "running";
+        self._liveResult(r, after);
+        return false;
+      } }],
+  });
+};
+
+/* 저장 뒤: 같은 창에서 네이버로 보내는 동안 기다렸다가 결과(바뀜 / 네이버 반영 대기 + 까닭) */
+App._liveResult = function (r, after) {
+  const b = $("#m-body");
+  const src = r.source ? `<p class="small">원본 상품명: ${esc(r.source.before)} → <b>${esc(r.source.after)}</b> (다른 복사본 상품명은 그대로)</p>` : "";
+  $("#m-foot").innerHTML = `<button class="btn" id="lr-close">닫기</button>`;
+  $("#lr-close").addEventListener("click", () => this.closeModal());
+  if (!r.task) {
+    b.innerHTML = `<div class="notice warn">다른 네이버 반영이 돌고 있어 끝난 뒤 이어서 보냅니다. 그때까지 <b>네이버 반영 대기</b>로 보입니다.</div>${pushWait(r.name_new)}${src}`;
+    if (after) after();
+    return;
+  }
+  b.innerHTML = `<p><span class="spin"></span> 네이버 상품명 바꾸는 중… <span class="muted small">(${esc(r.store)} · ${esc(r.name_old)} → ${esc(r.name_new)})</span></p>${src}`;
+  const h = (t) => {
+    if (t.id !== r.task) return;
+    this.off("task-done", h);
+    const x = t.result || {};
+    const done = x.ok > 0 && !x.left;
+    if ($("#m-body") === b && !$("#modal-bg").hidden) {
+      b.innerHTML = (done
+        ? `<div class="notice ok">네이버 상품명을 바꿨습니다 ✓<br><b>${esc(r.name_new)}</b> <span class="muted small">(${esc(r.store)} · 상품번호·리뷰 그대로)</span></div>`
+        : `<div class="notice warn"><b>네이버에 아직 못 바꿨습니다</b> — ${x.paused?.length ? `${esc(x.paused.join(", "))} 스토어가 시간당 한도로 멈춰 있어 보내지 않았습니다` : t.status === "error" ? esc(t.error || "") : "네이버가 거절했습니다"}.
+            복사본 화면 위 <b>[네이버 반영 다시 시도]</b>로 다시 보냅니다 (자동으로 다시 보내지 않음).</div>${pushWait(r.name_new)}`) + src;
+    }
+    if (after) after();
+  };
+  this.on("task-done", h);
+};

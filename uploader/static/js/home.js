@@ -38,7 +38,7 @@ App.page("home", {
     const s = st.stats;
     $("#h-tiles").innerHTML = [
       ["원본 상품", s.sources, "var(--text-2)"], ["등록 가능 원본", s.sources_valid, "var(--idle)"],
-      ["안 쓴 이름 후보", s.names_free, "var(--info)"], ["판매 중", s.registered, "var(--ok)"],
+      ["안 쓴 상품명 후보", s.names_free, "var(--info)"], ["판매 중", s.registered, "var(--ok)"],
       ["할 일 대기", s.pending, "var(--warn)"], ["판매 이력 있는 복사본", s.sold, "var(--warn)"], ["잠금", s.locked, "var(--info)"], ["실패", s.failed, "var(--err)"],
     ].map(([l, n, c]) => `<div class="tile static" style="--dot:${c}"><div class="t-label">${l}</div><div class="t-num">${num(n)}</div></div>`).join("");
 
@@ -47,7 +47,7 @@ App.page("home", {
       [st.categories > 0, "카테고리 받기", "스토어 화면의 '연결 확인'이나 설정 화면에서 받습니다.", "#stores"],
       [s.sources > 0, "수집 상품 넣기", "화면 어디에나 엑셀을 끌어다 놓아도 됩니다.", "#inventory"],
       [s.pending + s.registered > 0, "다른 스토어로 복사", "원본 상품에서 원본을 걸러 고르고 보낼 스토어(1~2곳)를 고릅니다.", "#inventory"],
-      [s.names > s.sources, "상품명 바꾸기", "복사본에서 스토어를 고르고 '이름 변경 필요'를 AI 키워드·AI로 짓기·셔플로 바꿉니다.", "#listings"],
+      [s.names > s.sources, "상품명 바꾸기", "복사본에서 스토어를 고르고 '상품명 변경 필요'를 AI 키워드·AI로 짓기·셔플로 바꿉니다.", "#listings"],
       [s.registered > 0, "등록 시작", "복사본 화면에서 스토어를 고르고 시작합니다.", "#listings"],
     ];
     $("#h-steps").innerHTML = steps.every((x) => x[0]) ? "" : `<section class="card pad steps">

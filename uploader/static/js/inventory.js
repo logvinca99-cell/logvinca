@@ -2,7 +2,7 @@
 "use strict";
 
 /* 원본을 넣은 방법(3가지)·올린 파일 이름 */
-const IMP_METHOD = { collect: "수집 상품 넣기", ready: "이름 완성 상품 넣기", adopt: "판매 중 상품 연결" };
+const IMP_METHOD = { collect: "수집 상품 넣기", ready: "상품명 완성 상품 넣기", adopt: "판매 중 상품 연결" };
 function impLine(m) {
   if (!m) return '<span class="muted">기록 없음 (예전 버전에서 넣음)</span>';
   const how = (IMP_METHOD[m.method] || "수집 상품 넣기") + (m.via ? ` (${esc(m.via)})` : "") + (m.store_name ? ` · ${esc(m.store_name)}` : "");
@@ -29,24 +29,24 @@ function aiNamesLine(p) {
   const kw = p.kw_status && KW[p.kw_status] ? `<div class="muted small">${KW[p.kw_status]}</div>` : "";
   return `<div class="ai-names">${slots.map((n) => `<div class="ai-name ${n.code ? "used" : n.name ? "free" : "none"}" title="${esc(n.name || "비어 있음")}">
     <b>${SLOT_NO[n.no - 1] || n.no}</b>${n.name ? `<span class="an-org">${esc(n.origin)}</span><span class="an-text">${esc(n.name)}</span>`
-      : `<span class="an-text muted">${n.code ? "이름 변경 필요" : "비어 있음 — 다음 스토어에 올릴 때 AI 키워드로 만듦"}</span>`}
+      : `<span class="an-text muted">${n.code ? "상품명 변경 필요" : "비어 있음 — 다음 스토어에 올릴 때 AI 키워드로 만듦"}</span>`}
     <span class="an-st">${n.code ? `${esc(n.code)} ${esc(n.status)}` : n.name ? "남음" : ""}</span></div>`).join("")}
-    ${kw}${p.ai_retired ? `<div class="muted small" title="상품명을 다시 바꿔 버린 이름 — 다시 쓰지 않음">바꿔서 안 쓰는 이름 ${num(p.ai_retired)}개</div>` : ""}</div>`;
+    ${kw}${p.ai_retired ? `<div class="muted small" title="상품명을 다시 바꿔 버린 상품명 — 다시 쓰지 않음">바꿔서 안 쓰는 상품명 ${num(p.ai_retired)}개</div>` : ""}</div>`;
 }
 
 /* 상품명 분류 안내 (원본 상품 화면 한켠, 기본 접힘) */
 const NAME_GUIDE = `<details class="name-guide card"><summary><b>상품명 분류 안내</b> <span class="muted small">— 펼쳐 보기</span></summary>
   <ul class="small">
     <li><b>타스토어 원본 상품명</b>: 셀업 등으로 가져온 남의 상품명. 절대 올리지 않음</li>
-    <li><b>업스타 기준상품명</b>: 원본을 구분하는 이름. 완전히 같으면 같은 원본</li>
-    <li><b>후보상품명①번·②번</b>: 스토어에 실제로 올라가는 이름 칸. 스토어 1곳당 1칸</li>
-    <li><b>ai상품명A·B</b>: AI 키워드로 조립한 이름. ①·②를 채우는 재료</li>
-    <li><b>완성 상품명</b>: 이미 바꿔 둔 이름(이름 완성 상품·판매 중 상품 연결). 그대로 ①번</li>
-    <li><b>직접 입력 상품명</b>: 직접 적거나 고친 이름</li></ul>
+    <li><b>업스타 기준상품명</b>: 원본을 구분하는 상품명. 완전히 같으면 같은 원본</li>
+    <li><b>후보상품명①번·②번</b>: 스토어에 실제로 올라가는 상품명 칸. 스토어 1곳당 1칸</li>
+    <li><b>ai상품명A·B</b>: AI 키워드로 조립한 상품명. ①·②를 채우는 재료</li>
+    <li><b>완성 상품명</b>: 이미 바꿔 둔 상품명(상품명 완성 상품·판매 중 상품 연결). 그대로 ①번</li>
+    <li><b>직접 입력 상품명</b>: 직접 적거나 고친 상품명</li></ul>
   <div class="tbl-wrap"><table class="tbl small"><thead><tr><th>넣은 방법</th><th>업스타 기준상품명</th><th>후보상품명①번</th><th>후보상품명②번</th></tr></thead><tbody>
     <tr><td>수집 상품 넣기</td><td>타스토어 원본 상품명</td><td>ai상품명A</td><td>ai상품명B</td></tr>
-    <tr><td>판매 중 상품 연결</td><td>완성 상품명 (올라가 있던 이름)</td><td>완성 상품명</td><td>ai상품명A</td></tr>
-    <tr><td>이름 완성 상품 넣기</td><td>완성 상품명 (바꿔 둔 이름)</td><td>완성 상품명</td><td>ai상품명A</td></tr></tbody></table></div></details>`;
+    <tr><td>판매 중 상품 연결</td><td>완성 상품명 (올라가 있던 상품명)</td><td>완성 상품명</td><td>ai상품명A</td></tr>
+    <tr><td>상품명 완성 상품 넣기</td><td>완성 상품명 (바꿔 둔 상품명)</td><td>완성 상품명</td><td>ai상품명A</td></tr></tbody></table></div></details>`;
 
 App.page("inventory", {
   async mount(el, params) {
@@ -69,9 +69,9 @@ App.page("inventory", {
         <label class="btn primary" title="셀업 등으로 수집한 다른 스토어 상품 — 상품명(타스토어 원본 상품명)은 그대로 두고 업스타에서 ai상품명을 만들어 올림">
           <input type="file" id="i-file" accept=".xlsx,.xlsm,.csv" hidden>
           <svg viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5M5 20h14"/></svg>수집 상품 넣기</label>
-        <label class="btn primary" title="상품명을 이미 바꿔 둔(아직 안 올린) 상품 — 그 이름을 그대로 후보상품명①번으로 씀 (AI 비용 없음)">
+        <label class="btn primary" title="상품명을 이미 바꿔 둔(아직 안 올린) 상품 — 그 상품명을 그대로 후보상품명①번으로 씀 (AI 비용 없음)">
           <input type="file" id="i-file-ready" accept=".xlsx,.xlsm,.csv" hidden>
-          <svg viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5M5 20h14"/></svg>이름 완성 상품 넣기</label>
+          <svg viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5M5 20h14"/></svg>상품명 완성 상품 넣기</label>
         <a class="btn" href="#adopt" title="이미 내 스토어에 올라가 있는 상품 — 업로드했던 엑셀과 스토어 상품을 판매자코드로 맞춰 원본 + 판매 중 복사본으로 연결">판매 중 상품 연결</a>
       </div>
       ${NAME_GUIDE}
@@ -83,7 +83,7 @@ App.page("inventory", {
           <input id="i-pmax" type="number" min="0" step="1000" placeholder="최대">원</span>
         <select id="i-missing" class="sel"><option value="">스토어 조건 없음</option></select>
         <select id="i-next" class="sel" title="칸이 남은 원본 중 다음 스토어에 쓸 후보상품명이 있는지 (없으면 AI 키워드를 받거나 직접 바꿔야 함)">
-          <option value="">다음 스토어용 이름 전체</option><option value="yes">다음 스토어용 이름 있음</option><option value="no">다음 스토어용 이름 없음</option></select>
+          <option value="">다음 스토어용 상품명 전체</option><option value="yes">다음 스토어용 상품명 있음</option><option value="no">다음 스토어용 상품명 없음</option></select>
         <select id="i-ai" class="sel" title="AI 키워드·ai상품명(A·B)">
           <option value="">ai상품명 전체</option><option value="free">안 쓴 ai상품명 남음</option><option value="used">ai상품명 다 씀</option>
           <option value="none">AI 키워드 안 받음</option><option value="pending">AI 키워드 받는 중</option><option value="failed">AI 키워드 실패</option><option value="old">예전 지시로 받은 키워드</option></select>
@@ -150,7 +150,7 @@ App.page("inventory", {
     $("#i-tiles").innerHTML = tilesHtml(INV_TILES, { ...c, all: c.all_ }, this.tile);
     $("#i-rows").innerHTML = res.rows.length ? res.rows.map((p) => this.rowHtml(p)).join("")
       : `<tr class="empty-row"><td colspan="7">${c.all_ ? "조건에 맞는 상품이 없습니다." :
-        "아직 원본 상품이 없습니다. 위의 <b>수집 상품 넣기</b>·<b>이름 완성 상품 넣기</b>를 누르거나 엑셀을 끌어다 놓으세요(수집 상품으로 넣음)."}</td></tr>`;
+        "아직 원본 상품이 없습니다. 위의 <b>수집 상품 넣기</b>·<b>상품명 완성 상품 넣기</b>를 누르거나 엑셀을 끌어다 놓으세요(수집 상품으로 넣음)."}</td></tr>`;
     this.renderBar();
   },
 
@@ -405,7 +405,7 @@ App.page("inventory", {
     const live = pv ? pv.drop_listings || 0 : 0;
     const ok = await App.confirmDanger({
       title: `원본 ${num(n)}개 삭제`,
-      body: `<p>고른 원본 <b>${num(n)}개</b>를 <b>휴지통</b>으로 옮깁니다. 그 원본의 <b>모든 스토어 복사본</b>(안 올린 것·내린 것)과 이름 후보도 함께 옮겨집니다.</p>
+      body: `<p>고른 원본 <b>${num(n)}개</b>를 <b>휴지통</b>으로 옮깁니다. 그 원본의 <b>모든 스토어 복사본</b>(안 올린 것·내린 것)과 상품명 후보도 함께 옮겨집니다.</p>
         ${live ? `<div class="notice warn" style="margin:6px 0">이 중 원본 <b>${num(pv.drop_sources)}개</b>는 네이버에서 <b>판매 중인 복사본 ${num(live)}건</b>이 있습니다. 어떻게 할까요?</div>
         <div class="del-mode">
           <label class="check"><input type="radio" name="del-mode" value="drop" checked><span><b>판매 중 복사본은 네이버에서 내리고 같이 삭제</b> <span class="muted small">(추천 · = 원본·복사본 모두 삭제)</span>
@@ -451,7 +451,7 @@ App.page("inventory", {
           || '<p class="muted">스토어가 없습니다. 스토어 화면에서 먼저 추가하세요.</p>'}</div>
         <label class="check"><input type="checkbox" id="p-eye" checked><span><b>검수 완료한 원본만 복사</b> <span class="muted small" id="p-eye-n"></span></span></label>
         <div class="plan-sum" id="p-sum"></div>
-        <p class="muted small">상품명: AI 키워드로 만들어 둔 이름 후보가 있으면 바로 붙고, 없으면 복사본 화면에서 '이름 변경 필요'로 보입니다.
+        <p class="muted small">상품명: AI 키워드로 만들어 둔 상품명 후보가 있으면 바로 붙고, 없으면 복사본 화면에서 '상품명 변경 필요'로 보입니다.
           손님 가격 = 기준 가격 × (1 + 받는 스토어 가격 차이 %), 100원 단위 올림.</p></div>`,
       buttons: [{ label: "취소" }, {
         label: "복사하기", primary: true, validate: (b) => ($$(".store-pick input:checked", b).length ? "" : "스토어를 하나 이상 고르세요."), onClick: async (b) => {
@@ -508,14 +508,14 @@ App.page("inventory", {
     const notes = [];
     if (d.errors.length) notes.push(`<div class="notice err"><b>고쳐야 등록할 수 있어요</b><ul>${d.errors.map((e) => `<li>${esc(e)}</li>`).join("")}</ul></div>`);
     if (d.warnings.length) notes.push(`<div class="notice warn"><b>확인해 보세요</b><ul>${d.warnings.map((e) => `<li>${esc(e)}</li>`).join("")}</ul></div>`);
-    const kv = [["기준 가격", `<b>${num(d.price)}원</b> <span class="muted small">${d.price_src === "manual" ? "직접 수정" : d.price_src === "adopt" ? "판매 중 상품 연결 (그 스토어 손님 가격)" : "처음 원본 파일"} · 모든 스토어 손님 가격 = 기준 가격 × (1 + 스토어 가격 차이 %)</span>
+    const kv = [["업스타 기준상품명", `<div id="s-name-box"><b id="s-name">${esc(d.name)}</b> <button class="btn sm" id="s-name-edit" title="원본 상품명 고치기 (복사본 상품명은 그대로)">✎ 고치기</button>
+        ${d.adopted === 1 ? '<br><span class="flag adopted">연결함</span> <span class="muted small">판매 중 상품 연결로 들어와 올라가 있던 완성 상품명이 기준상품명입니다</span>' : ""}</div>`], ["기준 가격", `<b>${num(d.price)}원</b> <span class="muted small">${d.price_src === "manual" ? "직접 수정" : d.price_src === "adopt" ? "판매 중 상품 연결 (그 스토어 손님 가격)" : "처음 원본 파일"} · 모든 스토어 손님 가격 = 기준 가격 × (1 + 스토어 가격 차이 %)</span>
         <button class="btn sm" id="s-bp">수정</button>`], ["출처 태그", `<span id="s-tags">${srcTagChips(d.src_tags, true) || '<span class="muted">없음</span>'}</span>
         <span class="s-tag-add"><input id="s-tag-in" placeholder="태그 더하기 (쉼표로 여러 개)" size="18"> <button class="btn sm" id="s-tag-go">달기</button></span>`],
       ["넣은 방법", impLine(d.imp)],
       ["카테고리", (d.category_fix ? `${esc(d.category_fix)} <span class="flag">직접 정함</span> <span class="muted small">(엑셀: ${esc(d.category)})</span>` : esc(d.category))
         + ` <button class="btn sm" id="s-cat">바꾸기</button>`],
-      ...(d.adopted === 1 ? [["업스타 기준상품명", '<span class="flag adopted">연결함</span> <span class="muted small">판매 중 상품 연결로 들어와 올라가 있던 완성 상품명이 기준상품명입니다</span>']]
-        : d.adopted ? [["연결함", '<span class="flag adopted">연결함</span> <span class="muted small">판매 중 상품 연결로 스토어 상품과 연결됨</span>']] : []),
+      ...(d.adopted && d.adopted !== 1 ? [["연결함", '<span class="flag adopted">연결함</span> <span class="muted small">판매 중 상품 연결로 스토어 상품과 연결됨</span>']] : []),
       ["눈검수", `${eyeFlag(d)} <button class="btn sm" id="s-eye">${d.eye_at ? "검수 완료 풀기" : "검수 완료로 표시"}</button>`],
       ["생활화학", `${d.chem_judge ? `<b>${esc(CHEM_LABEL[d.chem_judge] || d.chem_judge)}</b> <span class="muted small">${esc(d.chem_reason || "")}</span>` : '<span class="muted">판정 안 함</span>'}
         ${d.drop_pending ? ' <span class="flag warn">판매 중 내리고 지우는 중</span>' : ""} <button class="btn sm" id="s-chem">판정 바꾸기</button>`], ...Object.entries(d.fields).map(([k, v]) => [esc(k), esc(v)]),
@@ -531,6 +531,7 @@ App.page("inventory", {
           <td class="r">${o.price ? (o.price > 0 ? "+" : "") + num(o.price) + "원" : "-"}</td><td class="r">${num(o.stockQuantity)}</td></tr>`).join("")}
         </table></div>` : "") +
       (d.tags_list.length ? `<div><h3 class="sec-title">엑셀 태그</h3><div class="tags">${d.tags_list.map((t) => `<span>${esc(t)}</span>`).join("")}</div></div>` : "");
+    $("#s-name-edit", b)?.addEventListener("click", () => this.editSourceName(b, d));
     $("#s-chem", b)?.addEventListener("click", () => App.chemSet({ ids: [d.id] }, `원본 #${d.id}`, () => { this.openSource(d.id); if ($("#i-rows")) this.load(); }));
     $("#s-custom", b)?.addEventListener("click", () => { App.closeDrawer(); App.customEdit({ sourceId: d.id }); });
     $("#s-edit", b)?.addEventListener("click", () => App.editContent(d.id, () => { this.openSource(d.id); if ($("#i-rows")) this.load(); }));
@@ -554,6 +555,34 @@ App.page("inventory", {
       after: () => { this.openSource(d.id); if ($("#i-rows")) this.load(); } }));
   },
 
+  /* 원본 상품명(업스타 기준상품명) 직접 고치기: 금지어·상표 단어·반복·다른 스토어와 겹침을 바로 검사. 원본 상품명만 바뀜 */
+  editSourceName(b, d) {
+    const box = $("#s-name-box", b);
+    box.innerHTML = `<div class="src-name-edit"><input id="s-name-in" value="${esc(d.name)}" maxlength="100">
+        <button class="btn sm primary" id="s-name-save">저장</button><button class="btn sm" id="s-name-cancel">취소</button></div>
+      <div id="s-name-why" class="nm-check"></div>
+      <span class="muted small">원본 상품명만 바뀝니다 — 이미 있는 복사본 상품명은 그대로, 이 원본의 AI 키워드와 아직 안 쓴 ai상품명 후보는 다시 만들어집니다.</span>`;
+    const inp = $("#s-name-in", box);
+    inp.focus();
+    const ck = nameChecker(inp, $("#s-name-why", box), () => ({ kind: "source", source_id: d.id }));
+    $("#s-name-cancel", box).addEventListener("click", () => this.renderInfo(b, d));
+    const save = async () => {
+      const r0 = await ck.check();
+      if (!r0.ok) return App.toast(r0.why, true);
+      const nv = inp.value.trim();
+      if (!await App.yes("원본 상품명 고치기", `업스타 기준상품명을 바꿉니다.\n${d.name}\n→ ${nv}\n\n이미 있는 복사본 상품명은 그대로입니다. 이 원본의 AI 키워드와 아직 안 쓴 ai상품명 후보는 다시 만들어집니다.`, { label: "저장" })) return;
+      try {
+        const r = await App.api(`/api/sources/${d.id}/name`, { json: { name: nv } });
+        App.toast(`원본 상품명을 고쳤습니다: ${r.before} → ${r.after}`);
+        this.openSource(d.id);
+        if ($("#i-rows")) this.load();
+        if ($("#l-rows")) App.pages.listings.load();
+      } catch (e) { App.toast(e.message, true); }
+    };
+    $("#s-name-save", box).addEventListener("click", save);
+    inp.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing) save(); });
+  },
+
   renderCtx(b, d) {
     const k = d.ctx;
     const st = { ok: "받음", pending: "일괄 처리 중", retry: "재시도 대기", invalid: "업스타 기준상품명이 바뀌어 다시 받아야 함" }[k.status] || "아직 안 받음";
@@ -561,10 +590,10 @@ App.page("inventory", {
       const all = k.kw?.[key] || [], use = k.use?.[key] || [];
       return `<div class="kw-grp"><h3 class="sec-title">${label} <span class="muted small" style="font-weight:400">${help}</span></h3>
         ${all.length ? `<div class="kw-chips">${all.map((w) => `<span class="kw-chip ${use.includes(w) ? "used" : "off"}"
-          title="${use.includes(w) ? "이름에 쓰는 단어" : "안 씀 (앞 단어에 이미 있음·원본에 없음·금지어·상표·직접 차단 등)"}">${esc(w)}</span>`).join("")}</div>` : '<span class="muted small">없음</span>'}</div>`;
+          title="${use.includes(w) ? "상품명에 쓰는 단어" : "안 씀 (앞 단어에 이미 있음·원본에 없음·금지어·상표·직접 차단 등)"}">${esc(w)}</span>`).join("")}</div>` : '<span class="muted small">없음</span>'}</div>`;
     };
     b.innerHTML = `<div class="kw-src">
-      <p class="muted small">이름 = [원본 앞 ${esc((k.head || []).length)}단어${k.nums?.length ? ` · ${esc(k.nums.join(" "))}는 뒤로` : ""}] + keep + 다른 이름(core) + 용도·조합(core2) + 맥락 + 남은 원본 단어 (A·B는 보라·맥락을 나눠 쓰고, B는 앞 3단어만 두고 섞음).
+      <p class="muted small">상품명 = [원본 앞 ${esc((k.head || []).length)}단어${k.nums?.length ? ` · ${esc(k.nums.join(" "))}는 뒤로` : ""}] + keep + 다른 이름(core) + 용도·조합(core2) + 맥락 + 남은 원본 단어 (A·B는 보라·맥락을 나눠 쓰고, B는 앞 3단어만 두고 섞음).
         상태: <b>${st}</b>${k.at ? ` · ${ymd(k.at)}` : ""}${k.error ? ` · <span class="c-err">${esc(k.error)}</span>` : ""}</p>
       ${k.status === "ok" ? group("keep", "keep", "원본에서 지킬 핵심 단어") + group("core", "다른 이름 (core)", "같은 물건을 부르는 통용 명칭·동의어·상위 명칭 · A·B가 나눠 쓰고 자리가 남으면 상대 몫도")
         + group("core2", "용도·조합 (core2)", "용도형 명칭·조합용 목적 표현 · A·B가 나눠 쓰고 자리가 남으면 상대 몫도") + group("ctx", "맥락 (ctx)", "쓰는 장소·사람·용도·상황 · A·B가 반씩 나눠 씀")
@@ -576,7 +605,7 @@ App.page("inventory", {
   renderNames(b, d) {
     const names = d.names.filter((n) => n.listing_id !== -1);   // 바꿔 버린 이름(-1)은 숨김
     b.innerHTML = `<p class="muted small" style="margin:0">이 원본의 상품명입니다. 후보상품명은 <b>완성 상품명 → ai상품명A → B</b> 차례로 복사본에 붙습니다(타스토어 원본 상품명은 올리지 않음).
-        <b>남음</b>인 이름은 이 원본을 다른 스토어로 복사하면 바로 붙습니다. 모든 이름은 모든 스토어 통틀어 겹치지 않습니다.</p>
+        <b>남음</b>인 상품명은 이 원본을 다른 스토어로 복사하면 바로 붙습니다. 모든 상품명은 모든 스토어 통틀어 겹치지 않습니다.</p>
       <ul class="name-list">${names.map((n) => `<li>
         ${n.origin === "ctx" ? `<span class="org org-ctx">ai상품명${esc(n.label || "")}</span>` : `<span class="org org-${n.origin}">${ORIGIN[n.origin] || n.origin}</span>`}
         <span class="nm">${esc(n.name)}</span>
@@ -587,7 +616,7 @@ App.page("inventory", {
     $(".name-list", b).addEventListener("click", async (e) => {
       const id = e.target.dataset.del;
       if (!id) return;
-      if (!await App.yes("이름 후보 지우기", "이 안 쓴 이름 후보를 지웁니다 (복사본에 쓰는 이름은 그대로).", { label: "지우기", danger: true })) return;
+      if (!await App.yes("상품명 후보 지우기", "이 안 쓴 상품명 후보를 지웁니다 (복사본에 쓰는 상품명은 그대로).", { label: "지우기", danger: true })) return;
       try { await App.api(`/api/names/${id}`, { method: "DELETE" }); await reload(); } catch (err) { App.toast(err.message, true); }
     });
   },
@@ -597,7 +626,8 @@ App.page("inventory", {
     b.innerHTML = `<p class="muted small" style="margin:0">이 원본은 <b>${live}/${d.max_copies}곳</b>에 있습니다. 줄을 누르면 그 스토어 복사본으로 갑니다.</p>` +
       (d.listings.length ? `<table class="opt-table"><tr><th>스토어</th><th>등록 상품명</th><th>관리코드·회차</th><th>올린 날</th><th>상태</th></tr>
       ${d.listings.map((l) => `<tr class="${l.status === "deleted" ? "off" : "clickable"}" data-go="${l.id}"><td>${esc(l.store_name)}</td>
-        <td>${nameDiff(l.nd)}<div class="p-sub">${num(l.price)}원</div></td>
+        <td>${nameDiff(l.nd)}<div class="p-sub">${num(l.price)}원</div>${l.origin_no && l.status !== "deleted" ? `${l.push_name ? pushWait(l.push_name) : ""}
+          <button class="btn sm" data-live-rename="${l.id}" title="지우지 않고 네이버 상품명만 바꿈 (상품번호·리뷰 그대로)">상품명 바꾸기</button>` : ""}</td>
         <td>${esc(l.seller_code || "-")}<div class="p-sub">${l.round}회차</div></td>
         <td>${l.status === "deleted" ? `내림 ${ymd(l.deleted_at)}` : l.registered_at ? `${ymd(l.registered_at)}<div class="p-sub">${age(l.registered_at)}</div>` : "-"}</td>
         <td>${statusBadge(l.status, l.op)}</td></tr>`).join("")}</table>${ND_LEGEND}`
@@ -605,7 +635,16 @@ App.page("inventory", {
       (d.history.length ? `<h3 class="sec-title">지난 회차 (지운 기록)</h3><table class="opt-table"><tr><th>스토어</th><th>관리코드</th><th>상품명</th><th>올린 날</th><th>지운 날</th><th>이유</th></tr>
         ${d.history.map((h) => `<tr><td>${esc(h.store_name)}</td><td>${esc(h.seller_code)}</td><td>${esc(h.name)}</td>
         <td>${ymd(h.registered_at)}</td><td>${h.deleted_at ? ymd(h.deleted_at) : "스토어에서 이미 지움"}</td><td>${OP[h.reason] || "내리기"}</td></tr>`).join("")}</table>` : "");
-    $$("tr[data-go]", b).forEach((tr) => tr.addEventListener("click", () => { App.closeDrawer(); App.pages.listings.goto(+tr.dataset.go); }));
+    $$("tr[data-go]", b).forEach((tr) => tr.addEventListener("click", (e) => {
+      const lr = e.target.closest("[data-live-rename]");
+      if (lr) {
+        const l = d.listings.find((x) => x.id === +lr.dataset.liveRename);
+        App.liveRename({ id: l.id, name: l.name, store: l.store_name, sourceId: d.id, sourceName: d.name, pushName: l.push_name,
+          after: () => { if (!$("#drawer").hidden) this.openSource(d.id, "stores"); if ($("#i-rows")) this.load(); } });
+        return;
+      }
+      App.closeDrawer(); App.pages.listings.goto(+tr.dataset.go);
+    }));
   },
 
   /* 카테고리 맞추기: 스마트스토어에서 못 찾은 엑셀 카테고리를 네이버 카테고리에 하나씩 맞춘다 */

@@ -12,7 +12,7 @@ import uuid
 from flask import Flask, Response, jsonify, request, send_from_directory
 
 from . import custom
-from . import VERSION, activity, adopt, baseprice, bulkedit, srcedit, chem, chrome, clean, eye, excel, nvgone, nvstate, srctags, ctxkw, templates, trash, config, convert, engine, inventory, lexicon, naver, optimage, orders, videocheck, watermark
+from . import VERSION, activity, adopt, baseprice, bulkedit, rename, srcedit, chem, chrome, clean, eye, excel, nvgone, nvstate, srctags, ctxkw, templates, trash, config, convert, engine, inventory, lexicon, naver, optimage, orders, videocheck, watermark
 from .db import DB
 from .tasks import Tasks
 
@@ -1480,7 +1480,7 @@ def create_app(db=None):
         tags, store = request.form.get("tags") or "", request.form.get("store_tag", "0") == "1"
         skip = request.form.get("img_dup") == "drop"   # 대표 이미지 주소 겹치는 줄 버리기 (올릴 때 창에서 고름)
         ready, eye_ok = request.form.get("mode") == "ready", request.form.get("eye") == "1"
-        return file_task("import", "이름 완성 상품 넣기" if ready else "수집 상품 넣기", lambda db_, fh, name, **kw: inventory.import_products(
+        return file_task("import", "상품명 완성 상품 넣기" if ready else "수집 상품 넣기", lambda db_, fh, name, **kw: inventory.import_products(
             db_, fh, name, src_tags=tags, store_tag=store, skip_img_dup=skip, ready=ready, mark_eye=eye_ok, **kw), price_check=True)
 
     # ── 출처 태그 (어디서·언제 가져온 원본인지)
@@ -1566,17 +1566,17 @@ def create_app(db=None):
         db.recount_sources([int(b["source_id"])])
         if not added:
             if rejected:
-                return fail(f"쓸 수 없는 이름입니다: {rejected[0]}")
-            return fail("이미 다른 상품이나 스토어에서 쓰는(또는 후보에 있는) 이름입니다." if dup else "이름을 넣어 주세요.")
+                return fail(f"쓸 수 없는 상품명입니다: {rejected[0]}")
+            return fail("이미 다른 상품이나 스토어에서 쓰는(또는 후보에 있는) 상품명입니다." if dup else "상품명을 넣어 주세요.")
         return jsonify({"ok": True})
 
     @app.delete("/api/names/<int:nid>")
     def delete_name(nid):
         n = db.one("SELECT source_id, listing_id FROM names WHERE id=?", (nid,))
         if not n:
-            return fail("이름이 없습니다.", 404)
+            return fail("상품명 후보가 없습니다.", 404)
         if n["listing_id"]:
-            return fail("등록에 쓰인 이름은 지울 수 없습니다.")
+            return fail("등록에 쓰인 상품명은 지울 수 없습니다.")
         db.x("DELETE FROM names WHERE id=?", (nid,))
         db.recount_sources([n["source_id"]])
         return jsonify({"ok": True})
@@ -2293,6 +2293,8 @@ def create_app(db=None):
                              (l["source_id"], lid))
         nm = db.one("SELECT origin FROM names WHERE id=?", (l["name_id"],)) if l["name_id"] else None
         l["name_origin"] = nm["origin"] if nm else ""
+        pn = db.one("SELECT name FROM names WHERE id=?", (l["name_push"],)) if l.get("name_push") else None
+        l["push_name"] = pn["name"] if pn else ""
         k = db.one("SELECT words FROM ctx_kw WHERE source_id=?", (l["source_id"],))
         src = db.one("SELECT name FROM sources WHERE id=?", (l["source_id"],))["name"]
         l["nd"] = ctxkw.name_parts(l["name"], src, ctxkw.kw_of(k["words"]) if k and k["words"] else {}, l["name_origin"])
@@ -2536,6 +2538,83 @@ def create_app(db=None):
         except ValueError as e:
             return fail(str(e))
         return jsonify({"ok": True, "name": name})
+
+    @app.post("/api/names/check")
+    def names_check():
+        """상품명 바꾸기 창의 바로 검사: kind=copy(복사본 새 상품명, listing_id) / source(업스타 기준상품명, source_id)."""
+        b = body()
+        try:
+            if b.get("kind") == "source":
+                name, why = rename.source_problem(db, str(b.get("name") or ""), int(b.get("source_id") or 0))
+            else:
+                name, why = rename.copy_problem(db, str(b.get("name") or ""), int(b.get("listing_id") or 0))
+        except (TypeError, ValueError) as e:
+            return fail(str(e))
+        return jsonify({"name": name, "ok": not why, "why": why or ""})
+
+    @app.post("/api/listings/<int:lid>/live_name")
+    def listing_live_name(lid):
+        """판매 중 복사본 상품명 바꾸기: 지우지 않고 네이버 상품명만 지금 바꿈 (실패·한도면 네이버 반영 대기).
+        source_name을 주면 업스타 기준상품명도 같이 고침 (복사본 먼저 — 겹침 검사가 복사본 몫을 먼저 봄)."""
+        b = body()
+        src_new = str(b.get("source_name") or "").strip()
+        l = db.one("SELECT source_id FROM listings WHERE id=?", (lid,))
+        if not l:
+            return fail("복사본이 없습니다.", 404)
+        if src_new:   # 둘 다 고칠 때는 먼저 둘 다 검사 (하나만 바뀌고 멈추지 않게)
+            _, why = rename.source_problem(db, src_new, l["source_id"])
+            if why and why != "지금 상품명과 같습니다.":
+                return fail(f"원본 상품명: {why}")
+        try:
+            r = rename.rename_live(db, lid, str(b.get("name") or ""))
+        except ValueError as e:
+            return fail(str(e))
+        out = {**r, "source": None}
+        if src_new:
+            try:
+                out["source"] = rename.rename_source(db, l["source_id"], src_new, how=f"복사본 상품명 바꾸기 창 · {r['store']}")
+            except ValueError as e:
+                if str(e) != "지금 상품명과 같습니다.":
+                    out["source_error"] = str(e)
+        activity.add(db, "상품명", "live_rename", f"판매 중 복사본 상품명 바꾸기 · 복사본 #{lid}", count=1, store=r["store"],
+                     result=f"{r['name_old']} → {r['name_new']} (네이버로 보냄 — 실패·한도면 네이버 반영 대기)",
+                     detail={"items": [{"kind": "live", "id": lid, "store": r["store"], "before": r["name_old"], "after": r["name_new"]}]})
+        lbl = f"상품명 바꾸기 · {r['store']} 복사본 #{lid}"
+        out["task"], out["queued"] = _push(lbl, lambda **kw: rename.push_one(db, [lid], lbl, **kw))
+        return jsonify(out)
+
+    @app.post("/api/sources/<int:sid>/name")
+    def source_set_name(sid):
+        """원본 상품명(업스타 기준상품명) 직접 고치기 — 원본 상품명만 (복사본 상품명은 그대로)."""
+        try:
+            return jsonify(rename.rename_source(db, sid, str(body().get("name") or "")))
+        except ValueError as e:
+            return fail(str(e))
+
+    @app.post("/api/lexicon/blocked/find")
+    def lexicon_blocked_find():
+        """나중에 찾은 금지어: 그 단어가 든 원본·복사본·후보와 빼고 고친 모양 (미리보기)."""
+        try:
+            pv = rename.blocked_scan(db, body().get("word"))
+        except ValueError as e:
+            return fail(str(e))
+        pv["total_items"] = len(pv["items"])
+        pv["items"] = pv["items"][:3000]
+        return jsonify(pv)
+
+    @app.post("/api/lexicon/blocked/fix")
+    def lexicon_blocked_fix():
+        """[이 단어 빼고 고치기]: 미리보기를 다시 만들어 통과한 것만 고침. 판매 중은 네이버 상품명만 바꿈 (실패·한도면 대기)."""
+        try:
+            out = rename.blocked_apply(db, body().get("word"))
+        except ValueError as e:
+            return fail(str(e))
+        ids = out.pop("live_ids")
+        out["task"] = None
+        if ids:
+            lbl = f"금지어 '{out['word']}' 빼고 고치기 · 판매 중 {len(ids):,}건"
+            out["task"], out["queued"] = _push(lbl, lambda **kw: rename.push_one(db, ids, lbl, **kw))
+        return jsonify(out)
 
     # ── 잘못 넣은 판매 이력 바로잡기 (주문 파일째 되돌리기 · 복사본 단위로 판매 이력 무시하고 잠금 풀기)
 

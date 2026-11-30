@@ -182,7 +182,7 @@ ACTIONS = {
     "add_name": ("상품명", lambda b, r: ("상품명 후보 직접 추가", 1, "")),
     "delete_name": ("상품명", "상품명 후보 삭제"),
     "ctx_block": ("상품명", lambda b, r: (f"AI 단어 {'차단' if b.get('block', True) else '차단 풀기'}: {b.get('word')}", r.get("sources"),
-                                            f"새 이름 {r['renamed']}건" if r.get("renamed") else "")),
+                                            f"새 상품명 {r['renamed']}건" if r.get("renamed") else "")),
     "ctx_cancel": ("AI 키워드", "AI 키워드 일괄 처리 중지"),
     "lexicon_blocked_save": ("금지어·사전", lambda b, r: ("금지어 저장", r.get("count"), "")),
     "lexicon_blocked_import": ("금지어·사전", lambda b, r: ("금지어 파일 가져오기", r.get("count"), "")),

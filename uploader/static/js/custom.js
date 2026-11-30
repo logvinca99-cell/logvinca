@@ -345,7 +345,7 @@ Object.assign(App, {
     this.openModal({
       title: `맞춤 상품으로 복사 · ${src ? "원본" : "복사본"} ${num(n)}개`, wide: true,
       body: (b) => {
-        b.innerHTML = `<div class="notice info small">고른 ${src ? "원본" : "복사본"} 내용 그대로 맞춤 상품을 만듭니다 — <b>상품명은 원래 이름 그대로</b>(아무 문구도 붙이지 않음), 원본·복사본·복사 수·후보상품명은 바뀌지 않습니다.
+        b.innerHTML = `<div class="notice info small">고른 ${src ? "원본" : "복사본"} 내용 그대로 맞춤 상품을 만듭니다 — <b>상품명은 원래 상품명 그대로</b>(아무 문구도 붙이지 않음), 원본·복사본·복사 수·후보상품명은 바뀌지 않습니다.
             아래는 <b>모두에 공통으로</b> 바꿀 것만 — 하나씩 다르게 고치려면 만든 뒤 맞춤 상품 목록에서 [고치기].</div>
           <div class="cu-grid">
             <label class="field">스토어<select id="cb-store">${src ? "" : '<option value="">그대로 (각 복사본의 스토어)</option>'}${stores.map((s) =>

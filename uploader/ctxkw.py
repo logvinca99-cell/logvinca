@@ -633,14 +633,14 @@ def _where_used(c, name):
     if not n:
         return ""
     if n["listing_id"] == -1:
-        return f"원본 #{n['source_id']}에서 예전에 쓰고 뗀 이름 — 다시 안 씀"
+        return f"원본 #{n['source_id']}에서 예전에 쓰고 뗀 상품명 — 다시 안 씀"
     if n["listing_id"]:
         st = "판매 중" if n["origin_no"] and n["status"] != "deleted" else {"deleted": "내림", "fail": "실패"}.get(n["status"], "등록 대기")
         return f"복사본 #{n['listing_id']} {n['store'] or ''} {st}".strip()
     return f"원본 #{n['source_id']}의 안 쓴 후보"
 
 
-WHY_TEXT = {"same_origin": "새 단어 없음", "dup": "이미 있는 이름과 겹침", "repeat": "같은 단어 반복", "mark": "상표 단어"}
+WHY_TEXT = {"same_origin": "새 단어 없음", "dup": "이미 있는 상품명과 겹침", "repeat": "같은 단어 반복", "mark": "상표 단어"}
 
 
 def why_fail(c, cfg, lex, sid, mode=None):
@@ -682,16 +682,16 @@ def why_fail(c, cfg, lex, sid, mode=None):
         toks0 = set(str(s["name"]).split())
         new = [w for g in ("keep", "core", "core2", "ctx") for w in (kw.get(g) or []) if str(w).replace(" ", "") not in toks0]
         shown = ", ".join(str(w) for g in ("core", "core2", "ctx") for w in (kw.get(g) or []))[:80] or "없음"
-        return key, (f"AI 키워드에 쓸 수 있는 새 단어가 없어 만든 조합 {n}개가 모두 원본 이름과 같아짐 (받은 키워드: {shown}"
+        return key, (f"AI 키워드에 쓸 수 있는 새 단어가 없어 만든 조합 {n}개가 모두 원본 상품명과 같아짐 (받은 키워드: {shown}"
                      + (" — 모두 원본에 이미 있거나 금지어·상표·막연한 말로 빠짐" if new or shown != "없음" else "") + ") → AI 키워드 새로 받기 또는 셔플·AI로 짓기")
     if key == "dup":
         ex = []
         for t in trace:
             if t[0] in ("dup", "avoid") and t[2] not in [e[0] for e in ex]:
-                ex.append((t[2], "방금 떼어 낸 이름" if t[0] == "avoid" else _where_used(c, t[2])))
+                ex.append((t[2], "방금 떼어 낸 상품명" if t[0] == "avoid" else _where_used(c, t[2])))
             if len(ex) >= 2:
                 break
-        return key, (f"만든 조합 {n}개가 모두 이미 있는 이름과 겹침: " + " / ".join(f"'{nm[:40]}'({w})" for nm, w in ex)
+        return key, (f"만든 조합 {n}개가 모두 이미 있는 상품명과 겹침: " + " / ".join(f"'{nm[:40]}'({w})" for nm, w in ex)
                      + " → AI 키워드 새로 받기")
     if key == "repeat":
         ws = sorted({str(t[1]) for t in trace if t[0] == "repeat" and t[1]})
@@ -1362,7 +1362,7 @@ def poll(db):
             try:
                 from . import activity
                 activity.add(db, "상품명", "rename_wait", "AI 키워드 도착 → 기다리던 복사본 상품명 바꿈",
-                             count=got["waiting_renamed"], result=f"복사본 {got['waiting_renamed']:,}건 이름 바꿈")
+                             count=got["waiting_renamed"], result=f"복사본 {got['waiting_renamed']:,}건 상품명 바꿈")
             except Exception:  # noqa: BLE001
                 pass
     return st

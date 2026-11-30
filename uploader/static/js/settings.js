@@ -23,7 +23,7 @@ const SETTING_SECTIONS = [
       ["EPOST", "우체국택배"], ["LOGEN", "로젠택배"], ["KDEXP", "경동택배"]] }],
     ["return_fee", "반품 배송비", "number"], ["exchange_fee", "교환 배송비", "number"],
   ] },
-  { tab: "product", title: "판매자 관리코드", note: "판매자 관리코드로 어느 원본의 몇 번째 등록인지 스마트스토어센터에서 바로 찾을 수 있습니다. 원본 하나는 최대 2곳에 올립니다(이름 A·B에 맞춰 고정).", fields: [
+  { tab: "product", title: "판매자 관리코드", note: "판매자 관리코드로 어느 원본의 몇 번째 등록인지 스마트스토어센터에서 바로 찾을 수 있습니다. 원본 하나는 최대 2곳에 올립니다(ai상품명A·B에 맞춰 고정).", fields: [
     ["seller_code_format", "판매자 관리코드 형식", "text", { hint: "{store}=스토어 코드, {source:07d}=원본 번호, {round}=회차" }],
   ] },
   { tab: "price", title: "가격 (기본값)", note: "손님 가격 = 원본의 기준 가격 × (1 + 스토어 가격 차이 %), 100원 단위 올림. 기준 가격은 처음 원본 파일의 손님 가격(판매가 − 할인가)이고, 원본 상품의 '기준 가격 수정'으로만 바뀝니다. 표시 할인율은 손님 가격을 1원도 바꾸지 않고, 네이버 판매가를 100원 단위로 정해 할인율이 그 %에 아주 가깝게 되도록 금액으로 겁니다. 아래는 기본값이고, 스토어 → 템플릿에서 스토어마다 바꿉니다.", fields: [
@@ -34,7 +34,7 @@ const SETTING_SECTIONS = [
   { tab: "name", title: "상품명 공통", note: "모든 상품명은 모든 스토어를 통틀어 겹치지 않습니다 (띄어쓰기·기호·대소문자 무시). 금지어는 왼쪽 메뉴 '금지어'.", fields: [
     ["name_max_len", "상품명 최대 글자 수 (공백 포함)", "number"],
   ] },
-  { tab: "name", title: "AI 키워드 (기본 방식)", note: "AI는 원본마다 한 번 keep(지킬 원본 단어)·다른 이름(core)·맥락(ctx)만 줍니다. 이름 = [원본 앞 단어] + keep + 다른 이름(core) + 용도·조합(core2) + 맥락 + 남은 원본 단어 (A·B는 보라·맥락을 나눠 쓰고, B는 앞 3단어만 두고 섞음) + 숫자·수량·연식(뒤로), 50자 안. 조립은 프로그램이 하고 원본마다 이름 A·B를 한 번에 만들어 1번째·2번째 복사본에 붙입니다. 틀린 다른 이름은 금지어 화면 → AI 다른 이름 확인에서 차단.", fields: [
+  { tab: "name", title: "AI 키워드 (기본 방식)", note: "AI는 원본마다 한 번 keep(지킬 원본 단어)·다른 이름(core)·맥락(ctx)만 줍니다. 상품명 = [원본 앞 단어] + keep + 다른 이름(core) + 용도·조합(core2) + 맥락 + 남은 원본 단어 (A·B는 보라·맥락을 나눠 쓰고, B는 앞 3단어만 두고 섞음) + 숫자·수량·연식(뒤로), 50자 안. 조립은 프로그램이 하고 원본마다 이름 A·B를 한 번에 만들어 1번째·2번째 복사본에 붙입니다. 틀린 다른 이름은 금지어 화면 → AI 다른 이름 확인에서 차단.", fields: [
     ["ctx_head_n", "앞 고정 단어 수 (숫자·수량·연식만 있는 단어는 세지 않고 뒤로)", "number"],
     ["ctx_per_request", "요청당 원본 수", "number"],
     ["ctx_structured", "구조화 출력으로 받기 (JSON이 깨지지 않게 · 실패 사유에 output_config 오류가 보이면 끄기)", "check"],
@@ -42,7 +42,7 @@ const SETTING_SECTIONS = [
     ["ctx_mode", "키워드 받기 기본 방식 (받기 창에서 처음 골라져 있는 것)", "select", { options: [["instant", "즉시 (1~2분, 요금 2배)"], ["batch", "일괄 (50% 할인, 몇 분~몇 시간)"]] }],
     ["krw_rate", "비용 안내 환율 (원/달러)", "number"],
   ] },
-  { tab: "name", title: "AI로 짓기", note: "AI가 원본을 보고 이름 전체를 새로 짓습니다. 사용한 만큼 요금이 나옵니다.", fields: [
+  { tab: "name", title: "AI로 짓기", note: "AI가 원본을 보고 상품명 전체를 새로 짓습니다. 사용한 만큼 요금이 나옵니다.", fields: [
     ["ai_model", "모델", "select", { options: [["claude-opus-5-5", "Claude Opus 5.5 (가장 정확)"],
       ["claude-sonnet-5-5", "Claude Sonnet 5.5 (절반 가격)"], ["claude-haiku-5-5", "Claude Haiku 5.5 (가장 저렴·빠름)"]] }],
     ["ai_effort", "생각하는 정도", "select", { options: [["low", "낮음 (기본, 빠르고 저렴)"], ["medium", "보통"], ["high", "높음"]] }],
@@ -118,9 +118,9 @@ const APPLY_WHEN = {
   "판매자 관리코드": "다음 등록부터",
   "판매 이력·잠금": "저장 즉시 (잠금 기준도 바로 다시 계산)",
   "가격 (기본값)": "단위(원)는 저장할 때 아직 안 올린 복사본 가격도 바로 다시 계산 · 표시 할인율·재고는 다음 등록부터",
-  "상품명 공통": "새로 만드는 이름부터",
-  "AI 키워드 (기본 방식)": "다음 키워드 받기·이름 만들기부터 (이미 만든 후보는 그대로)",
-  "AI로 짓기": "다음 AI 이름 짓기부터",
+  "상품명 공통": "새로 만드는 상품명부터",
+  "AI 키워드 (기본 방식)": "다음 키워드 받기·상품명 만들기부터 (이미 만든 후보는 그대로)",
+  "AI로 짓기": "다음 AI 상품명 짓기부터",
   "셔플 (AI 안 씀)": "다음 셔플부터",
   "상표 확인 (키프리스)": "확인할 때 · 출원 중 막기는 저장 즉시",
   "워터마크 (대표 이미지)": "다음 등록부터 (이미 올라간 상품은 그대로)",
@@ -169,14 +169,14 @@ App.page("settings", {
     show(SETTING_TABS.some(([k]) => k === first) ? first : "product");
     $(".settings", el).insertAdjacentHTML("beforebegin", `<div class="card pad reapply">
       <div class="muted small" style="width:100%">기록·설정 폴더: <code>${esc(st.data_dir)}</code> — 프로그램 폴더와 따로 있어 새 버전을 받아도 그대로 이어집니다. 백업은 이 폴더를 복사하세요.</div>
-      <div><b>설정은 저장한 뒤 새로 만드는 것부터 적용됩니다.</b> <span class="muted small">이미 만든 이름 후보에 다시 적용하려면:</span></div>
-      <div class="reapply-btns"><button class="btn" data-reapply="names" title="아직 아무 복사본에도 안 쓴 AI·셔플 이름 후보를 지움 → 새 설정으로 다시 만들 수 있음">안 쓴 이름 후보 지우기</button></div></div>`);
+      <div><b>설정은 저장한 뒤 새로 만드는 것부터 적용됩니다.</b> <span class="muted small">이미 만든 상품명 후보에 다시 적용하려면:</span></div>
+      <div class="reapply-btns"><button class="btn" data-reapply="names" title="아직 아무 복사본에도 안 쓴 AI·셔플 상품명 후보를 지움 → 새 설정으로 다시 만들 수 있음">안 쓴 상품명 후보 지우기</button></div></div>`);
     $$("[data-reapply]", el).forEach((b) => b.addEventListener("click", async () => {
       const what = b.dataset.reapply;
-      if (what === "names" && !await App.yes("안 쓴 이름 후보 지우기", "아직 안 쓴 AI·셔플 이름 후보를 모두 지울까요? (복사본에 쓴 이름·직접 넣은 이름은 그대로)", { label: "지우기", danger: true })) return;
+      if (what === "names" && !await App.yes("안 쓴 상품명 후보 지우기", "아직 안 쓴 AI·셔플 상품명 후보를 모두 지울까요? (복사본에 쓴 상품명·직접 넣은 상품명은 그대로)", { label: "지우기", danger: true })) return;
       try {
         const r = await App.api("/api/settings/reapply", { json: { what } });
-        App.toast(`이름 후보 ${num(r.count)}개를 지웠습니다. 원본 상품·복사본 화면에서 다시 만드세요`);
+        App.toast(`상품명 후보 ${num(r.count)}개를 지웠습니다. 원본 상품·복사본 화면에서 다시 만드세요`);
       } catch (e) { App.toast(e.message, true); }
     }));
     $("#save").addEventListener("click", () => this.save());
@@ -198,11 +198,11 @@ App.page("settings", {
         catch { App.toast(`'${el.closest("label").firstChild.textContent.trim()}'의 JSON 형식이 올바르지 않습니다.`, true); return; }
       } else out[el.name] = el.value.trim();
     }
-    if (!await App.yes("설정 저장", "바꾼 설정을 저장합니다. 새로 만드는 복사본·이름·다음 등록부터 적용됩니다 (각 칸의 '적용' 참고).", { label: "저장" })) return;
+    if (!await App.yes("설정 저장", "바꾼 설정을 저장합니다. 새로 만드는 복사본·상품명·다음 등록부터 적용됩니다 (각 칸의 '적용' 참고).", { label: "저장" })) return;
     try {
       await App.api("/api/settings", { json: out });
       $("#save-msg").textContent = "저장했습니다 ✓";
-      App.toast("저장했습니다. 새로 만드는 복사본·이름·다음 등록부터 적용됩니다 (각 칸의 '적용' 참고)");
+      App.toast("저장했습니다. 새로 만드는 복사본·상품명·다음 등록부터 적용됩니다 (각 칸의 '적용' 참고)");
       await App.refreshState();
     } catch (e) { App.toast(e.message, true); }
   },

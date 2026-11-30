@@ -23,7 +23,7 @@ function actResult(r) {
   if (d && r.status !== "running") {
     try {
       return esc(App.taskMsg({ kind: r.kind, title: r.title, result: d, status: r.status })) + (r.result ? ` · ${esc(r.result)}` : "")
-        + (d.why_list?.length ? `<details class="small"><summary>이름을 못 만든 원본 ${num(d.why_list.length)}개 보기</summary><ul>${d.why_list.map((x) =>
+        + (d.why_list?.length ? `<details class="small"><summary>상품명을 못 만든 원본 ${num(d.why_list.length)}개 보기</summary><ul>${d.why_list.map((x) =>
           `<li>#${x.source_id} ${esc(String(x.name || "").slice(0, 50))} — ${esc(x.why)}</li>`).join("")}</ul></details>` : "");
     } catch { /* 아래로 */ }
   }
@@ -111,7 +111,7 @@ App.page("runs", {
       <section class="card table-card"><div class="sec-head pad-x"><h2>불러오기</h2></div>
         <table class="grid"><thead><tr><th>시각</th><th>넣은 방법</th><th>파일 이름</th><th class="w-num">줄</th><th class="w-num">새로</th>
           <th class="w-num">안 넣음</th><th>메모</th></tr></thead>
-        <tbody>${imports.length ? imports.map((i) => `<tr><td>${when(i.created_at)}</td><td>${i.kind === "names" ? "상품명" : ({ collect: "수집 상품 넣기", ready: "이름 완성 상품 넣기", adopt: "판매 중 상품 연결" }[i.method] || "원본")
+        <tbody>${imports.length ? imports.map((i) => `<tr><td>${when(i.created_at)}</td><td>${i.kind === "names" ? "상품명" : ({ collect: "수집 상품 넣기", ready: "상품명 완성 상품 넣기", adopt: "판매 중 상품 연결" }[i.method] || "원본")
             + (i.via ? ` <span class="muted small">(${esc(i.via)})</span>` : "") + (i.store_name ? ` <span class="muted small">· ${esc(i.store_name)}</span>` : "")}</td>
           <td>${esc(i.file || i.file_name)}</td><td class="num">${num(i.total)}</td><td class="num">${num(i.added)}</td>
           <td class="num">${num(i.updated)}</td><td class="muted small">${esc(i.note)}</td></tr>`).join("")
