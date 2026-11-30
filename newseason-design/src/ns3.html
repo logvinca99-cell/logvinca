@@ -1,0 +1,37 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><link rel="stylesheet" href="nsC.css"><style>
+html,body{overflow:hidden}body{width:860px;height:640px}
+.hero{position:absolute;left:0;right:0;top:0;height:500px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;overflow:hidden}
+.mono{width:64px;height:64px;border-radius:16px;display:grid;place-items:center;font-family:"PP";font-weight:800;font-size:30px;letter-spacing:-.02em}
+.wm{font-family:"PP";font-weight:700;font-size:60px;letter-spacing:.18em;padding-left:.18em;line-height:1;margin-top:24px}
+.rule{width:48px;height:2px;margin:22px 0 18px}
+.kr{font-size:20px;font-weight:700;letter-spacing:.6em;padding-left:.6em}
+.trust{display:flex;margin-top:40px}
+.trust div{padding:0 30px;text-align:center}
+.trust div+div{border-left:1px solid var(--tl)}
+.trust i{display:block;width:40px;height:40px;margin:0 auto}
+.trust b{display:block;margin-top:10px;font-size:21px;font-weight:800;line-height:1.3}
+.band{position:absolute;left:0;right:0;bottom:0;height:140px;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.band small{font-size:22px;font-weight:700}
+.band b{margin-top:8px;font-size:35px;font-weight:900;letter-spacing:-.03em}
+/* A 딥 그린 프리미엄 */
+.A .hero{background:radial-gradient(80% 100% at 50% 0%,#1B5A43,#0F3D2E 60%,#0A2C21);color:#fff;--tl:rgba(255,255,255,.18)}
+.A .mono{background:#fff;color:#0F3D2E}.A .rule{background:#7FE3B0}.A .kr{color:#A9C9BA}.A .trust b{color:#E6F2EC}
+.A .band{background:#fff;color:#0F3D2E;border-bottom:1px solid #E2E8E5}.A .band small{color:#4F6B60}.A .band em{font-style:normal;color:#0E8A5F}
+/* B 화이트 미니멀 + 에메랄드 */
+.B .hero{background:#fff;color:#111;--tl:#E3E6E4}
+.B .hero::before{content:"";position:absolute;left:52px;right:52px;top:52px;bottom:0;border:1px solid #E3E6E4;border-bottom:0}
+.B .mono{background:#00A86B;color:#fff}.B .rule{background:#00A86B}.B .kr{color:#6B746F}.B .trust b{color:#222}
+.B .band{background:#00A86B;color:#fff}.B .band small{color:#D5F5E6}.B .band em{font-style:normal;background:#fff;color:#00875A;padding:0 .25em;border-radius:6px}
+/* C 에메랄드 글래스 */
+.C .hero{background:linear-gradient(160deg,#18C17A,#0C9C70 45%,#0A6E66);color:#fff;--tl:rgba(255,255,255,.3)}
+.C .hero::after{content:"";position:absolute;left:50%;top:-30%;width:900px;height:520px;margin-left:-450px;background:radial-gradient(closest-side,rgba(255,255,255,.35),transparent);pointer-events:none}
+.C .mono{background:rgba(255,255,255,.22);border:1.5px solid rgba(255,255,255,.6);backdrop-filter:blur(6px);color:#fff}.C .rule{background:#fff}.C .kr{color:#D6F7E8}.C .trust{background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.35);border-radius:24px;padding:20px 0}.C .trust b{color:#fff}
+.C .band{background:#fff;color:#0A4F47}.C .band small{color:#4E6E69}.C .band em{font-style:normal;color:#0C9C70}
+.hero>*{position:relative;z-index:1}
+</style></head><body><script>
+const V=new URLSearchParams(location.search).get('v');document.body.className=V;
+const ic={A:'#7FE3B0',B:'#00A86B',C:'#fff'}[V];
+document.body.innerHTML=`<div class="hero"><div class="mono">NS</div><div class="wm">NEW SEASON</div><div class="rule"></div><div class="kr">뉴시즌</div>
+<div class="trust"><div><i data-ni="check" data-c="${ic}" data-w="2.6"></i><b>꼼꼼한<br>검수 후 발송</b></div><div><i data-ni="refund" data-c="${ic}" data-w="2.6"></i><b>품절 시<br>전액 환불</b></div><div><i data-ni="chat" data-c="${ic}" data-w="2.6"></i><b>문자<br>1:1 상담</b></div></div></div>
+<div class="band"><small>주문 후 준비되어 발송되는 상품으로</small><b>받아보시기까지 <em>약 2주</em> 소요됩니다</b></div>`;
+</script><script src="ns2icons.js"></script></body></html>
