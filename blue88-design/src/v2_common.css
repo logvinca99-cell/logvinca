@@ -1,0 +1,7 @@
+@import url("b88.css");
+html,body{overflow:visible}
+body{width:860px;background:#fff;font-size:26px;line-height:1.6;letter-spacing:-.02em}
+.wrap{padding:0 52px}
+.rows{list-style:none}
+.rows li{position:relative}
+.cut{height:1px}
