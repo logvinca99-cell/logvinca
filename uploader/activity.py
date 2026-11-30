@@ -188,7 +188,9 @@ ACTIONS = {
     "lexicon_blocked_import": ("금지어·사전", lambda b, r: ("금지어 파일 가져오기", r.get("count"), "")),
     "lexicon_save": ("금지어·사전", "사전 저장"),
     "trademark_allow": ("금지어·사전", lambda b, r: (f"상표 단어 허용: {b.get('word', '')}", None, "")),
-    "save_store": ("스토어", lambda b, r: (("스토어 수정" if b.get("id") else "스토어 추가") + f": {b.get('name', '')}", None, "")),
+    "save_store": ("스토어", lambda b, r: (("스토어 수정" if b.get("id") else "스토어 추가") + f": {b.get('name') or (r or {}).get('name') or ''}"
+                                           + (f" · 상품 한도 {int(r['capacity']):,}" if (r or {}).get("capacity") and "capacity" in b
+                                              else " · 상품 한도 정하지 않음" if "capacity" in b else ""), None, "")),
     "bulk_stores": ("스토어", lambda b, r: ("스토어 여러 개 추가", _count_of(r, "added", "count"), "")),
     "delete_store": ("스토어", "스토어 삭제"),
     "test_store": ("스토어", lambda b, r: ("스토어 연결 확인", None, str(r.get("message") or r.get("result") or "")[:200])),

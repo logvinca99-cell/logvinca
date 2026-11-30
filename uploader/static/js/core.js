@@ -167,7 +167,7 @@ function srcTagChips(tags, rm = false) {
   return (tags || []).map((t) => `<span class="stag ${/^\d{4}-\d{2}-\d{2}$/.test(t) ? "date" : ""}" title="출처 태그">${esc(t)}${rm ? `<button type="button" class="stag-x" data-rm-tag="${esc(t)}" title="이 태그 빼기">✕</button>` : ""}</span>`).join("");
 }
 /* 적는 대로 저장하는 메모 칸: ta(textarea)·st(저장 표시)·save(text) → {at} */
-function autoSaveMemo(ta, st, save, minH = 90) {
+function autoSaveMemo(ta, st, save, minH = 90) {   // minH = null이면 칸 높이를 늘리지 않음
   let t = null;
   const go = async () => {
     t = null;
@@ -176,6 +176,7 @@ function autoSaveMemo(ta, st, save, minH = 90) {
   };
   ta.addEventListener("input", () => { clearTimeout(t); if (st) st.textContent = "적는 중…"; t = setTimeout(go, 700); });
   ta.addEventListener("blur", () => { if (t) { clearTimeout(t); go(); } });
+  if (minH == null) return;   // 높이 고정 (안에서 스크롤)
   const grow = () => { ta.style.height = "auto"; ta.style.height = `${Math.min(600, Math.max(ta.scrollHeight + 2, minH))}px`; };
   ta.addEventListener("input", grow);
   setTimeout(grow, 0);
@@ -344,6 +345,8 @@ const App = {
 
   async loadStores() {
     this.stores = await this.api("/api/stores");
+    // 상품 한도를 정하지 않은 스토어: 남은 자리 끝없음 (복사·보내기 창에서 막지 않음, '남은 자리 ∞')
+    for (const x of this.stores) if (x.free == null) x.free = Infinity;
     return this.stores;
   },
 
@@ -1781,45 +1784,41 @@ const NO_CONFIRM = /^(취소|닫기|넣지 않기|아니요|돌아가기)/;   //
 const NAVER_STATUS = { SALE: "판매 중", SUSPENSION: "판매중지", OUTOFSTOCK: "품절", WAIT: "판매 대기", CLOSE: "판매 종료",
   PROHIBITION: "판매 금지", UNADMISSION: "승인 대기", REJECTION: "승인 거부", DELETE: "삭제", UNKNOWN: "상태 모름" };
 
-/* 스토어 사용량: 큰 숫자 + 막대(판매 중 / 고구마 / 등록 대기) + 범례. edit=true면 고구마 수 고치기 버튼 */
-function storeUsage(s, edit = false) {
-  const cap = Math.max(1, s.capacity);
-  const goguma = Math.min(s.goguma || 0, s.on_naver);
-  const sale = Math.max(0, s.on_naver - goguma);
-  const pend = s.n_pending || 0;
-  const pct = Math.round((s.used / cap) * 1000) / 10;
-  const cls = pct >= 95 ? "full" : pct >= 80 ? "warn" : "";
-  const w = (n) => `${Math.min(100, (n / cap) * 100)}%`;
-  const gtxt = `고구마 ${num(goguma)}${s.goguma_manual != null ? " (직접)" : s.naver_suspended != null || edit ? "" : " (확인 전)"}`;   // 스토어 화면은 아래 '연결 확인 전' 줄이 따로 있음
-  return `<div class="us ${cls}">
-    <div class="us-top"><b>${num(s.used)}</b><span class="muted"> / ${num(s.capacity)}</span><span class="us-pct">${pct}%</span><span class="us-free">남은 자리 <b>${num(s.free)}</b></span></div>
-    <div class="us-bar"><i class="u-sale" style="width:${w(sale)}"></i><i class="u-goguma" style="width:${w(goguma)}"></i><i class="u-pend" style="width:${w(pend)}"></i></div>
-    <div class="us-legend"><span title="네이버에 있는 상품 중 전시중지(고구마)를 뺀 것 (판매 중·판매중지·품절 등)"><i class="u-sale"></i>상품 ${num(sale)}</span>
-      ${edit ? `<button class="us-goguma" data-goguma="${s.id}" title="전시중지(고구마) 상품 수 고치기"><i class="u-goguma"></i>${gtxt} ✎</button>` : `<span><i class="u-goguma"></i>${gtxt}</span>`}
-      <span><i class="u-pend"></i>등록 대기 ${num(pend)}</span></div>
+/* 상품 한도: 1,000·5,000·10,000·20,000·50,000 중 하나 (0 = 정하지 않음 → 한도 확인 없이 합계만). 한도마다 색 */
+const CAP_LEVELS = [[1000, "#d64545", "#fff"], [5000, "#e8820c", "#fff"], [10000, "#f2c21b", "#3a2e00"], [20000, "#23a05a", "#fff"], [50000, "#2b6fd6", "#fff"]];
+const CAP_NONE = [0, "#7a8591", "#fff"];
+const capLv = (cap) => CAP_LEVELS.find(([v]) => v === cap) || CAP_NONE;
+const capName = (cap) => (capLv(cap)[0] ? num(cap) : "안 정함");
+/* 옅은 바탕색 = 한도 색 14% + 흰색 (color-mix를 못 쓰는 브라우저도 같게) */
+const capTint = (hex, k = 0.14) => `#${[1, 3, 5].map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) * k + 255 * (1 - k)).toString(16).padStart(2, "0")).join("")}`;
+const capVars = (cap) => { const [, c, t] = capLv(cap); return `--lc:${c};--lt:${t};--lb:${capTint(c)}`; };
+/* 남은 자리 상태: over 자리 넘음 · near 거의 참(10% 미만) · ok 여유 · none 한도 안 정함 */
+function capState(s) {
+  if (!s.cap_set) return { k: "none", pct: null };
+  const left = s.capacity - s.used, pct = Math.floor((Math.max(0, left) / s.capacity) * 100);
+  return { k: left < 0 ? "over" : left < s.capacity * 0.1 ? "near" : "ok", pct, left };
+}
+function capBadge(s) {
+  const c = capState(s);
+  if (c.k === "none") return "";
+  if (c.k === "over") return `<span class="stbadge over">⛔ 자리 넘음 ${num(-c.left)}</span>`;
+  if (c.k === "near") return `<span class="stbadge near">⚠ 거의 참 · 남은 ${c.pct}%</span>`;
+  return `<span class="stbadge ok">남은 ${c.pct}%</span>`;
+}
+/* 자리 막대: 진한 = 지금 쓰는 자리(네이버) · 옅은 = 올릴 예정(업스타 대기) */
+function capBar(s) {
+  if (!s.cap_set) return '<div class="capbar dash"></div>';
+  const w = (n) => `${Math.min(100, (n / s.capacity) * 100).toFixed(2)}%`;
+  return `<div class="capbar"><i class="cb-now" style="width:${w(s.on_naver)}"></i><i class="cb-pend" style="width:${w(Math.min(s.n_pending, Math.max(0, s.capacity - s.on_naver)))}"></i></div>`;
+}
+
+/* 한눈에 보기 스토어 카드: 상품 한도(색) · 남은 자리 · 막대 · 사용 자리 */
+function storeUsage(s) {
+  return `<div class="us" style="${capVars(s.capacity)}">
+    <div class="us-top"><span class="cap-tag">${s.cap_set ? `한도 ${num(s.capacity)}` : "한도 안 정함"}</span>
+      ${s.cap_set ? `<span class="us-free">남은 자리 <b>${num(Math.max(0, s.capacity - s.used))}</b></span>${capBadge(s)}` : ""}</div>
+    ${capBar(s)}
+    <div class="us-legend"><span><i class="cb-now"></i>지금 쓰는 자리 ${num(s.on_naver)}</span><span><i class="cb-pend"></i>올릴 예정 ${num(s.n_pending)}</span>
+      <span>업스타 포함 <b>${num(s.used)}</b></span></div>
   </div>`;
-}
-
-/* 이번 달 네이버에 새로 올린 수 / 월 등록 한도 (스토어 '수정'에서 넣음 · 표시만, 막지 않음) */
-const MONTH_TIP = "이번 달 1일부터 업스타로 네이버에 새로 올린 수 — 새 등록·최신화·다시 올리기·맞춤 상품 모두 셈(최신화도 네이버에는 새 등록). 업스타 밖에서 올린 것은 세지 않음. 한도는 스토어 '수정'에서 넣고, 표시만 하며 올리기를 막지 않음.";
-function monthText(s) {
-  const n = s.n_month || 0, lim = s.month_limit || 0;
-  if (!lim) return `이번 달 올린 수 <b>${num(n)}</b> <span class="muted">· 월 한도 안 정함</span>`;
-  const left = lim - n;
-  const cls = left <= 0 ? "c-err" : left < lim * 0.1 ? "c-warn" : "muted";
-  return `이번 달 올린 수 <b>${num(n)}</b> / 한도 ${num(lim)} <span class="${cls}">(남은 ${num(Math.max(0, left))}${left < 0 ? ` · ${num(-left)} 넘음` : ""})</span>`;
-}
-function monthLine(s) {
-  return `<div class="st-month" title="${esc(MONTH_TIP)}">${monthText(s)}</div>`;
-}
-
-/* 연결 확인 때 센 네이버 상태별 상품 수 (판매자센터와 비교용) — 합계·전시중지(고구마)는 사용량 막대에 나오므로 상태별 수만 */
-function naverStatusLine(s) {
-  let st = {};
-  try { st = JSON.parse(s.naver_status || "{}"); } catch (e) { st = {}; }
-  const parts = Object.entries(st).filter(([k, v]) => !k.startsWith("_") && v).sort((a, b) => b[1] - a[1])
-    .map(([k, v]) => `${NAVER_STATUS[k] || k} ${num(v)}`);
-  const hasDisp = Object.keys(st).some((k) => k.startsWith("_disp_"));
-  const warn = !hasDisp && st._keys ? " · ⚠ 전시 상태를 못 받음 (고구마는 ✎로 직접)" : "";
-  return parts.length ? `${parts.join(" · ")}${warn}` : "";
 }

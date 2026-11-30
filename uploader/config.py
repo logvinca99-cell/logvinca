@@ -124,6 +124,10 @@ DEFAULTS = {
     "delete_workers": 5,
     "delete_rps": 6,
 
+    # ── 상품 한도: 네이버 판매 상태 중 스토어 상품 한도에 들어가는 것 (네이버 공지 기준 — 판매중지는 안 들어감)
+    #    SALE 판매 중 · WAIT 판매대기 · OUTOFSTOCK 품절 · SUSPENSION 판매중지
+    "cap_states": ["SALE", "WAIT", "OUTOFSTOCK"],
+
     "extra": {},
 }
 

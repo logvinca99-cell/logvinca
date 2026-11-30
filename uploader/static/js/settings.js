@@ -101,6 +101,10 @@ const SETTING_SECTIONS = [
     ["nv_reuse_hours", "네이버 상태 자동 확인 간격 (시간 · 기본 24 · [최신화]·[다시 올리기] 때 스토어마다 이 시간에 한 번만 자동 확인해 판매중지·판매금지 상품을 뺌 — 실패해도 시도한 때부터 셈)", "number"],
     ["quota_auto_resume", "시간당 한도(429)에 걸려 멈춘 스토어: 한도가 풀리면(약 1시간 뒤) 남은 작업을 한 번 자동으로 이어서 (프로그램이 켜져 있을 때)", "check"],
   ] },
+  { tab: "speed", title: "상품 한도", note: "스토어 설정 화면의 '지금 쓰는 자리 (네이버)'에 어떤 판매 상태를 셀지 정합니다. 고구마(판매 중이면서 전시중지)는 판매 중에 이미 들어 있습니다.", fields: [
+    ["cap_states", "상품 한도에 들어가는 판매 상태", "checks", { options: [["SALE", "판매 중"], ["WAIT", "판매대기"], ["OUTOFSTOCK", "품절"], ["SUSPENSION", "판매중지"]],
+      hint: "기본: 판매 중·판매대기·품절 (판매중지는 안 들어감)" }],
+  ] },
   { tab: "speed", title: "고급", fields: [["extra", "모든 상품에 덧붙일 API 필드 (JSON)", "json"]] },
 ];
 
@@ -127,6 +131,7 @@ const APPLY_WHEN = {
   "이미지": "다음 등록부터",
   "속도": "다음 [시작]부터 (실행 중에는 그 실행에 적용 안 됨)",
   "최신화 전 확인·한도": "저장 즉시",
+  "상품 한도": "저장 즉시 (스토어 설정 화면의 남은 자리 · 복사·보내기 자리 계산)",
   "고급": "다음 등록부터",
 };
 
@@ -137,6 +142,9 @@ App.page("settings", {
     const field = ([key, label, type = "text", o = {}]) => {
       const v = s[key];
       if (type === "check") return `<label class="check"><input type="checkbox" name="${key}" ${v ? "checked" : ""}><span>${esc(label)}</span></label>`;
+      if (type === "checks") return `<div class="field">${esc(label)}${o.hint ? ` <span class="muted">${esc(o.hint)}</span>` : ""}
+        <div class="checks-row">${o.options.map(([val, l]) => `<label class="check"><input type="checkbox" name="${key}" value="${val}" data-multi ${(v || []).includes(val) ? "checked" : ""}><span>${esc(l)}</span></label>`).join("")}</div>
+        <span class="muted small">네이버 공지(상품 등록 한도)와 다르면 바꾸세요</span></div>`;
       const head = `${esc(label)}${o.req ? ' <span class="req">필수</span>' : ""}${o.hint ? ` <span class="muted">${esc(o.hint)}</span>` : ""}`;
       let input;
       if (type === "select") input = `<select name="${key}">${o.options.map(([val, l]) => `<option value="${val}" ${val === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
@@ -192,7 +200,8 @@ App.page("settings", {
     const out = {};
     for (const el of $("#set-form").elements) {
       if (!el.name) continue;
-      if (el.type === "checkbox") out[el.name] = el.checked;
+      if (el.dataset.multi !== undefined) { out[el.name] = out[el.name] || []; if (el.checked) out[el.name].push(el.value); }
+      else if (el.type === "checkbox") out[el.name] = el.checked;
       else if (el.dataset.json !== undefined) {
         try { out[el.name] = el.value.trim() ? JSON.parse(el.value) : {}; }
         catch { App.toast(`'${el.closest("label").firstChild.textContent.trim()}'의 JSON 형식이 올바르지 않습니다.`, true); return; }

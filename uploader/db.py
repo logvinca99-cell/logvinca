@@ -39,11 +39,61 @@ import zlib
 
 from . import config
 
+# 스토어 상품 한도: 이 다섯 가지 중 하나, 0 = 정하지 않음 (한도 확인 없이 합계만 보임)
+CAP_LEVELS = (1000, 5000, 10000, 20000, 50000)
+# 네이버 판매 상태 중 상품 한도에 들어가는 것 (설정 '상품 한도에 들어가는 판매 상태'로 바꿈)
+CAP_STATE_KEYS = ("SALE", "WAIT", "OUTOFSTOCK", "SUSPENSION")
 
-def month_start(now=None):
-    """이번 달 1일 0시 (이 컴퓨터 시간대)."""
-    t = time.localtime(now or time.time())
-    return time.mktime((t.tm_year, t.tm_mon, 1, 0, 0, 0, 0, 0, -1))
+
+def cap_states():
+    v = config.load().get("cap_states")
+    return {k for k in (v if isinstance(v, list) else config.DEFAULTS["cap_states"]) if k in CAP_STATE_KEYS}
+
+
+def store_usage(r, cu, states):
+    """스토어 자리 계산 (스토어 화면·복사·보내기 모두 이 값).
+    판매 상태별 수는 마지막 연결 확인 때 센 수(naver_status). 판매 중은 거기에 그 뒤 올린 수 − 지운 수(업스타·맞춤 상품)를 더함.
+    고구마 = 판매 중 가운데 전시중지 — 판매 중에 이미 들어 있음(따로 더하지 않음). 직접 넣은 수가 자동(연결 확인) 수보다 많으면
+    네이버 목록에서 빠진 것으로 보고 그 차이만큼 판매 중에 더함.
+      지금 쓰는 자리(네이버) = 한도에 들어가는 상태(설정, 기본 판매 중·판매대기·품절)의 합
+      업스타 포함 사용 자리 = 지금 쓰는 자리 + 올릴 예정(업스타 대기)
+      남은 자리 = 상품 한도 − 업스타 포함 사용 자리 (한도를 정하지 않았으면 없음 = 막지 않음)"""
+    st = {}
+    try:
+        st = json.loads(r.get("naver_status") or "{}") or {}
+    except ValueError:
+        st = {}
+    checked = r["naver_count"] is not None
+    cnt = {k: int(st.get(k) or 0) for k in CAP_STATE_KEYS} if checked else dict.fromkeys(CAP_STATE_KEYS, 0)
+    other = sum(int(v or 0) for k, v in st.items() if not k.startswith("_") and k not in CAP_STATE_KEYS) if checked else 0
+    if checked and not any(not k.startswith("_") for k in st):   # 상태별 수가 없는 예전 확인: 전부 판매 중으로
+        cnt["SALE"] = int(r["naver_count"] or 0)
+    if checked:   # 고구마 자동 = 판매 중이면서 전시중지 (예전 확인은 전시중지 전체, 판매 중보다 많을 수 없음)
+        auto = st.get("_sale_disp_SUSPENSION")
+        auto = int(auto) if auto is not None else min(int(st.get("_disp_SUSPENSION") or r.get("naver_suspended") or 0), cnt["SALE"])
+        delta = r["n_added_since"] - r["n_removed_since"] + cu["added"] - cu["removed"]
+    else:   # 연결 확인 전: 업스타가 올린 것(맞춤 상품 포함)만 판매 중으로
+        auto, delta = 0, r["n_live"] + cu["live"]
+    goguma = r["goguma_manual"] if r["goguma_manual"] is not None else auto
+    cnt["SALE"] = max(0, cnt["SALE"] + max(0, goguma - auto) + delta)
+    naver_used = sum(cnt[k] for k in CAP_STATE_KEYS if k in states)
+    cap = r["capacity"] if r["capacity"] in CAP_LEVELS else 0
+    r["capacity"] = cap
+    r["cap_set"] = bool(cap)
+    r["n_custom"] = cu["live"]
+    r["goguma"] = goguma
+    r["cnt"] = {"sale": cnt["SALE"], "wait": cnt["WAIT"], "oos": cnt["OUTOFSTOCK"], "susp": cnt["SUSPENSION"], "other": other,
+                "goguma": goguma, "goguma_auto": auto, "states": [k for k in CAP_STATE_KEYS if k in states],
+                "base_sale": cnt["SALE"] - delta - max(0, goguma - auto), "delta": delta}
+    r["on_naver"] = naver_used                     # 지금 쓰는 자리 (네이버)
+    r["used"] = naver_used + r["n_pending"]        # 업스타 포함 사용 자리
+    r["free"] = max(0, cap - r["used"]) if cap else None   # 남은 자리 (None = 한도 안 정함 → 막지 않음)
+    r["over"] = max(0, r["used"] - cap) if cap else 0
+
+
+def room(s):
+    """복사·보내기·다시 올리기에서 쓸 남은 자리 (한도 안 정함이면 끝없음)."""
+    return float("inf") if s.get("free") is None else s["free"]
 
 DB_PATH = os.path.join(config.DATA_DIR, "inventory.db")
 
@@ -284,7 +334,8 @@ class DB:
         trash.ensure(self)
         from . import apiuse
         apiuse.ensure(self)
-        self._reg_log_ensure()
+        # 상품 한도는 다섯 가지 중 하나 — 그 밖의 값(예전에 직접 넣은 수)은 '정하지 않음'(0)으로
+        self.c.execute(f"UPDATE stores SET capacity=0 WHERE capacity NOT IN ({','.join(map(str, CAP_LEVELS))})")
         self._rename_price_terms()
         self._import_methods()
         # 판매 이력 '마지막 확인'이 없던 예전 스토어: 이어 받기 시각으로 한 번 채움
@@ -432,9 +483,7 @@ class DB:
                    ("naver_status", "TEXT NOT NULL DEFAULT ''"),   # 연결 확인 때 센 상태별 수 (JSON)
                    # 지금 출고 형태 표시: '' 아직 안 정함 · overseas 해외(파란색) · domestic 국내(초록색). 표시만 하고 등록 내용은 바꾸지 않음
                    ("ship_region", "TEXT NOT NULL DEFAULT ''"),
-                   ("chrome_profile", "TEXT NOT NULL DEFAULT ''"),   # 판매자센터를 열 크롬 프로필 폴더 이름 (예: Profile 3)
-                   # 한 달에 새로 올릴 수 있는 상품 수 (직접 넣음, 0이면 안 정함) — 표시만 하고 막지 않음
-                   ("month_limit", "INTEGER NOT NULL DEFAULT 0")],
+                   ("chrome_profile", "TEXT NOT NULL DEFAULT ''")],   # 판매자센터를 열 크롬 프로필 폴더 이름 (예: Profile 3)
         # AI 이름 A·B 양식 (만들 때 정해짐 — A는 1번째 복사본용, B는 양식이 조금 다름). 비면 만든 순서로 짐작
         "names": [("variant", "TEXT NOT NULL DEFAULT ''")],
         # 주문 파일로 들어온 주문의 파일(order_imports) · 판매 이력 무시(복사본 잠금 풀기 — 판매 수·잠금에서 뺌, 되돌릴 수 있음)
@@ -474,7 +523,7 @@ class DB:
 
     # 없앤 기능이 남긴 칸·기록 (가격 도둑방지 bait_*, 가격 흔들기 tpl_jitter_*·price_seed, 모바일 할인 목록, 네이버 키워드 core_kw·kw_at)
     REMOVED_COLUMNS = {"listings": ("bait_want", "bait", "bait_state", "bait_note", "bait_restored_at", "price_fixed", "opt_fixed"),
-                       "sources": ("price_seed", "core_kw", "core_manual", "kw_at"), "stores": ("tpl_jitter_min", "tpl_jitter_max", "sales_mode", "mail_to")}
+                       "sources": ("price_seed", "core_kw", "core_manual", "kw_at"), "stores": ("tpl_jitter_min", "tpl_jitter_max", "sales_mode", "mail_to", "month_limit")}
 
     def _drop_removed(self):
         have = {r[1] for r in self.c.execute("PRAGMA table_info(listings)")}
@@ -579,31 +628,6 @@ class DB:
                     method = "ready"
                 c.execute("UPDATE imports SET method=?, file=?, store_name=?, via=? WHERE id=?", (method, file, store, via, r["id"]))
 
-    # ── 스토어별 이번 달 네이버 새 등록 수 (월 등록 한도 보기용 — 표시만 하고 막지 않음)
-
-    def _reg_log_ensure(self):
-        """reg_log: 네이버에 새로 등록(상품 만들기)이 성공할 때마다 한 줄. 최신화·다시 올리기도 네이버에는 새 등록이라 셈.
-        처음 만들 때는 이번 달 것만 지금 기록(복사본·지난 회차·맞춤 상품의 올린 때)에서 한 번 채운다."""
-        have = self.c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='reg_log'").fetchone()
-        self.c.execute("""CREATE TABLE IF NOT EXISTS reg_log (
-            id INTEGER PRIMARY KEY, store_id INTEGER NOT NULL, at REAL NOT NULL, kind TEXT NOT NULL DEFAULT '')""")
-        self.c.execute("CREATE INDEX IF NOT EXISTS reg_log_store_at ON reg_log(store_id, at)")
-        if not have:
-            ms = month_start()
-            for sql in ("SELECT store_id, registered_at FROM listings WHERE registered_at >= ?",
-                        "SELECT l.store_id, h.registered_at FROM listing_history h JOIN listings l ON l.id=h.listing_id WHERE h.registered_at >= ?",
-                        "SELECT store_id, registered_at FROM custom_products WHERE registered_at >= ? AND origin_no!=''"):
-                try:
-                    rows = self.c.execute(sql, (ms,)).fetchall()
-                except sqlite3.Error:
-                    continue
-                self.c.executemany("INSERT INTO reg_log(store_id, at, kind) VALUES(?,?,'')", [(r[0], r[1]) for r in rows])
-        self.c.commit()
-
-    def log_reg(self, store_id, kind=""):
-        """네이버에 새 등록 1건 성공 (kind: create·refresh·reupload·custom)."""
-        self.x("INSERT INTO reg_log(store_id, at, kind) VALUES(?,?,?)", (int(store_id), time.time(), kind or ""))
-
     def _rename_price_terms(self):
         """가격 용어 통일 (기준 가격 · 스토어 가격 차이 % · 손님 가격): 지난 기록에 남은 예전 말을 한 번 바꿈."""
         pairs = [("기준 구매가", "기준 가격"), ("원본가", "기준 가격"), ("가격 조정 %", "스토어 가격 차이 %"), ("마진율", "스토어 가격 차이 %")]
@@ -618,10 +642,11 @@ class DB:
         """뺀 기능이 남긴 것 정리.
         - 상품 수집(→ 셀업으로): 수집 표, 수집용 크롬 프로필(네이버 로그인 상태가 남음), 진단 파일
         - 올린 상품 일괄 변경(→ 다른 도구로): 일괄 변경 표
-        - 네이버 검색광고 키워드·우리말샘 받기·예전 이름 조합 방식의 AI 단어: 그 표들"""
+        - 네이버 검색광고 키워드·우리말샘 받기·예전 이름 조합 방식의 AI 단어: 그 표들
+        - 스토어별 월 등록 수 기록(reg_log)"""
         for t in ("collect_job", "collect_store", "collect_url", "collect_item", "collect_log", "bulk_job", "bulk_item", "mails",
                   "kw_query", "source_kw", "kw_off", "kw_volume", "core_learn", "word_lookup", "dict_syn",
-                  "ai_words", "ai_asked", "ai_bank", "word_use"):
+                  "ai_words", "ai_asked", "ai_bank", "word_use", "reg_log"):
             self.c.execute(f"DROP TABLE IF EXISTS {t}")
         import shutil
         for d in ("collect_chrome", "collect_debug"):
@@ -864,8 +889,6 @@ class DB:
               SUM(CASE WHEN l.sold_count>0 THEN 1 ELSE 0 END) AS n_sold,
               SUM(CASE WHEN l.locked=1 AND l.status!='deleted' THEN 1 ELSE 0 END) AS n_locked
             FROM listings l JOIN stores s ON s.id=l.store_id GROUP BY l.store_id""")}
-        month = {r["store_id"]: r["n"] for r in self.q(
-            "SELECT store_id, COUNT(*) AS n FROM reg_log WHERE at >= ? GROUP BY store_id", (month_start(),))}
         rem = {r["store_id"]: r["n"] for r in self.q("""SELECT l.store_id, COUNT(*) AS n FROM listing_history h
             JOIN listings l ON l.id=h.listing_id JOIN stores s ON s.id=l.store_id
             WHERE h.deleted_at > s.naver_count_at GROUP BY l.store_id""")}
@@ -876,7 +899,6 @@ class DB:
             for k in ("n_live", "n_pending", "n_ops", "n_fail", "n_deleted", "n_added_since"):
                 r[k] = a.get(k) or 0
             r["n_removed_since"] = rem.get(b["id"], 0)
-            r["n_month"] = month.get(b["id"], 0)   # 이번 달(1일부터) 네이버에 새로 올린 수
             r["oldest_at"] = a.get("oldest_at")
             r["n_sold"] = a.get("n_sold") or 0
             r["n_locked"] = a.get("n_locked") or 0
@@ -892,30 +914,14 @@ class DB:
     def stores(self, with_secret=False):
         rows, use, cust = self.cached("stores", self._store_rows)
         from . import apiuse
+        states = cap_states()
         for r in rows:
             r["has_keys"] = bool(r["client_id"] and r["client_secret"])
             r["quota_until"] = apiuse.until(r["id"])   # 시간당 한도로 멈춤 (풀리는 시각, 아니면 None)
             r["api"] = use.get(r["id"]) or {"total": 0, "quota": 0, "by": {}}
             r["code"] = r["code"] or f"S{r['id']:02d}"
             r["n_success"] = r["n_live"]
-            # 사용량 = 네이버에 있는 수 + 새로 올릴 대기 수
-            #   네이버 수를 확인했다면: 확인 때 수 + 그 뒤 올린 수 - 그 뒤 지운 수 (다른 데서 올린 상품 포함)
-            #   고구마(전시중지) 상품도 한도를 차지한다: 직접 넣은 수가 있으면 그 수, 없으면 연결 확인 때 받은 수
-            r["goguma"] = r["goguma_manual"] if r["goguma_manual"] is not None else (r["naver_suspended"] or 0)
-            cu = cust.get(r["id"]) or {"live": 0, "added": 0, "removed": 0}
-            r["n_custom"] = cu["live"]
-            if r["naver_count"] is not None:
-                base = r["naver_count"] + cu["added"] - cu["removed"]
-                if r["naver_sale"] is not None:   # 전체 조회 수에 전시중지가 빠져 있어도 맞게
-                    base = max(base, r["naver_sale"] + r["goguma"])
-                elif r["goguma_manual"] is not None:
-                    base = base + r["goguma_manual"]
-                live = max(0, base + r["n_added_since"] - r["n_removed_since"])
-            else:
-                live = r["n_live"] + r["goguma"] + cu["live"]
-            r["used"] = live + r["n_pending"]
-            r["on_naver"] = live
-            r["free"] = max(0, r["capacity"] - r["used"])
+            store_usage(r, cust.get(r["id"]) or {"live": 0, "added": 0, "removed": 0}, states)
             if not with_secret:
                 r.pop("client_secret")
         return rows

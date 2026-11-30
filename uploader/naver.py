@@ -405,8 +405,8 @@ class Client:
             page += 1
 
     def status_counts(self, on_wait=None):
-        """상품 목록을 끝까지 받아 판매 상태별로 센다 {SALE: n, SUSPENSION: n(판매중지), OUTOFSTOCK: n, …, _total: n}.
-        전시 상태도 같이 센다 {_disp_ON: n, _disp_SUSPENSION: n(전시중지 = 고구마), …}."""
+        """상품 목록을 끝까지 받아 판매 상태별로 센다 {SALE: n, WAIT: n(판매대기), SUSPENSION: n(판매중지), OUTOFSTOCK: n, …, _total: n}.
+        전시 상태도 같이 센다 {_disp_ON: n, _disp_SUSPENSION: n(전시중지), …, _sale_disp_SUSPENSION: n(판매 중이면서 전시중지 = 고구마)}."""
         out, page, total = {}, 1, 0
         while True:
             r = self.request("POST", "/v1/products/search", json={"page": page, "size": 500}, on_wait=on_wait)
@@ -423,6 +423,8 @@ class Client:
                 out[st] = out.get(st, 0) + 1
                 if disp:   # 전시 상태: ON 전시 중 · SUSPENSION 전시중지(고구마) · WAIT 전시 대기
                     out["_disp_" + disp] = out.get("_disp_" + disp, 0) + 1
+                    if st == "SALE" and disp == "SUSPENSION":   # 판매 중 가운데 전시중지 = 고구마 (판매 중 수에 이미 들어 있음)
+                        out["_sale_disp_SUSPENSION"] = out.get("_sale_disp_SUSPENSION", 0) + 1
                 elif "_keys" not in out:   # 전시 상태 항목을 못 찾음 → 어떤 항목이 오는지 남겨 둠 (원인 찾기용)
                     ch = (it.get("channelProducts") or [{}])[0]
                     out["_keys"] = sorted(ch.keys())[:60]
@@ -691,9 +693,10 @@ class FakeClient:
     def status_counts(self, on_wait=None):
         self._call("상품 목록")
         sale, sus, oos = random.randint(0, 250), random.randint(0, 60), random.randint(0, 20)
-        hidden = random.randint(0, sale)
-        return {"SALE": sale, "SUSPENSION": sus, "OUTOFSTOCK": oos, "_total": sale + sus + oos,
-                "_disp_ON": sale + sus + oos - hidden, "_disp_SUSPENSION": hidden}
+        wait = random.choice((0, 0, random.randint(1, 15)))
+        hidden = random.randint(0, sale // 4)
+        return {"SALE": sale, "WAIT": wait, "SUSPENSION": sus, "OUTOFSTOCK": oos, "_total": sale + wait + sus + oos,
+                "_disp_ON": sale + wait + sus + oos - hidden, "_disp_SUSPENSION": hidden, "_sale_disp_SUSPENSION": hidden}
 
     def delete_product(self, origin_no, on_wait=None):
         """시연: 환경 변수 UPLOADER_FAKE_MISSING(원상품번호 쉼표 목록)에 있으면 네이버에 없는 번호(404)처럼 False."""

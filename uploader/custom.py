@@ -455,7 +455,6 @@ def send(db, cid, progress=None, should_stop=None):
             db.x("""UPDATE custom_products SET status='success', message=?, origin_no=?, channel_no=?, registered_at=?, deleted_at=NULL,
                 updated_at=? WHERE id=?""", (" / ".join(notes), str(res.get("originProductNo", "")),
                                              str(res.get("smartstoreChannelProductNo", "")), now, now, int(cid)))
-            db.log_reg(c["store_id"], "custom")   # 이번 달 등록 수 (월 등록 한도 보기)
             what = "등록함"
         r = get(db, cid)
         return {"id": int(cid), "message": f"맞춤 상품 {what} · {c['name'][:40]}", "url": r["url"], "seller_url": r["seller_url"],

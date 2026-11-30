@@ -13,14 +13,14 @@ from flask import Flask, Response, jsonify, request, send_from_directory
 
 from . import custom
 from . import VERSION, activity, adopt, baseprice, bulkedit, rename, srcedit, chem, chrome, clean, eye, excel, nvgone, nvstate, srctags, ctxkw, templates, trash, config, convert, engine, inventory, lexicon, naver, optimage, orders, videocheck, watermark
-from .db import DB
+from .db import CAP_LEVELS, CAP_STATE_KEYS, DB
 from .tasks import Tasks
 
 STATIC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
 FILTER_KEYS = ("q", "status", "stop_at", "category", "ai", "chem", "src_tag", "eye", "adopted", "store_missing", "store_has", "import_id", "max_listings", "price_min", "price_max", "copies",
                "min_names", "store_id", "plan_id", "op", "age_days", "sold", "locked", "nv", "next_name")
 STORE_FIELDS = ("name", "code", "client_id", "client_secret", "store_url", "as_phone", "capacity", "enabled", "memo", "wm_text", "importer",
-                "business_id", "chrome_profile", "month_limit")
+                "business_id", "chrome_profile")
 
 
 def _filter_from(src):
@@ -693,6 +693,8 @@ def create_app(db=None):
                     v[k] = config.DEFAULTS[k]
         if "stock_fixed" in v:
             v["stock_fixed"] = max(0, convert.to_int(v["stock_fixed"], 1000))
+        if "cap_states" in v:   # 상품 한도에 들어가는 판매 상태 (판매 중·판매대기·품절·판매중지 중 고른 것)
+            v["cap_states"] = [k for k in CAP_STATE_KEYS if k in (v["cap_states"] if isinstance(v["cap_states"], list) else [])]
         if "display_discount_pct" in v and not 0 <= v["display_discount_pct"] < 90:
             return fail("표시 할인율은 0~89% 사이로 넣어 주세요.")
         before = config.load()
@@ -900,10 +902,10 @@ def create_app(db=None):
     def save_store():
         v = {k: body().get(k) for k in STORE_FIELDS if k in body()}
         sid = body().get("id")
-        if "capacity" in v:
-            v["capacity"] = max(0, convert.to_int(v["capacity"], 10000))
-        if "month_limit" in v:   # 월 등록 한도: 비우면 0 (안 정함) — 표시만
-            v["month_limit"] = max(0, convert.to_int(v["month_limit"] or 0, 0))
+        if "capacity" in v:   # 상품 한도: 1,000·5,000·10,000·20,000·50,000 중 하나, 그 밖(빈칸 포함)은 0 = 정하지 않음
+            v["capacity"] = convert.to_int(v["capacity"] or 0, 0)
+            if v["capacity"] not in CAP_LEVELS:
+                v["capacity"] = 0
         if "enabled" in v:
             v["enabled"] = int(bool(v["enabled"]))
         if "business_id" in v:
@@ -1027,7 +1029,9 @@ def create_app(db=None):
             count = st.get("_total", 0)
         except naver.ApiError as e:
             return fail(str(e))
-        hidden = st.get("_disp_SUSPENSION", 0)   # 고구마 = 전시중지 상품 (판매중지는 고구마가 아님)
+        # 고구마 = 판매 중이면서 전시중지인 상품 (판매중지는 고구마가 아님) — 판매 중 수에 이미 들어 있음.
+        # 상태별 수(판매 중·판매대기·품절·판매중지 …)는 naver_status에 그대로 두고 자리 계산에 씀 (db.store_usage)
+        hidden = st.get("_sale_disp_SUSPENSION", st.get("_disp_SUSPENSION", 0))
         db.x("UPDATE stores SET naver_count=?, naver_count_at=?, naver_sale=?, naver_suspended=?, naver_status=? WHERE id=?",
              (count, time.time(), count - hidden, hidden, json.dumps(st), sid))
         if not s.get("store_url"):   # 스토어 주소를 아직 안 넣었으면 네이버에서 받아 채움 (스토어 바로 가기 버튼)
@@ -1047,7 +1051,7 @@ def create_app(db=None):
 
     @app.post("/api/stores/<int:sid>/goguma")
     def store_goguma(sid):
-        """고구마(판매중지) 상품 수를 직접 넣기. 비우면 연결 확인 때 받은 수를 씀."""
+        """고구마(전시중지) 상품 수를 직접 넣기. 비우면 연결 확인 때 받은 수를 씀."""
         v = body().get("count")
         db.x("UPDATE stores SET goguma_manual=? WHERE id=?", (None if v in (None, "") else max(0, int(v)), sid))
         return jsonify(db.store(sid))

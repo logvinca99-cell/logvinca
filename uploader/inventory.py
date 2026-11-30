@@ -15,7 +15,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 import random
 
 from . import config, convert, ctxkw, excel, lexicon, namegen, naver, nvstate, srctags
-from .db import pack, unpack
+from .db import pack, room, unpack
 
 CHUNK = 500
 NAME_ORIGIN_ORDER = {"ready": -1, "manual": 0, "import": 1, "ctx": 2, "ai": 3, "shuffle": 4, "old": 5, "original": 6, "adopt": 7}
@@ -836,7 +836,7 @@ def plan_spread(db, ids, store_ids, per_product, seed=None):
     stores = {s["id"]: s for s in db.stores() if s["id"] in set(store_ids) and s["enabled"]}
     if not stores:
         raise ValueError("등록할 스토어를 골라 주세요. (사용 중지된 스토어는 제외)")
-    free = {sid: s["free"] for sid, s in stores.items()}
+    free = {sid: room(s) for sid, s in stores.items()}   # 상품 한도 안 정함 = 끝없음
     assigned = {sid: 0 for sid in stores}
     pair = {}
     have = {}
@@ -921,7 +921,7 @@ def create_plan(db, ids, store_ids, mode="all", per_product=1, title="", progres
     stores = {s["id"]: s for s in db.stores() if s["id"] in set(store_ids) and s["enabled"]}
     if not stores:
         raise ValueError("등록할 스토어를 골라 주세요. (사용 중지된 스토어는 제외)")
-    free = {sid: s["free"] for sid, s in stores.items()}
+    free = {sid: room(s) for sid, s in stores.items()}   # 상품 한도 안 정함 = 끝없음
     now = time.time()
     pid = db.x("INSERT INTO plans(title, created_at) VALUES(?, ?)",
                (title or time.strftime("%m/%d %H:%M 계획"), now))
@@ -960,7 +960,9 @@ def create_plan(db, ids, store_ids, mode="all", per_product=1, title="", progres
                     st["full"] += 1
                     continue
                 rot += 1
-                fresh.sort(key=lambda sid: (-free[sid], (sid + rot) % len(stores)))
+                # 남은 자리가 많은 스토어부터 — 한도 안 정한 스토어는 가장 넉넉한 스토어와 같게 봄 (그쪽으로만 쏠리지 않게)
+                top = max([free[x] for x in fresh if free[x] != float("inf")] or [0])
+                fresh.sort(key=lambda sid: (-min(free[sid], top), (sid + rot) % len(stores)))
                 fresh = [sid for sid in fresh if free[sid] > 0] or fresh
                 if mode == "spread":
                     pick = spread.get(s["id"], [])   # 점수 규칙으로 미리 고른 스토어 (plan_spread)
@@ -1473,7 +1475,7 @@ def relist(db, f):
     if not rows:
         return []
     stores = {s["id"]: s for s in db.stores()}
-    free = {sid: s["free"] for sid, s in stores.items()}
+    free = {sid: room(s) for sid, s in stores.items()}   # 상품 한도 안 정함 = 끝없음
     now, out = time.time(), []
     with db.tx() as c:
         for r in rows:
@@ -1528,8 +1530,8 @@ def move_listings(db, ids, to_store):
     to = stores.get(int(to_store or 0))
     if not to:
         raise ValueError("보낼 스토어를 골라 주세요.")
-    free = max(0, int(to.get("free") or 0))
-    st = {"moved": 0, "same": 0, "exists": 0, "full": 0, "live": 0, "locked": 0, "store": to["name"], "free_before": free}
+    free = room(to)   # 상품 한도 안 정함 = 끝없음
+    st = {"moved": 0, "same": 0, "exists": 0, "full": 0, "live": 0, "locked": 0, "store": to["name"], "free_before": to.get("free")}
     have = {r["source_id"] for r in db.q("SELECT source_id FROM listings WHERE store_id=?", (to["id"],))}
     rows = []
     for i in range(0, len(ids), 900):
@@ -1823,7 +1825,7 @@ def store_summaries(db):
         out.append({"id": s["id"], "name": s["name"], "code": s["code"], "enabled": s["enabled"], "capacity": s["capacity"],
                     "business_name": s.get("business_name"), "store_url": s.get("store_url") or "", "ship_region": s.get("ship_region") or "",
                     "used": s["used"], "last_at": r.get("last_at"), "quota_until": s.get("quota_until"), "api": s.get("api"),
-                    "free": s["free"], **{k: r.get(k) or 0 for k in ("all_", "noname", "named", "pending", "p_create", "p_refresh", "p_reupload", "p_delete", "live", "fail")}})
+                    "free": s["free"] if s["free"] is not None else "∞", **{k: r.get(k) or 0 for k in ("all_", "noname", "named", "pending", "p_create", "p_refresh", "p_reupload", "p_delete", "live", "fail")}})
     return out
 
 
