@@ -1,0 +1,36 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><link rel="stylesheet" href="dz.css"><style>
+body.board{width:1200px;height:640px}body.prof{width:640px;height:640px}body.top{width:860px;height:560px}body.ban{width:1920px;height:400px}
+.kr{font-weight:900;letter-spacing:-.02em}
+.sw{display:flex;gap:18px;justify-content:center;margin-top:34px}
+.sw div{text-align:center;font-family:"PP";font-weight:700;font-size:15px}
+.sw i{display:block;width:76px;height:76px;border-radius:50%;margin:0 auto 10px;border:4px solid var(--ink)}
+.A .sw div,.C .sw div{color:#fff}.B .sw div{color:var(--ink)}
+.topband{position:absolute;left:0;right:0;bottom:0;height:140px;display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:6}
+.topband small{font-size:23px;font-weight:700;opacity:.85}
+.topband b{margin-top:8px;font-size:34px;font-weight:900;letter-spacing:-.03em}
+.pk{display:flex;flex-direction:column;align-items:center}
+</style></head><body><script>
+const q=new URLSearchParams(location.search),V=q.get('v'),P=q.get('p');document.body.className=V+' '+P;
+const PAL={A:[['#FF7A14','TANGERINE'],['#FFFFFF','DOUGH'],['#FFE24A','BUTTER'],['#FF9DB0','BLUSH'],['#3A1E0F','CHOCO']],
+ B:[['#3BB6FF','SKY'],['#FF3B30','SIGN RED'],['#FFD21F','YELLOW'],['#FFFFFF','WHITE'],['#10233F','INK']],
+ C:[['#7083FF','PERIWINKLE'],['#FF4FA3','HOT PINK'],['#FFE14D','STAR'],['#9BF07A','ALIEN'],['#1D1A4D','SPACE INK']]};
+const fx=`<div class="bg"></div><div class="fx" style="--ly:${P==='ban'?'50%':P==='board'?'90%':'78%'}"></div>`;
+const ch={A:(w,h)=>`<span data-dz="dough" ${h?'data-h="1"':''} style="display:block;width:${w}px"></span>`,
+ B:(w)=>`<span data-dz="sign" data-t="다우존" data-s="DAU ZONE" style="display:block;width:${w}px"></span>`,
+ C:(w)=>`<span data-dz="ufo" style="display:block;width:${w}px"></span>`}[V];
+const wm=(s)=>`<div class="wm ub" style="font-size:${s}px">DAU ZONE</div>`;
+const krc={A:'#fff',B:'var(--ink)',C:'#fff'}[V];
+let h='';
+const logo=(cw,ws,ks)=>`${ch(cw)}<div style="margin-top:14px">${wm(ws)}</div><div class="kr" style="font-size:${ks}px;margin-top:12px;color:${krc}">다우존</div>`;
+if(P==='board')h=fx+`<div class="c">${logo(V==='B'?150:190,70,30)}<div class="sw">${PAL[V].map(([c,n])=>`<div><i style="background:${c}"></i>${n}<br>${c}</div>`).join('')}</div></div><div class="grain"></div>`;
+if(P==='prof'){const w={A:430,B:440,C:470}[V];h=fx+`<div class="c">${ch(w,1)}</div>`;}
+if(P==='top')h=fx+`<div class="c" style="bottom:140px">${logo(V==='B'?130:170,60,26)}</div><div class="topband band"><small>주문 후 준비되어 발송되는 상품으로</small><b>받아보시기까지 <em>약 2주</em> 소요됩니다</b></div><div class="grain"></div>`;
+if(P==='ban'){
+ if(V==='B'){h=fx+`<div class="c" style="flex-direction:row;gap:46px;padding-bottom:40px"><div style="text-align:right"><div style="font-size:30px;font-weight:800">알림받기 + 리뷰로</div><div class="big" style="font-size:96px">최대</div></div>
+  <span data-dz="sign" data-t="3,000원" data-s="BENEFIT" style="display:block;width:290px"></span>
+  <div style="text-align:left"><div style="font-size:30px;font-weight:800">DAU ZONE EVENT</div><div class="big" style="font-size:96px">혜택</div></div></div>
+  <div style="position:absolute;left:0;right:0;bottom:18px;z-index:6;display:flex;gap:12px;justify-content:center"><span class="chip" style="font-size:22px;padding:7px 22px">알림받기 <b>1,000원</b> 할인</span><span class="chip" style="font-size:22px;padding:7px 22px">리뷰 적립 <b>최대 2,000원</b></span></div><div class="grain"></div>`;}
+ else{const top=V==='A'?`<span data-dz="dough" style="display:block;width:190px;margin-bottom:-34px;position:relative;z-index:6"></span>`:`<span data-dz="ufo" style="display:block;width:180px;margin-bottom:-30px;position:relative;z-index:2"></span>`;
+ h=fx+`<div class="c"><div class="pk">${top}<div class="card" style="padding:${V==='A'?44:40}px 80px 26px;display:flex;flex-direction:column;align-items:center;position:relative;z-index:${V==='A'?3:4}"><div style="font-size:30px;font-weight:800">알림받기 + 리뷰로</div><div class="big" style="font-size:86px;margin-top:4px">최대 <span class="hl">3,000원</span> 혜택</div><div style="display:flex;gap:12px;margin-top:16px"><span class="chip" style="font-size:23px;padding:7px 22px">알림받기 <b>1,000원</b> 할인</span><span class="chip" style="font-size:23px;padding:7px 22px">리뷰 적립 <b>최대 2,000원</b></span></div></div></div></div><div class="grain"></div>`;}}
+document.body.innerHTML=h;
+</script><script src="dzchar.js"></script></body></html>
