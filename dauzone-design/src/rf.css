@@ -1,0 +1,4 @@
+@import url("dw.css");
+html,body{overflow:visible}
+body{width:860px;font-size:25px;line-height:1.6;letter-spacing:-.02em;background:#fff}
+.ic{display:block}
