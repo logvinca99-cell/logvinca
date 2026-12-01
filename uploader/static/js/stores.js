@@ -298,7 +298,7 @@ App.page("stores", {
     if (c.wait) add("WAIT", "판매대기", c.wait, "판매 중과 같이 셈");
     add("OUTOFSTOCK", "품절", c.oos);
     lines.push(row("=", `${sw("cb-now")}지금 쓰는 자리 (네이버)`, s.on_naver, "tot", "연결 확인 때 센 상태별 수 + 그 뒤 올린 수 − 지운 수"));
-    lines.push(row("+", `${sw("cb-pend")}올릴 예정 (업스타 대기)`, s.n_pending, "", "업스타에서 새로 올릴 대기 (아직 네이버에 없음)"));
+    lines.push(row("+", `${sw("cb-pend")}<a href="#listings?store_id=${s.id}&wait=new" title="이 스토어의 새로 등록 대기 복사본 보기">올릴 예정 (업스타 대기)</a>`, s.n_pending, "", "업스타에서 새로 올릴 대기 (아직 네이버에 없음) — 눌러서 어떤 상품인지 보기"));
     lines.push(row("=", "업스타 포함 사용 자리", s.used, "tot big"));
     if (!on.has("SUSPENSION")) off.unshift(`판매중지 <b>${num(c.susp)}</b>`); else lines.splice(lines.length - 3, 0, row("+", "판매중지", c.susp));
     const ORDER = ["PROHIBITION", "UNADMISSION", "REJECTION", "CLOSE", "DELETE"];
