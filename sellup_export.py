@@ -70,6 +70,7 @@ class Client:
         self.expires = time.time() + int(d.get("expires_in", 3600)) - 120
 
     def call(self, method, path, **kw):
+        last = ""
         for attempt in range(8):
             if not self.token or time.time() > self.expires:
                 self._auth()
@@ -81,34 +82,41 @@ class Client:
                 r = self.http.request(method, API + path, timeout=60,
                                       headers={"Authorization": f"Bearer {self.token}"}, **kw)
             except requests.RequestException as e:
-                print(f"  네트워크 오류, 재시도: {e}")
+                last = f"네트워크 오류: {e}"
+                print(f"  {last} — 재시도 {attempt + 1}/8")
                 time.sleep(3 * (attempt + 1))
                 continue
-            if r.status_code == 401:
-                self.token = None
-                continue
-            if r.status_code == 429 or r.status_code >= 500:
-                time.sleep(min(30, 1.5 * (attempt + 1)))
+            if r.status_code == 401 or r.status_code == 429 or r.status_code >= 500:
+                last = f"{r.status_code}: {r.text[:300]}"
+                print(f"  {path} → {last} — 재시도 {attempt + 1}/8")
+                if r.status_code == 401:
+                    self.token = None
+                    time.sleep(1)
+                else:
+                    retry_after = r.headers.get("Retry-After", "")
+                    time.sleep(int(retry_after) if retry_after.isdigit()
+                               else min(60, 3 * (attempt + 1)))
                 continue
             if r.status_code != 200:
                 raise RuntimeError(f"{method} {path} → {r.status_code}: {r.text[:300]}")
             return r.json()
-        raise RuntimeError(f"{method} {path}: 여러 번 시도했지만 실패했습니다.")
+        raise RuntimeError(f"{method} {path}: 8번 시도했지만 실패했습니다. 마지막 응답 → {last}")
 
 
-def list_products(api, statuses):
+def list_products(api, statuses, limit=None):
     """[(채널상품번호, 목록 정보)] — 스마트스토어 채널 상품만."""
     out, page = [], 1
     while True:
         d = api.call("POST", "/v1/products/search", json={
-            "page": page, "size": 500, "orderType": "NO", "productStatusTypes": statuses})
+            "page": page, "size": 100, "orderType": "NO", "productStatusTypes": statuses})
         for item in d.get("contents", []):
             for ch in item.get("channelProducts", []):
                 if ch.get("channelServiceType", "STOREFARM") == "STOREFARM":
                     out.append((ch["channelProductNo"], ch))
         print(f"  목록 {len(out)} / {d.get('totalElements', '?')}")
-        if page >= d.get("totalPages", 1) or not d.get("contents"):
-            return out
+        if (page >= d.get("totalPages", 1) or not d.get("contents")
+                or (limit and len(out) >= limit)):
+            return out[:limit]
         page += 1
 
 
@@ -294,7 +302,7 @@ def main():
     CACHE.mkdir(exist_ok=True)
 
     print("1/3 상품 목록 조회")
-    products = list_products(api, a.status)[: a.limit]
+    products = list_products(api, a.status, a.limit)
     if not products:
         raise SystemExit("조건에 맞는 상품이 없습니다.")
     url = store_url(api, s)
