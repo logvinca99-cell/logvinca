@@ -43,6 +43,7 @@ OPTION_KEYS = [
 COMBO_KEYS = ["optionName1", "optionName2", "optionName3", "optionName4",
               "stockQuantity", "price", "sellerManagerCode", "usable"]
 STOCK = 1000  # 상품 재고수와 옵션 재고수에 넣는 고정 값
+QUOTA_WAIT = 600  # 시간당 호출 한도에 걸렸을 때 쉬는 시간(초)
 EXCEL_MAX = 32767
 ILLEGAL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")
 
@@ -70,8 +71,8 @@ class Client:
         self.expires = time.time() + int(d.get("expires_in", 3600)) - 120
 
     def call(self, method, path, **kw):
-        last = ""
-        for attempt in range(8):
+        last, attempt = "", 0
+        while attempt < 8:
             if not self.token or time.time() > self.expires:
                 self._auth()
             wait = self.interval - (time.time() - self.last)
@@ -82,33 +83,53 @@ class Client:
                 r = self.http.request(method, API + path, timeout=60,
                                       headers={"Authorization": f"Bearer {self.token}"}, **kw)
             except requests.RequestException as e:
+                attempt += 1
                 last = f"네트워크 오류: {e}"
-                print(f"  {last} — 재시도 {attempt + 1}/8")
-                time.sleep(3 * (attempt + 1))
+                print(f"  {last} — 재시도 {attempt}/8")
+                time.sleep(3 * attempt)
+                continue
+            if r.status_code == 200:
+                return r.json()
+            last = f"{r.status_code}: {r.text[:300]}"
+            if "QUOTA_LIMIT" in r.text:
+                # 시간당 호출 한도. 재시도할수록 한도만 더 쓰므로 길게 쉰다. 횟수 제한 없이 기다린다.
+                print(f"  {time.strftime('%H:%M')} 네이버 시간당 호출 한도를 다 썼습니다. "
+                      f"{QUOTA_WAIT // 60}분 뒤 자동으로 이어갑니다. (창을 닫지 마세요)")
+                time.sleep(QUOTA_WAIT)
                 continue
             if r.status_code == 401 or r.status_code == 429 or r.status_code >= 500:
-                last = f"{r.status_code}: {r.text[:300]}"
-                print(f"  {path} → {last} — 재시도 {attempt + 1}/8")
+                attempt += 1
+                print(f"  {path} → {last} — 재시도 {attempt}/8")
                 if r.status_code == 401:
                     self.token = None
                     time.sleep(1)
                 else:
-                    retry_after = r.headers.get("Retry-After", "")
-                    time.sleep(int(retry_after) if retry_after.isdigit()
-                               else min(60, 3 * (attempt + 1)))
+                    time.sleep(min(60, 3 * attempt))
                 continue
-            if r.status_code != 200:
-                raise RuntimeError(f"{method} {path} → {r.status_code}: {r.text[:300]}")
-            return r.json()
+            raise RuntimeError(f"{method} {path} → {last}")
         raise RuntimeError(f"{method} {path}: 8번 시도했지만 실패했습니다. 마지막 응답 → {last}")
 
 
-def list_products(api, statuses, limit=None):
-    """[(채널상품번호, 목록 정보)] — 스마트스토어 채널 상품만."""
+def cached(name, fetch, refresh=False):
+    """한 번 받은 응답을 파일로 남겨, 다시 실행해도 호출 한도를 또 쓰지 않게 한다."""
+    f = CACHE / name
+    if f.exists() and not refresh:
+        return json.loads(f.read_text(encoding="utf-8"))
+    d = fetch()
+    f.write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")
+    return d
+
+
+def list_products(api, statuses, limit=None, refresh=False):
+    """[(채널상품번호, 목록 정보)] — 스마트스토어 채널 상품만. 받은 쪽은 파일로 남긴다."""
     out, page = [], 1
+    size = min(500, limit) if limit else 500
+    tag = "-".join(sorted(statuses))
     while True:
-        d = api.call("POST", "/v1/products/search", json={
-            "page": page, "size": 100, "orderType": "NO", "productStatusTypes": statuses})
+        d = cached(f"_list_{tag}_{size}_{page}.json", lambda: api.call(
+            "POST", "/v1/products/search", json={
+                "page": page, "size": size, "orderType": "NO",
+                "productStatusTypes": statuses}), refresh)
         for item in d.get("contents", []):
             for ch in item.get("channelProducts", []):
                 if ch.get("channelServiceType", "STOREFARM") == "STOREFARM":
@@ -133,7 +154,7 @@ def store_url(api, settings):
     if settings.get("store_url"):
         return settings["store_url"].rstrip("/")
     try:
-        for ch in api.call("GET", "/v1/seller/channels"):
+        for ch in cached("_channels.json", lambda: api.call("GET", "/v1/seller/channels")):
             if ch.get("channelType", "STOREFARM") == "STOREFARM" and ch.get("url"):
                 return ch["url"].rstrip("/")
     except Exception as e:
@@ -147,7 +168,8 @@ def store_url(api, settings):
 def lookup(api, path, key):
     """코드→이름 표. 실패해도 추출은 계속한다."""
     try:
-        d = api.call("GET", path)
+        d = cached("_" + path.strip("/").replace("/", "_") + ".json",
+                   lambda: api.call("GET", path))
         return d.get(key, []) if isinstance(d, dict) else d
     except Exception as e:
         print(f"  {path} 조회 실패(해당 열은 비워 둡니다): {e}")
@@ -302,7 +324,7 @@ def main():
     CACHE.mkdir(exist_ok=True)
 
     print("1/3 상품 목록 조회")
-    products = list_products(api, a.status, a.limit)
+    products = list_products(api, a.status, a.limit, a.refresh)
     if not products:
         raise SystemExit("조건에 맞는 상품이 없습니다.")
     url = store_url(api, s)
