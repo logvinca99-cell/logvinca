@@ -196,17 +196,21 @@ def cert_cell(attr):
     return repr(out) if out else None
 
 
-def discounted(origin, listed):
-    """목록의 할인 적용가. 없으면 즉시할인 정책(율/금액)으로 계산한다."""
-    if listed.get("discountedPrice") is not None:
-        return listed["discountedPrice"]
+def discount_amount(origin, listed):
+    """셀업 '할인가' 열 = 깎아 주는 금액(판매가 - 구매자 결제가).
+
+    (금액, 직접 계산했는지) 를 돌려준다. 네이버가 준 결제가가 없을 때만
+    즉시할인 정책으로 계산한다.
+    """
     price = origin.get("salePrice")
     if price is None:
-        return None
+        return None, False
+    if listed.get("discountedPrice") is not None:
+        return price - listed["discountedPrice"], False
     m = ((origin.get("customerBenefit") or {}).get("immediateDiscountPolicy") or {}) \
         .get("discountMethod") or {}
     v = m.get("value") or 0
-    return price - (price * v // 100 if m.get("unitType") == "PERCENT" else v)
+    return (price * v // 100 if m.get("unitType") == "PERCENT" else v), True
 
 
 def day(v):
@@ -219,7 +223,7 @@ def clean(v):
     return v
 
 
-def build_row(row_id, fixed, url, no, listed, detail, cats, origins):
+def build_row(row_id, fixed, url, no, listed, detail, cats, origins, computed=None):
     o = detail.get("originProduct") or {}
     attr = o.get("detailAttribute") or {}
     search = attr.get("naverShoppingSearchInfo") or {}
@@ -232,7 +236,9 @@ def build_row(row_id, fixed, url, no, listed, detail, cats, origins):
     fee = ((o.get("deliveryInfo") or {}).get("deliveryFee") or {})
     cat_id = str(o.get("leafCategoryId") or "")
     status = o.get("statusType") or listed.get("statusType")
-    price = discounted(o, listed)
+    price, calc = discount_amount(o, listed)
+    if calc and computed is not None:
+        computed.append(no)
     r = dict.fromkeys(COLUMNS)
     r.update({
         "id": row_id,
@@ -301,12 +307,12 @@ def main():
     ws = wb.active
     ws.title = SHEET
     ws.append(COLUMNS)
-    failed, too_long, t0 = [], [], time.time()
+    failed, too_long, computed, t0 = [], [], [], time.time()
     for i, (no, listed) in enumerate(products, 1):
         try:
             row = build_row(a.start_id + i - 1 if a.start_id is not None else None,
                             a.sellup_fixed, url, no, listed,
-                            get_detail(api, no, a.refresh), cats, origins)
+                            get_detail(api, no, a.refresh), cats, origins, computed)
         except Exception as e:
             failed.append(no)
             print(f"  [{no}] 실패: {e}")
@@ -324,6 +330,9 @@ def main():
     print(f"\n완료: {out}  ({ws.max_row - 1}개 상품)")
     if failed:
         print(f"실패 {len(failed)}개(다시 실행하면 재시도): {failed[:20]}")
+    if computed:
+        print(f"주의: 네이버가 결제가를 주지 않아 할인가를 직접 계산한 상품 {len(computed)}개 — "
+              f"가격을 확인하세요: {computed[:20]}")
     if too_long:
         print(f"주의: 엑셀 한 칸 한도(32,767자)를 넘는 상품 {len(too_long)}개 — "
               f"엑셀에서 열면 해당 칸이 잘릴 수 있습니다: {too_long[:20]}")
