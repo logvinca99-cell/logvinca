@@ -989,7 +989,9 @@ const App = {
       this.renderSideRun();
       this.emit("run", this.run);
       if (was && !this.run.running) {
-        this.toast(`등록 끝: 성공 ${num(this.run.ok)}건, 실패 ${num(this.run.fail)}건`);
+        const r = this.run;
+        this.toast(`등록 끝 (이번 실행 ${num(r.total)}건): 성공 ${num(r.ok)}건, 실패 ${num(r.fail)}건` + (r.skipped ? `, 건너뜀 ${num(r.skipped)}건` : "")
+          + (r.held ? `, 시간당 한도·멈춤으로 대기 ${num(r.held)}건` : "") + (r.stopped ? `, 중단해서 원래대로 ${num(r.stopped)}건` : ""));
         this.emit("run-done", this.run);
         this.refreshState();
         this.refreshNav(true);
@@ -1853,7 +1855,7 @@ function storeUsage(s) {
     <div class="us-top"><span class="cap-tag">${s.cap_set ? `한도 ${num(s.capacity)}` : "한도 안 정함"}</span>
       ${s.cap_set ? `<span class="us-free">남은 자리 <b>${num(Math.max(0, s.capacity - s.used))}</b></span>${capBadge(s)}` : ""}</div>
     ${capBar(s)}
-    <div class="us-legend"><span><i class="cb-now"></i>지금 쓰는 자리 ${num(s.on_naver)}</span><span><i class="cb-pend"></i>올릴 예정 ${num(s.n_pending)}</span>
+    <div class="us-legend"><span><i class="cb-now"></i>지금 쓰는 자리 ${num(s.on_naver)}</span><a href="#listings?store_id=${s.id}&wait=new" title="업스타에서 아직 네이버에 안 올린 것 (새로 등록·다시 올리기 대기 + 지금 처리 중) — 눌러서 목록 보기"><i class="cb-pend"></i>올릴 예정 ${num(s.n_pending)}</a>
       <span>업스타 포함 <b>${num(s.used)}</b></span></div>
   </div>`;
 }

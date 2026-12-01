@@ -37,6 +37,17 @@ def _local_image(url):
 
 
 
+def set_images(origin, images):
+    """네이버 원상품(originProduct)의 대표·추가 이미지를 통째로 바꿈 (추가 이미지가 없으면 비움)."""
+    im = origin.setdefault("images", {})
+    im["representativeImage"] = {"url": images["representativeImage"]["url"]}
+    opt = [{"url": x["url"]} for x in images.get("optionalImages") or []]
+    if opt:
+        im["optionalImages"] = opt
+    else:
+        im.pop("optionalImages", None)
+
+
 def apply_info(origin, info):
     """네이버 원상품(originProduct)에 브랜드·제조사·모델명을 넣기: 쇼핑 검색 정보 + 상품정보제공고시(어느 종류든 그 안의 모델명·제조사 칸).
     info: {model, brand, maker}"""
@@ -731,16 +742,20 @@ class Client:
             raise ApiError(f"상품명 바꾸기 실패: {explain_error(r)}")
         return True
 
-    def update_detail(self, origin_no, html, on_wait=None, info=None):
-        """판매 중 상품의 상세페이지(+ info를 주면 브랜드·제조사·모델명)만 바꾸기 (지우지 않음 → 상품번호·리뷰·판매 기록 그대로)."""
+    def update_detail(self, origin_no, html, on_wait=None, info=None, images=None):
+        """판매 중 상품의 상세페이지(+ images를 주면 대표·추가 이미지, info를 주면 브랜드·제조사·모델명)만 바꾸기.
+        지금 네이버 원상품을 읽어 그 칸만 바꿔 다시 보냄 (지우지 않음 → 상품번호·리뷰·판매 기록·상품명·가격·옵션·배송 그대로).
+        images: {"representativeImage": {"url"}, "optionalImages": [{"url"}...]} — 추가 이미지는 통째로 바꿈 (없으면 비움)."""
         body = self._get_origin(origin_no, on_wait=on_wait)
         o = body.get("originProduct") or {}
         o["detailContent"] = str(html)
+        if images:
+            set_images(o, images)
         if info:
             apply_info(o, info)
         r = self._put(origin_no, body, on_wait)
         if r.status_code != 200:
-            raise ApiError(f"상품 정보 바꾸기 실패: {explain_error(r)}")
+            raise ApiError(f"상세·사진 덮어쓰기 실패: {explain_error(r)}")
         return True
 
     def _put_origin(self, origin_no, body, on_wait=None):
@@ -1084,15 +1099,31 @@ class FakeClient:
     _details = {}   # 시연: 상세를 바꾼 상품 {상품번호: 상세 HTML}
     _infos = {}     # 시연: 상품 정보를 바꾼 상품 {상품번호: {model, brand, maker}}
 
-    def update_detail(self, origin_no, html, on_wait=None, info=None):
-        """시연: 상세(+브랜드·제조사·모델명)만 바꾸기 (가끔 실패, UPLOADER_FAKE_DETAIL_FAIL=1이면 늘 실패).
-        바꾼 상세는 데이터 폴더 fake_details.json, 상품 정보는 fake_infos.json에도 남김."""
+    _images = {}    # 시연: 사진을 바꾼 상품 {상품번호: {rep, opt}}
+
+    def update_detail(self, origin_no, html, on_wait=None, info=None, images=None):
+        """시연: 상세(+대표·추가 이미지, +브랜드·제조사·모델명)만 바꾸기 (가끔 실패, UPLOADER_FAKE_DETAIL_FAIL=1이면 늘 실패).
+        바꾼 상세는 데이터 폴더 fake_details.json, 사진은 fake_images.json, 상품 정보는 fake_infos.json에도 남김."""
         self._call("반영")   # 읽기
         self._call("반영")   # 고치기
         time.sleep(random.uniform(0.05, 0.2))
         if os.environ.get("UPLOADER_FAKE_DETAIL_FAIL") == "1" or random.random() < 0.03:
-            raise ApiError("상품 정보 바꾸기 실패: 500 시연용 실패")
+            raise ApiError("상세·사진 덮어쓰기 실패: 500 시연용 실패")
         FakeClient._details[str(origin_no)] = str(html)
+        b = FakeClient._bodies.get(str(origin_no))
+        if b:
+            (b.get("originProduct") or {})["detailContent"] = str(html)
+        if images:
+            FakeClient._images[str(origin_no)] = {"rep": images["representativeImage"]["url"],
+                                                  "opt": [x["url"] for x in images.get("optionalImages") or []]}
+            if b:
+                set_images(b.get("originProduct") or {}, images)
+            try:
+                from . import config
+                with open(os.path.join(config.DATA_DIR, "fake_images.json"), "w", encoding="utf-8") as f:
+                    json.dump(FakeClient._images, f, ensure_ascii=False)
+            except Exception:  # noqa: BLE001 - 시연 기록만
+                pass
         if info:
             FakeClient._infos[str(origin_no)] = dict(info)
             b = FakeClient._bodies.get(str(origin_no))

@@ -12,6 +12,17 @@ function schCountLine(p, name) {
     + (p.locked ? `<br><span class="muted small">잠긴 ${num(p.locked)}건은 빠짐</span>` : "");
 }
 
+/* 대기 종류 (겹치지 않음): 업스타에서 아직 시작 안 한 할 일 · 이번 실행 · 한도·멈춤으로 남은 것 · 네이버 반영 대기 */
+const WAIT_KINDS = [
+  ["create", "새로 등록 대기", "아직 네이버에 없는 상품 — [시작]을 누르면 올림"],
+  ["reupload", "다시 올리기 대기", "내렸거나 문제가 있어 같은 내용으로 다시 올릴 것 — [시작]을 누르면 올림"],
+  ["refresh", "최신화 대기", "판매 중 상품을 지우고 다시 올릴 것 — [시작]을 누르면 처리"],
+  ["delete", "내리기 대기", "판매 중 상품을 네이버에서 지울 것 — [시작]을 누르면 처리"],
+  ["held", "시간당 한도·멈춤으로 남은 것", "등록하다 네이버 시간당 한도에 걸렸거나 '자동 작업 멈춤'이라 보내지 않고 남긴 것 — 한도가 풀리면 이어서 (멈춤은 끄고 [시작])"],
+  ["run", "지금 처리 중·차례 기다림", "지금 실행에 들어가 있는 것 (위 진행 창 '남은 것')"],
+  ["push", "네이버 반영 대기", "판매 중 상품의 가격·상품명·상세·사진 바꾸기를 못 보낸 것 — 상품은 그대로, [네이버 반영 다시 시도]로만 다시 보냄"],
+];
+
 const RUN_KINDS = [["create", "등록"], ["refresh", "최신화"], ["reupload", "다시 올리기"], ["delete", "내리기"], ["fail", "실패 재시도"]];
 
 const LST_TILES = [
@@ -80,9 +91,11 @@ App.page("listings", {
       <div id="l-push"></div>
       <div id="l-pchk"></div>
       <div class="tiles" id="l-tiles"></div>
+      <div class="wait-chips" id="l-wait" hidden></div>
       <div class="filters-row">
         <div class="search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></svg>
-          <input id="l-q" placeholder="상품명·관리코드·상품번호 검색"></div>
+          <input id="l-q" placeholder="상품명·관리코드·상품번호 검색 (태그:여름 → 태그로)"></div>
+        <button type="button" class="btn tag-btn" id="l-tag" title="원본 태그(상품태그)·출처 태그로 거르기 — 다른 거르기와 함께 씀"></button>
         <select id="l-age" class="sel"><option value="">올린 날 전체</option><option value="7">올린 지 7일 넘음</option>
           <option value="30">30일 넘음</option><option value="60">60일 넘음</option><option value="90">90일 넘음</option></select>
       </div>
@@ -207,9 +220,10 @@ App.page("listings", {
     App.api(`/api/listings/push_pending?store_id=${this.f.store_id}`).then((p) => {   // 네이버 반영 대기 (가격·상품명 바꾸기를 못 보낸 것)
       const box = $("#l-push");
       if (!box) return;
-      const n = (p.price || 0) + (p.name || 0) + (p.detail || 0);
-      if (!setHtml(box, n ? `<div class="notice warn" style="margin-bottom:10px">네이버 반영 대기 <b>${num(n)}</b>건 (가격 ${num(p.price)} · 상품명 ${num(p.name)} · 상세 ${num(p.detail || 0)}) —
-        실패했거나 아직 못 보낸 가격·상품명·상세 바꾸기입니다(상품은 지우지 않음). <b>자동으로 다시 보내지 않습니다</b> — 필요할 때 <button class="btn tiny primary" id="l-push-go">네이버 반영 다시 시도</button></div>` : "")) return;
+      const n = p.items ?? ((p.price || 0) + (p.name || 0) + (p.detail || 0));   // 복사본 수 (가격·상품명을 함께 기다려도 한 번)
+      if (!setHtml(box, n ? `<div class="notice warn" style="margin-bottom:10px">네이버 반영 대기 <button type="button" class="rm-link" id="l-push-list" title="이 복사본들만 목록으로 보기"><b>${num(n)}</b>건</button> (가격 ${num(p.price)} · 상품명 ${num(p.name)} · 상세·사진 ${num(p.detail || 0)}) —
+        실패했거나 아직 못 보낸 가격·상품명·상세·사진 바꾸기입니다(상품은 지우지 않음). <b>자동으로 다시 보내지 않습니다</b> — 필요할 때 <button class="btn tiny primary" id="l-push-go">네이버 반영 다시 시도</button></div>` : "")) return;
+      $("#l-push-list")?.addEventListener("click", () => { this.f = { status: "all", store_id: this.f.store_id, wait: "push" }; this.page = 0; this.clearSel(); this.load(); });
       $("#l-push-go")?.addEventListener("click", async () => {
         if (!await App.yes("네이버 반영 다시 시도", `대기 중인 ${num(n)}건의 네이버 가격·상품명·상세를 다시 보냅니다 (상품은 지우지 않음).`, { label: "다시 보내기" })) return;
         App.startTask(App.api("/api/listings/push_retry", { json: { store_id: +this.f.store_id } }));
@@ -238,7 +252,10 @@ App.page("listings", {
       const tr = [...document.querySelectorAll("#l-rows tr[data-id]")].find((x) => x.getBoundingClientRect().top >= 0);
       if (tr) anchor = { id: tr.dataset.id, top: tr.getBoundingClientRect().top };
     }
-    const active = this.f.eye ? `eye_${this.f.eye}` : this.f.nv === "bad" ? "nv_bad" : this.f.status;
+    const active = this.f.eye ? `eye_${this.f.eye}` : this.f.nv === "bad" ? "nv_bad" : this.f.wait && this.f.wait !== "push" ? "pending" : this.f.status;
+    this.paintWait();
+    setHtml($("#l-tag"), this.f.tag ? `태그: <b>${esc(this.f.tag)}</b> <span class="tag-x" data-untag="1" title="태그 거르기 풀기" role="button" aria-label="태그 거르기 풀기">✕</span>` : "# 태그로 거르기");
+    $("#l-tag")?.classList.toggle("on", !!this.f.tag);
     setHtml($("#l-tiles"), tilesHtml(LST_TILES.filter((t) => !t.only || this.counts[t.key] || active === t.key), { ...this.counts, all: this.counts.all_ }, active));
     // 맞춤 상품 칸: 복사본 목록 대신 이 스토어 맞춤 상품 목록 (들어올 때 한 번 그림 — 주기 갱신으로 다시 그리지 않음)
     const cust = this.f.status === "custom";
@@ -261,6 +278,58 @@ App.page("listings", {
       if (tr) { const d = tr.getBoundingClientRect().top - anchor.top; if (Math.abs(d) > 1) window.scrollBy(0, d); }
     }
     this.renderOthers(App.run);
+  },
+
+  /* 태그로 거르기: 이 스토어 복사본의 원본 태그(상품태그)·출처 태그 (복사본 수 많은 것부터) — 고르면 다른 거르기와 함께 */
+  async tagPick() {
+    let d;
+    try { d = await App.api(`/api/listings/tags?store_id=${this.f.store_id}`); } catch (e) { App.toast(e.message, true); return; }
+    const pick = (t) => { this.f.tag = t; this.page = 0; this.clearSel(); App.closeModal(); this.load(); };
+    const chips = (list, cls) => list.map(([t, n]) => `<button type="button" class="tchip ${cls} ${this.f.tag === t ? "on" : ""}" data-tag="${esc(t)}">${esc(t)} <b>${num(n)}</b></button>`).join("");
+    App.openModal({
+      title: "태그로 거르기", wide: true,
+      body: (b) => {
+        b.innerHTML = `<p class="small muted" style="margin:0 0 8px">원본의 <b>태그</b>(엑셀 상품태그 — 네이버 검색 태그)나 <b>출처 태그</b>(어디서 가져왔는지)가 꼭 이것인 복사본만 봅니다. 상태·대기 종류·검색 같은 다른 거르기와 함께 쓰입니다. 숫자 = 이 스토어 복사본 수(내린 것 빼고).</p>
+          <div class="search" style="margin-bottom:10px"><input id="tg-q" placeholder="태그 찾기" autocomplete="off" list="tg-all"><datalist id="tg-all">${(d.all || []).map((t) => `<option value="${esc(t)}">`).join("")}</datalist></div>
+          <div id="tg-list"></div>`;
+        const paint = (q) => {
+          const f = (list) => (q ? list.filter(([t]) => t.toLowerCase().includes(q.toLowerCase())) : list);
+          const src = f(d.src || []), tg = f(d.tags || []);
+          $("#tg-list", b).innerHTML = (src.length ? `<h4 class="tg-h">출처 태그 <span class="muted small">${num(d.n_src)}개</span></h4><div class="tchips">${chips(src, "src")}</div>` : "")
+            + (tg.length ? `<h4 class="tg-h">원본 태그 (상품태그) <span class="muted small">${num(d.n_tags)}개${d.n_tags > (d.tags || []).length ? ` · 많은 것부터 ${num(d.tags.length)}개 — 위 칸에 쳐서 찾기` : ""}</span></h4><div class="tchips">${chips(tg, "")}</div>` : "")
+            || `<p class="muted">${q ? `'${esc(q)}' 태그가 목록에 없습니다 — Enter를 누르면 그 태그로 거릅니다.` : "이 스토어 복사본의 원본에 태그가 없습니다."}</p>`;
+          $$("[data-tag]", b).forEach((x) => x.addEventListener("click", () => pick(x.dataset.tag)));
+        };
+        paint("");
+        const qi = $("#tg-q", b);
+        onTyped(qi, (v) => paint(v.trim()), 120);
+        qi.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing && qi.value.trim()) pick(qi.value.trim()); });
+        setTimeout(() => qi.focus(), 50);
+      },
+      buttons: [{ label: "닫기" }, ...(this.f.tag ? [{ label: "태그 거르기 풀기", noConfirm: true, onClick: () => { this.f.tag = ""; this.page = 0; this.clearSel(); this.load(); } }] : [])],
+    });
+  },
+
+  /* '대기·처리 중'을 종류별로 나눠 보기 (겹치지 않음): 누르면 그 복사본만 목록에 */
+  paintWait() {
+    const box = $("#l-wait");
+    if (!box) return;
+    const c = this.counts, w = this.f.wait || "";
+    const show = this.f.status === "pending" || !!w;
+    box.hidden = !show;
+    if (!show) { setHtml(box, ""); return; }
+    const chip = ([k, label, tip]) => {
+      const n = c[`w_${k}`] || 0;
+      return `<button type="button" class="wchip ${w === k ? "on" : ""} ${n ? "" : "zero"} wc-${k}" data-w="${k}" title="${esc(tip)}">${label} <b>${num(n)}</b></button>`;
+    };
+    if (!setHtml(box, `<span class="muted small">대기 종류:</span>
+      <button type="button" class="wchip ${!w ? "on" : ""}" data-w="" title="대기·처리 중 전부 (네이버 반영 대기는 따로)">대기·처리 중 전부 <b>${num(c.pending)}</b></button>
+      ${w === "new" ? chip(["new", "올릴 예정 (아직 네이버에 없음)", "스토어 자리 계산의 '올릴 예정': 새로 등록·다시 올리기 대기 + 지금 처리 중인 새 상품"]) : ""}${WAIT_KINDS.map(chip).join("")}`)) return;
+    $$("[data-w]", box).forEach((b) => b.addEventListener("click", () => {
+      const k = b.dataset.w;
+      this.f = { status: k ? "all" : "pending", store_id: this.f.store_id, ...(k ? { wait: k } : {}) };
+      this.page = 0; this.clearSel(); this.load();
+    }));
   },
 
   /* 가격 확인 필요: 네이버 가격 ≠ 업스타 가격인 판매 중 복사본을 골라 (가) 업스타 가격으로 / (나) 네이버 가격을 새 기준 가격으로 */
@@ -324,7 +393,7 @@ App.page("listings", {
         { id: "price", label: "가격 수정", title: "고른 복사본 원본의 기준 가격을 직접 입력 / n원 / n% 올리기·내리기 → 모든 스토어 복사본이 같이 바뀌고(각 스토어 가격 차이 % 반영), 판매 중은 네이버 가격만 바로" },
         { id: "category", label: "카테고리 바꾸기", title: "고른 복사본의 원본 카테고리를 직접 정함 (인증 때문에 안 올라가는 카테고리 등) — 그 원본의 다른 스토어 복사본도 같이" },
         { id: "chem", label: "생활화학 판정", title: "고른 복사본의 원본을 판정: 물건이면 '인증 대상 아님'으로 다시 등록 대기, 화학제품이면 보류 (애매하면 AI)" },
-        { id: "infopush", label: "네이버 상품 정보 바꾸기", title: "고른 판매 중 복사본의 상세·브랜드·제조사·모델명을 지금 원본·설정 기준으로 네이버에서 바꿈 (지우지 않음 → 상품번호·리뷰 그대로, 잠긴 것 포함)" },
+        { id: "infopush", label: "스스에 업스타 상세·사진 덮어쓰기", title: "고른 판매 중 복사본의 상세페이지와 썸네일 사진(대표·추가 이미지)을 지금 업스타 내용(원본·스토어 템플릿·워터마크)으로 스마트스토어에서 덮어씀 — 지우지 않음 → 상품번호·리뷰·상품명·가격·옵션 그대로, 잠긴 것 포함" },
         { id: "clean", label: "상세 정리로 보내기", title: "고른 복사본의 원본 상세를 상세 정리에서 정리 → [원본에 반영]하면 원본 상세가 바뀌고 판매 중 복사본은 네이버 상세만 바꿈 (지우지 않음)" },
         { id: "resetround", label: "회차 초기화", title: "지난 회차 기록을 지우고 1회차로 (다시 다 올릴 때) · 판매 중·내린 건은 다음에 다시 올릴 때 1회차로" },
         "|보호",
@@ -880,24 +949,33 @@ App.page("listings", {
     this._rnResult(t.result || {});
   },
 
-  /* 네이버 상품 정보 바꾸기: 판매 중 복사본의 상세·브랜드·제조사·모델명만 (지우지 않음) */
+  /* 스스에 업스타 상세·사진 덮어쓰기: 판매 중 복사본의 상세페이지 + 대표·추가 이미지를 지금 업스타 내용으로 (지우지 않음).
+     브랜드·제조사·모델명은 체크했을 때만 */
   async infoPush() {
     const target = this.target();
     let p;
     try { p = await App.api("/api/listings/info_preview", { json: target }); } catch (e) { return App.toast(e.message, true); }
-    if (!p.live) return App.toast("바꿀 판매 중 복사본이 없습니다 (아직 안 올린 것·내린 것·지금 등록 중인 것은 빠짐).", true);
-    const rule = p.info_force ? "브랜드·제조사·모델명은 '상세페이지 참조'" : "브랜드·제조사·모델명은 원본 엑셀 값";
+    if (!p.live) return App.toast("덮어쓸 판매 중 복사본이 없습니다 (아직 안 올린 것·내린 것·지금 등록 중인 것은 빠짐).", true);
+    const rule = p.info_force ? "모두 '상세페이지 참조'" : "원본 엑셀 값";
     App.ask({
-      title: "네이버 상품 정보 바꾸기",
-      body: `판매 중 복사본 <b>${num(p.live)}건</b>${p.locked ? ` (잠긴 ${num(p.locked)}건 포함 — 지우지 않으니까)` : ""}의 <b>상세·브랜드·제조사·모델명</b>을 지금 원본·설정 기준으로 네이버에서 바꿉니다 (${rule}).
-        <br>지우지 않으므로 <b>상품번호·리뷰·판매 기록은 그대로</b>입니다. 실패한 것은 '네이버 반영 대기'로 남아 [네이버 반영 다시 시도]로 다시 보냅니다.`
-        + (p.busy || p.other ? `<br><span class="muted small">빠짐: ${p.busy ? `지금 등록 중 ${num(p.busy)}건` : ""}${p.busy && p.other ? " · " : ""}${p.other ? `안 올린·내린 ${num(p.other)}건` : ""}</span>` : ""),
-      label: "바꾸기", confirm: `판매 중 ${num(p.live)}건의 상세·브랜드·제조사·모델명을 네이버에서 바꿉니다 (상품번호 그대로).`,
-      run: async () => {
+      title: "스스에 업스타 상세·사진 덮어쓰기",
+      body: (b) => { b.innerHTML = `<div class="notice warn ow-warn"><b>스마트스토어에서 직접 고친 상세·사진은 업스타 내용으로 덮여 사라집니다.</b></div>
+        <p style="margin:8px 0">판매 중 복사본 <b>${num(p.live)}건</b>${p.locked ? ` (잠긴 ${num(p.locked)}건 포함 — 지우지 않으니까)` : ""}의 스마트스토어 상품을 지금 업스타 내용으로 덮어씁니다:</p>
+        <ul class="small" style="margin:0 0 8px;padding-left:18px;line-height:1.7">
+          <li><b>상세페이지</b> — 원본 상세 + 스토어 템플릿 상단·하단, 옵션표는 맨 위 (등록할 때와 같게)</li>
+          <li><b>썸네일 사진</b> — 대표 이미지 + 추가 이미지를 원본 사진으로 (등록할 때와 같게: JPG로 맞춤 · 스토어 워터마크 · 네이버 이미지 서버)</li>
+          <li class="muted">그대로: 상품번호 · 리뷰 · 판매 기록 · 상품명 · 가격 · 옵션 · 카테고리 · 배송 (지우지 않음)</li></ul>
+        <label class="check-line"><input type="checkbox" id="ow-info"> 브랜드·제조사·모델명도 지금 설정대로 맞추기 <span class="muted small">(지금 설정: ${rule} · 안 고르면 네이버 값 그대로)</span></label>
+        <p class="small muted" style="margin:8px 0 0">실패한 것은 '네이버 반영 대기'로 남고 <b>자동으로 다시 보내지 않습니다</b> — [네이버 반영 다시 시도]로만 다시. 시간당 한도·자동 작업 멈춤인 스토어는 보내지 않고 대기로 남깁니다.</p>`
+        + (p.busy || p.other ? `<p class="muted small" style="margin:4px 0 0">빠짐: ${p.busy ? `지금 등록 중 ${num(p.busy)}건` : ""}${p.busy && p.other ? " · " : ""}${p.other ? `안 올린·내린 ${num(p.other)}건` : ""}</p>` : ""); },
+      label: "덮어쓰기", danger: true,
+      confirm: `판매 중 ${num(p.live)}건의 스마트스토어 상세·사진을 업스타 내용으로 덮어씁니다. 스마트스토어에서 직접 고친 상세·사진은 사라집니다 (상품번호·리뷰 그대로).`,
+      run: async (b) => {
+        const info = !!$("#ow-info", b)?.checked;
         try {
-          const r = await App.api("/api/listings/info_push", { json: target });
-          if (r.detail_task) App.toast(`네이버 상품 정보 바꾸기 ${num(r.count)}건을 시작했습니다 (오른쪽 아래 진행).`);
-          else App.toast(`${num(r.count)}건 — 지금 다른 네이버 반영이 돌고 있어 끝나는 대로 이어서 보냅니다.`);
+          const r = await App.api("/api/listings/info_push", { json: { ...target, info } });
+          if (r.detail_task) App.toast(`스스에 업스타 상세·사진 덮어쓰기 ${num(r.count)}건을 시작했습니다${info ? " (브랜드·제조사·모델명 포함)" : ""} — 오른쪽 아래 진행.`);
+          else App.toast(`${num(r.count)}건 — 지금 다른 네이버 반영이 돌고 있어 끝나는 대로 이어서 덮어씁니다.`);
           this.sel.clear(); this.selAll = false; this.load();
         } catch (e) { App.toast(e.message, true); return false; }
       },
@@ -1109,13 +1187,13 @@ App.page("listings", {
     el.hidden = !sid;
     if (!others.length) { el.innerHTML = '<span class="muted small">다른 스토어: 처리 중인 곳 없음</span>'; return; }
     el.innerHTML = `<span class="muted small">다른 스토어:</span> ${others.map((s) => `<button type="button" class="ro-chip" data-goto="${s.id}" title="${esc(s.name)} 화면으로">
-        ${esc(s.name)} <b>${num(s.done)}/${num(s.total)}</b>${s.paused ? " · 일시정지" : s.status !== "처리 중" ? ` · ${esc(s.status)}` : ""}</button>`).join("")}
+        ${esc(s.name)} <b>${num(s.done)}/${num(s.total)}</b>${s.paused ? " · 일시정지" : s.status !== "처리 중" ? ` · ${esc(s.status)}` : ""}${s.held ? ` · 한도 대기 ${num(s.held)}` : ""}</button>`).join("")}
       <span class="ro-all"><button type="button" class="link-btn small" data-all="${r.paused ? "resume" : "pause"}">${r.paused ? "모든 스토어 계속" : "모든 스토어 일시정지"}</button>
       <button type="button" class="link-btn small c-err" data-all="stop">모든 스토어 중단</button></span>`;
     $$("[data-goto]", el).forEach((b) => b.addEventListener("click", () => App.go(`#listings?store_id=${b.dataset.goto}`)));
     $$("[data-all]", el).forEach((b) => b.addEventListener("click", async () => {
       const a = b.dataset.all;
-      if (a === "stop" && !await App.yes("모든 스토어 중단", "모든 스토어의 등록·최신화·내리기를 중단합니다. 처리 중인 건까지만 마치고, 남은 건은 원래 상태로 돌아갑니다 (최신화·내리기로 걸었던 판매 중 상품은 판매 중 그대로, 실패는 실패, 새로 올릴 건은 대기).", { label: "모두 중단", danger: true })) return;
+      if (a === "stop" && !await App.yes("모든 스토어 중단", "모든 스토어의 등록·최신화·내리기를 중단합니다. 처리 중인 건까지만 마치고, 처리 안 한 건은 모두 넣기 전 상태로 돌아갑니다 — 최신화·내리기로 걸었던 판매 중 상품은 판매 중 그대로, 실패는 실패, 새로 올릴 건은 등록 대기 (시간당 한도·멈춤으로 대기로 남긴 것도 같게, 한도가 풀려도 이어서 하지 않음). 이미 끝난 건은 새 상태 그대로입니다.", { label: "모두 중단", danger: true })) return;
       App.run = await App.api(`/api/run/${a}`, { json: {} }); this.renderRun(App.run); App.renderSideRun();
     }));
   },
@@ -1143,11 +1221,13 @@ App.page("listings", {
         <div class="run-est">
           ${est.noname ? `<div class="c-err small">이 범위에서 상품명을 안 바꾼 복사본 <b>${num(est.noname)}건</b>은 올리지 않습니다 — <a href="#" id="l-noname">상품명 변경 필요 보기</a></div>` : ""}
           ${est.unreviewed ? `<div class="c-err small">눈검수 안 한 원본이라 새로 올리지 않는 복사본 <b>${num(est.unreviewed)}건</b> — <a href="#" id="l-unrev">미검수 보기</a> (눈검수하거나 '검수 완료로 표시')</div>` : ""}
+          ${c.w_held ? `<div class="c-warn small">이 중 <a href="#" id="l-held">시간당 한도·멈춤으로 남은 것 <b>${num(c.w_held)}건</b></a> — 한도가 풀리면 자동으로 이어서 (멈춤은 스토어 카드에서 끄고 [시작])</div>` : ""}
           <div id="l-est" class="muted small">${est.seconds && n ? `예상 <b>약 ${dur(est.seconds)}</b> · 스토어마다 ${est.workers}건씩 동시에 · ${esc(est.basis)}` : range === "sel" && !nSel ? "목록에서 복사본을 고르세요." : ""}</div></div>
       </div>`;
     $("#l-start").addEventListener("click", () => this.start());
     $("#l-one").addEventListener("click", () => this.start(1));
     $("#l-noname")?.addEventListener("click", (e) => { e.preventDefault(); this.f.status = "noname"; this.f.eye = ""; this.page = 0; this.clearSel(); this.load(); });
+    $("#l-held")?.addEventListener("click", (e) => { e.preventDefault(); this.f = { status: "all", store_id: this.f.store_id, wait: "held" }; this.page = 0; this.clearSel(); this.load(); });
     $("#l-unrev")?.addEventListener("click", (e) => { e.preventDefault(); this.f.status = "all"; this.f.eye = "todo"; this.page = 0; this.clearSel(); this.load(); });
     $$("[data-range]", box).forEach((x) => x.addEventListener("click", () => { this.runRange = x.dataset.range; this.renderIdle(); }));
     $$("[data-kind]", box).forEach((x) => x.addEventListener("change", () => {
@@ -1244,13 +1324,17 @@ App.page("listings", {
           <div class="run-meta">
             <div><span class="muted">성공</span><b class="c-ok" id="r-ok">0</b></div>
             <div><span class="muted">실패</span><b class="c-err" id="r-fail">0</b></div>
-            <div><span class="muted">잠금으로 건너뜀</span><b id="r-skip">0</b></div>
+            <div title="잠금·판매중지 등 네이버 상태·그새 바뀐 것이라 손대지 않은 것"><span class="muted">건너뜀</span><b id="r-skip">0</b></div>
+            <div><span class="muted">남은 것</span><button type="button" class="rm-link" id="r-left" data-wait="run" title="이번 실행에서 아직 처리 전(차례 기다림·처리 중) — 눌러서 목록 보기">0</button></div>
+            <div id="r-held-w" hidden><span class="muted">한도·멈춤으로 대기</span><button type="button" class="rm-link c-warn" id="r-held" data-wait="held" title="시간당 한도·자동 작업 멈춤으로 보내지 않고 대기로 남긴 것 — 눌러서 목록 보기">0</button></div>
+            <div id="r-stop-w" hidden><span class="muted">중단해서 원래대로</span><button type="button" class="rm-link" id="r-stopped" data-stopped="1" title="중단해서 처리하지 않고 넣기 전 상태(판매 중·등록 대기·실패)로 돌려놓은 것 — 눌러서 목록 보기">0</button></div>
             ${all ? `<div><span class="muted">속도</span><b id="r-rate">-</b></div><div><span class="muted">남은 시간</span><b id="r-eta">-</b></div>` : ""}
           </div>
           <div class="run-ctl"><button class="btn" id="r-pause">일시정지</button><button class="btn danger" id="r-stop">중단</button></div>
         </div>
         <div class="bar"><div class="bar-ok" id="r-bar-ok"></div><div class="bar-err" id="r-bar-err"></div></div>
         <div class="run-state" id="r-state"></div>
+        <div class="run-kinds-now" id="r-kinds"></div>
         ${all ? '<div class="store-chips" id="r-stores"></div>' : ""}
         <ul class="current" id="r-current"></ul>
         <div class="run-foot"><button type="button" class="link-btn small" id="r-logbtn">자세히 · 작업 기록 보기 <span class="muted" id="r-logn"></span></button></div>`;
@@ -1261,6 +1345,18 @@ App.page("listings", {
           body: '<div class="log"><ol id="r-log"></ol></div>', buttons: [{ label: "닫기" }] });
         this.renderLog(App.run, m && !m.all ? m.name : null);
       });
+      // 진행 창 숫자 → 그 복사본만 목록으로 (남은 것 · 한도·멈춤으로 대기 · 중단해서 원래대로)
+      box.addEventListener("click", async (e) => {
+        const b = e.target.closest("[data-wait],[data-stopped]");
+        if (!b || !box.contains(b)) return;
+        if (b.dataset.stopped) {
+          const p = await App.api(`/api/listings/stopped?store_id=${this.f.store_id}`);
+          if (!p.stopped?.at) return App.toast("중단해서 되돌린 건이 없습니다.");
+          this.f = { status: "all", store_id: this.f.store_id, stop_at: p.stopped.at };
+        } else this.f = { status: "all", store_id: this.f.store_id, wait: b.dataset.wait, ...(b.dataset.op ? { op: b.dataset.op } : {}) };
+        this.page = 0; this.clearSel(); this.load();
+        $("#l-tiles")?.scrollIntoView({ block: "start", behavior: "smooth" });
+      });
       const body = () => (this._mine(App.run)?.all ? {} : { store_id: +this.f.store_id });
       $("#r-pause").addEventListener("click", async () => {
         const m = this._mine(App.run);
@@ -1270,7 +1366,7 @@ App.page("listings", {
       $("#r-stop").addEventListener("click", async () => {
         const m = this._mine(App.run);
         const what = m?.all ? "모든 스토어" : `이 스토어(${m?.name || ""})`;
-        if (!await App.yes(`${what} 중단`, `${what}의 등록·최신화·내리기를 중단할까요? 처리 중인 건까지만 마치고 멈춥니다. 남은 건은 원래 상태로 돌아갑니다 (최신화·내리기로 걸었던 판매 중 상품은 판매 중 그대로, 실패는 실패, 새로 올릴 건은 대기).${m?.all ? "" : " 다른 스토어는 계속합니다."}`, { label: "중단", danger: true })) return;
+        if (!await App.yes(`${what} 중단`, `${what}의 등록·최신화·내리기를 중단할까요? 처리 중인 건까지만 마치고 멈춥니다. 처리 안 한 건은 모두 넣기 전 상태로 돌아갑니다 — 최신화·내리기로 걸었던 판매 중 상품은 판매 중 그대로, 실패는 실패, 새로 올릴 건은 등록 대기 (시간당 한도·멈춤으로 대기로 남긴 것도 같게, 한도가 풀려도 이어서 하지 않음). 이미 끝난 건은 새 상태 그대로입니다.${m?.all ? "" : " 다른 스토어는 계속합니다."}`, { label: "중단", danger: true })) return;
         App.run = await App.api("/api/run/stop", { json: body() }); this.renderRun(App.run); App.renderSideRun();
         App.toast(`${what} 중단 — 처리 중인 건까지만 마치고, 처리 안 한 건은 원래 상태로(판매 중·등록 대기·실패) 돌려놓습니다. 복사본 화면 위 '방금 중단'에서 다시 고를 수 있습니다.`);
         setTimeout(() => this.load(), 3000);
@@ -1286,6 +1382,17 @@ App.page("listings", {
     $("#r-ok").textContent = num(m.ok);
     $("#r-fail").textContent = num(m.fail);
     $("#r-skip").textContent = num(m.skipped || 0);
+    $("#r-left").textContent = num(m.left ?? (m.total - m.done));
+    $("#r-held").textContent = num(m.held || 0);
+    $("#r-held-w").hidden = !m.held;
+    $("#r-stopped").textContent = num(m.stopped || 0);
+    $("#r-stop-w").hidden = !m.stopped;
+    // 작업 종류별: 이번 실행 n건 중 끝 · 남은 것 (각 복사본은 한 번만 셈)
+    const ops = all ? Object.entries((r.stores || []).reduce((acc, s) => {
+      Object.entries(s.ops || {}).forEach(([k, v]) => { const a = acc[k] ||= { total: 0, done: 0, ok: 0, fail: 0, left: 0, held: 0, stopped: 0 }; Object.keys(a).forEach((x) => { a[x] += v[x] || 0; }); });
+      return acc; }, {})) : Object.entries(mine.ops || {});
+    setHtml($("#r-kinds"), ops.filter(([, v]) => v.total).map(([k, v]) => `<span class="rk"><b>${esc(OP_SHORT[k] || k)}</b> ${num(v.done)}/${num(v.total)}
+      <span class="muted small">(성공 ${num(v.ok)}${v.fail ? ` · 실패 ${num(v.fail)}` : ""}${v.left ? ` · 남은 <button type="button" class="rm-link" data-wait="run" data-op="${esc(k)}">${num(v.left)}</button>` : ""}${v.held ? ` · 한도·멈춤 대기 ${num(v.held)}` : ""}${v.stopped ? ` · 중단 ${num(v.stopped)}` : ""})</span></span>`).join(""));
     if (all) {
       $("#r-rate").textContent = r.rate_per_min ? `분당 ${num(Math.round(r.rate_per_min))}건` : "재는 중";
       $("#r-eta").textContent = r.paused ? "일시정지" : r.eta != null ? dur(r.eta) : "재는 중";
@@ -1295,12 +1402,12 @@ App.page("listings", {
     $("#r-pause").textContent = paused ? "▶ 계속" : all ? "모두 일시정지" : "이 스토어 일시정지";
     $("#r-stop").textContent = all ? "모두 중단" : "이 스토어 중단";
     $("#r-pause").disabled = $("#r-stop").disabled = !!stopping;
-    $("#r-state").textContent = stopping ? "중단하는 중… 처리 중인 건까지만 마칩니다."
-      : paused ? "일시정지됨" : all ? `처리 중 · ${dur(r.elapsed)} 지남` : `이 스토어: ${opText(mine)}`;
+    $("#r-state").textContent = stopping ? "중단하는 중… 처리 중인 건까지만 마칩니다. 처리 안 한 건은 넣기 전 상태로 돌아갑니다."
+      : paused ? "일시정지됨" : all ? `처리 중 · ${dur(r.elapsed)} 지남` : `이 스토어 이번 실행 ${num(mine.total)}건${mine.note ? ` · ${mine.note}` : ""}`;
     $("#r-state").title = all ? r.stores.map((s) => `${s.name}: ${opText(s)}`).join("\n") : `${mine.name}: ${opText(mine)} · ${mine.status}`;
     if (all) {
       $("#r-stores").innerHTML = r.stores.map((s) => `<div class="chip-store ${s.status === "처리 중" ? "on" : s.status === "끝" ? "done" : ""}" title="${esc(s.name)}: ${s.status}">
-        <div class="cs-top"><span>${esc(s.name)} <span class="muted small">${esc(opShort(s))}</span></span><span>${num(s.done)}/${num(s.total)}</span></div>
+        <div class="cs-top"><span>${esc(s.name)} <span class="muted small">${esc(opShort(s))}</span></span><span>${num(s.done)}/${num(s.total)}${s.left ? ` <span class="muted small">남은 ${num(s.left)}</span>` : ""}${s.held ? ` <span class="c-warn small">한도 대기 ${num(s.held)}</span>` : ""}</span></div>
         <div class="bar thin"><div class="bar-ok" style="width:${s.total ? (s.ok / s.total) * 100 : 0}%"></div>
         <div class="bar-err" style="width:${s.total ? (s.fail / s.total) * 100 : 0}%"></div></div></div>`).join("");
     }
@@ -1333,6 +1440,7 @@ App.page("listings", {
       if (!t) return;
       const k = t.dataset.filter;
       this.f.nv = "";
+      this.f.wait = ""; this.f.stop_at = "";
       if (k.startsWith("eye_")) { this.f.eye = k.slice(4); this.f.status = "all"; }
       else if (k === "nv_bad") { this.f.nv = "bad"; this.f.status = "all"; this.f.eye = ""; }
       else { this.f.status = k; this.f.eye = ""; }
@@ -1341,6 +1449,10 @@ App.page("listings", {
     });
     onTyped($("#l-q"), (v) => { if (v.trim() === (this.f.q || "")) return; this.f.q = v.trim(); this.page = 0; this.clearSel(); this.load(); });
     $("#l-age").addEventListener("change", (e) => { this.f.age_days = e.target.value; this.page = 0; this.clearSel(); this.load(); });
+    $("#l-tag").addEventListener("click", (e) => {
+      if (e.target.closest("[data-untag]")) { this.f.tag = ""; this.page = 0; this.clearSel(); this.load(); return; }
+      this.tagPick();
+    });
     $("#l-rows").addEventListener("click", (e) => {
       if (e.target.closest("a")) return;   // 새 상품 ↗ · 원본 ↗ 는 새 창
       const rn = e.target.closest("[data-rename]");

@@ -8,6 +8,8 @@
 """
 
 import json
+import re
+from collections import Counter
 import os
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -1420,8 +1422,8 @@ def stopped_clear(db, store_id):
 def stuck_info(db, store_id, busy_ids=()):
     """예전 중단으로 걸려 남은 할일: 등록 대기(planned)인데 할일이 최신화·내리기·다시 올리기이고 네이버에 올라가 있는 건
     (지금 실행이 맡은 건 빼고). → {total, by, ids}"""
-    rows = db.q("""SELECT id, op FROM listings WHERE store_id=? AND status='planned' AND op IN ('refresh','delete','reupload')
-        AND origin_no!=''""", (int(store_id),))
+    rows = db.q(f"""SELECT id, op FROM listings l WHERE store_id=? AND status='planned' AND op IN ('refresh','delete','reupload')
+        AND origin_no!='' AND NOT {_HELD}""", (int(store_id),))   # 한도·멈춤으로 남은 것은 따로 ('한도·멈춤으로 남은 것')
     busy = set(busy_ids)
     rows = [r for r in rows if r["id"] not in busy]
     by = {}
@@ -1435,9 +1437,9 @@ def stuck_restore(db, store_id):
     now = time.time()
     msg = "걸려 있던 작업을 지우고 판매 중으로 · " + time.strftime("%m-%d %H:%M", time.localtime(now))
     with db.tx() as c:
-        return c.execute("""UPDATE listings SET status='success', op='create', stage='', message=?, updated_at=?
+        return c.execute(f"""UPDATE listings SET status='success', op='create', stage='', message=?, updated_at=?
         WHERE store_id=? AND status='planned' AND op IN ('refresh','delete','reupload') AND origin_no!='' AND del_mark IS NULL
-        AND source_id NOT IN (SELECT id FROM sources WHERE drop_pending=1)""", (msg, now, int(store_id))).rowcount
+        AND NOT {_HELD.replace('l.message', 'message')} AND source_id NOT IN (SELECT id FROM sources WHERE drop_pending=1)""", (msg, now, int(store_id))).rowcount
 
 
 def schedule_preview(db, f, op):
@@ -1678,6 +1680,20 @@ def reprice_pending(db, store_id=None):
 
 # ───────────────────────── 등록 목록 (화면)
 
+# 대기 종류: 겹치지 않게 (업스타에서 아직 시작 안 한 할 일 / 이번 실행에서 처리 중 / 한도·멈춤으로 남은 것) + 네이버 반영 대기
+_HELD = "(l.message LIKE '%시간당 한도 —%' OR l.message LIKE '%자동 작업 멈춤(스토어 설정)%')"
+WAIT_SQL = {
+    "create": f"l.status='planned' AND l.op='create' AND NOT {_HELD}",       # 새로 등록 대기
+    "reupload": f"l.status='planned' AND l.op='reupload' AND NOT {_HELD}",   # 다시 올리기 대기
+    "refresh": f"l.status='planned' AND l.op='refresh' AND NOT {_HELD}",     # 최신화 대기
+    "delete": f"l.status='planned' AND l.op='delete' AND NOT {_HELD}",       # 내리기 대기
+    "held": f"l.status='planned' AND {_HELD}",                                # 시간당 한도·자동 작업 멈춤으로 남은 것
+    "run": "l.status IN ('queued','running')",                                # 이번 실행에서 처리 중·차례 기다림
+    "new": "l.origin_no='' AND l.status IN ('planned','queued','running')",   # 올릴 예정 (아직 네이버에 없음 — 스토어 자리 계산)
+    "push": "(l.price_push IS NOT NULL OR l.name_push IS NOT NULL OR l.detail_push IS NOT NULL) AND l.origin_no!='' AND l.status!='deleted'",
+}
+
+
 def listing_where(f):
     w, a = [], []
     if f.get("store_id"):
@@ -1707,6 +1723,9 @@ def listing_where(f):
     if f.get("op"):
         w.append("l.op=?")
         a.append(f["op"])
+    wt = f.get("wait") or ""
+    if wt in WAIT_SQL:               # 대기 종류 (복사본 화면 '대기·처리 중' 아래 칩·진행 창 숫자에서 바로 가기)
+        w.append(WAIT_SQL[wt])
     nv = f.get("nv") or ""
     if nv == "bad":                 # 최신화하지 않는 네이버 상태 (판매중지·판매금지·스토어에 없음 …)
         w.append(f"l.origin_no!='' AND l.status!='deleted' AND l.nv_status!='' AND l.nv_status NOT IN ({','.join(repr(x) for x in nvstate.REFRESH_OK)})")
@@ -1733,6 +1752,15 @@ def listing_where(f):
         w.append("l.origin_no!='' AND l.registered_at<=?")
         a.append(time.time() - float(f["age_days"]) * 86400)
     q = (f.get("q") or "").strip()
+    tag = str(f.get("tag") or "").strip()
+    m = re.match(r"^(?:태그|tag|#)\s*[:：]?\s*(.+)$", q, re.I) if q.startswith(("태그", "tag", "TAG", "#")) else None
+    tags = [tag] if tag else []
+    if m:   # 검색 칸에 '태그:여름' → 태그 거르기 (고른 태그와 함께면 둘 다 있는 것)
+        tags.append(m.group(1).strip())
+        q = ""
+    for tg in dict.fromkeys(tags):   # 원본 태그(엑셀 상품태그 — 네이버 검색 태그)나 출처 태그가 꼭 이것인 복사본
+        w.append("(instr(',' || s.tags || ',', ?)>0 OR instr(s.src_tags, ?)>0)")
+        a += [f",{tg},", f"|{tg}|"]
     if q:
         w.append("(l.name LIKE ? OR l.seller_code LIKE ? OR s.seller_code LIKE ? OR l.channel_no=? OR l.origin_no=?)")
         a += [f"%{q}%"] * 3 + [q, q]
@@ -1829,6 +1857,25 @@ def store_summaries(db):
     return out
 
 
+def listing_tags(db, store_id, limit=60):
+    """이 스토어 복사본(내린 것 빼고)의 원본 태그·출처 태그와 복사본 수 (많은 것부터) — 복사본 화면 태그 고르기.
+    db.cached로 잠깐 기억 (쓰기가 없으면 다시 세지 않음)."""
+    sid = int(store_id or 0)
+
+    def calc():
+        tags, src = Counter(), Counter()
+        for r in db.q("""SELECT s.tags, s.src_tags, COUNT(*) AS n FROM listings l JOIN sources s ON s.id=l.source_id
+                WHERE l.store_id=? AND l.status!='deleted' AND (s.tags!='' OR s.src_tags!='') GROUP BY l.source_id""", (sid,)):
+            for t in {x.strip() for x in str(r["tags"] or "").split(",") if x.strip()}:
+                tags[t] += r["n"]
+            for t in srctags.split(r["src_tags"]):
+                src[t] += r["n"]
+        return {"tags": tags.most_common(), "src": src.most_common()}
+    out = db.cached(f"listing_tags:{sid}", calc, ttl=120)
+    return {"tags": out["tags"][:limit], "src": out["src"][:limit], "n_tags": len(out["tags"]), "n_src": len(out["src"]),
+            "all": sorted({t for t, _ in out["tags"]} | {t for t, _ in out["src"]})[:5000]}
+
+
 def listing_ids(db, f):
     where, args = listing_where(f)
     return [r["id"] for r in db.q(f"SELECT l.id FROM listings l JOIN sources s ON s.id=l.source_id{where}", args)]
@@ -1852,6 +1899,7 @@ def listing_counts(db, store_id=None, plan_id=None):
         SUM(status IN ('planned','queued','running') AND op='reupload') AS pending_reupload,
         SUM(status IN ('planned','queued','running') AND op='delete') AS pending_delete,
         SUM(origin_no!='' AND status='success') AS live, SUM(status='fail') AS fail, SUM(status='deleted') AS deleted,
+        {', '.join(f"SUM({c.replace('l.', '')}) AS w_{k}" for k, c in WAIT_SQL.items())},
         SUM(sold_count>0) AS sold, SUM(locked=1 AND status!='deleted') AS locked,
         SUM(name_id IS NULL AND status!='deleted' AND origin_no='') AS noname,
         SUM(name_id IS NOT NULL AND origin_no='' AND status='planned' AND op IN ('create','reupload') AND source_id IN (SELECT id FROM sources WHERE eye_at IS NOT NULL)) AS named,

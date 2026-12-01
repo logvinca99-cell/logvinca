@@ -280,7 +280,7 @@ def push_all(db, price_ids=None, store_id=None, progress=None, should_stop=None)
     b = push_names(db, store_id, progress=progress, should_stop=should_stop, lids=price_ids)
     d = engine.push_details(db, lids=price_ids, store_id=store_id, progress=progress, should_stop=should_stop)
     left = baseprice.pending_count(db, store_id) + name_pending_count(db, store_id) + engine.detail_pending_count(db, store_id)
-    msg = f"네이버 가격 바꿈 {a['ok']:,}건 · 상품명 바꿈 {b['ok']:,}건" + (f" · 상세 바꿈 {d['ok']:,}건" if d["ok"] or d["fail"] else "")
+    msg = f"네이버 가격 바꿈 {a['ok']:,}건 · 상품명 바꿈 {b['ok']:,}건" + (f" · 상세(·사진) 바꿈 {d['ok']:,}건" if d["ok"] or d["fail"] else "")
     fails = a["fail"] + b["fail"] + d["fail"]
     if fails:
         msg += f" · 실패 {fails:,}건"

@@ -152,7 +152,7 @@ ACTIONS = {
     "custom_mlink": ("맞춤 상품", lambda b, r: ("맞춤 상품 마케팅 링크 " + ("저장" if b.get("link") else "지움"), 1, "")),
     "listing_mlink": ("복사본", lambda b, r: ("복사본 마케팅 링크 " + ("저장" if b.get("link") else "지움"), 1, "")),
     "custom_remove": ("맞춤 상품", lambda b, r: ("고객 맞춤 상품 업스타에서 지움 (안 올린·내린 것)", 1, "")),
-    "listings_info_push": ("복사본", lambda b, r: ("네이버 상품 정보 바꾸기 (상세·브랜드·제조사·모델명)", r.get("count"), "")),
+    "listings_info_push": ("복사본", lambda b, r: ("스스에 업스타 상세·사진 덮어쓰기" + (" (+브랜드·제조사·모델명)" if b.get("info") else ""), r.get("count"), "")),
     "listings_bulk_apply": ("복사본", lambda b, r: ("복사본 일괄 수정", (r.get("prices") or 0) + (r.get("names") or 0) + (r.get("name_live") or 0),
                                                     f"가격 바꾼 원본 {r.get('prices', 0)} · 상품명 {r.get('names', 0)} · 네이버 반영 대기 가격 {r.get('price_live', 0)}·상품명 {r.get('name_live', 0)}")),
     "listings_price_fix": ("복사본", lambda b, r: ("가격 확인 필요 맞추기 · " + ("네이버 가격을 업스타 가격으로" if b.get("mode") == "upstar"

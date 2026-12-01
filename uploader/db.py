@@ -529,6 +529,8 @@ class DB:
                      ("name_push", "INTEGER"),
                      # 네이버 상세 바꾸기 대기: 원본 상세를 고친 때 (판매 중 복사본의 상세만 바꿈 — 성공·최신화하면 비움)
                      ("detail_push", "REAL"),
+                     # 그때 함께 보낼 것: '' 상세만 · 'img' 상세+대표·추가 이미지 · 'img,info' + 브랜드·제조사·모델명 ([스스에 업스타 상세·사진 덮어쓰기])
+                     ("push_opt", "TEXT NOT NULL DEFAULT ''"),
                      # 중단으로 처리하지 않고 원래 상태로 돌린 때·그때 걸려 있던 할일 (복사본 화면 '방금 중단 … [다시 고르기]')
                      ("stop_at", "REAL"), ("stop_op", "TEXT NOT NULL DEFAULT ''")],
     }

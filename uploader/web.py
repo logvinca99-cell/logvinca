@@ -18,7 +18,7 @@ from .tasks import Tasks
 
 STATIC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
 FILTER_KEYS = ("q", "status", "stop_at", "category", "ai", "chem", "src_tag", "eye", "adopted", "store_missing", "store_has", "import_id", "max_listings", "price_min", "price_max", "copies",
-               "min_names", "store_id", "plan_id", "op", "age_days", "sold", "locked", "nv", "next_name")
+               "min_names", "store_id", "plan_id", "op", "age_days", "sold", "locked", "nv", "next_name", "wait", "tag")
 STORE_FIELDS = ("name", "code", "client_id", "client_secret", "store_url", "as_phone", "capacity", "enabled", "memo", "wm_text", "importer",
                 "business_id", "chrome_profile")
 
@@ -1346,12 +1346,14 @@ def create_app(db=None):
     @app.get("/api/listings/push_pending")
     def listings_push_pending():
         sid = request.args.get("store_id")
+        w, a = inventory.listing_where({"store_id": sid, "wait": "push"})
+        items = db.one(f"SELECT COUNT(*) AS n FROM listings l{w}", a)["n"]   # 복사본 수 (가격·상품명을 함께 기다리는 것도 한 번)
         return jsonify({"price": baseprice.pending_count(db, sid), "name": bulkedit.name_pending_count(db, sid),
-                        "detail": engine.detail_pending_count(db, sid)})
+                        "detail": engine.detail_pending_count(db, sid), "items": items})
 
     @app.post("/api/listings/info_preview")
     def listings_info_preview():
-        """[네이버 상품 정보 바꾸기] 대상: 고른 복사본 중 판매 중(잠긴 것 포함)·등록 중·안 올린 것 수."""
+        """[스스에 업스타 상세·사진 덮어쓰기] 대상: 고른 복사본 중 판매 중(잠긴 것 포함)·등록 중·안 올린 것 수."""
         f = _filter_from(body())
         f.pop("op", None)
         ids = inventory.listing_ids(db, f)
@@ -1370,18 +1372,20 @@ def create_app(db=None):
 
     @app.post("/api/listings/info_push")
     def listings_info_push():
-        """고른 판매 중 복사본의 상세·브랜드·제조사·모델명을 지금 원본·설정 기준으로 네이버에서 바꾸기 (지우지 않음 → 상품번호·리뷰 그대로)."""
-        f = _filter_from(body())
+        """[스스에 업스타 상세·사진 덮어쓰기]: 고른 판매 중 복사본의 상세페이지·대표·추가 이미지를 지금 업스타(원본·스토어 템플릿) 내용으로
+        네이버에서 덮어씀 (지우지 않음 → 상품번호·리뷰 그대로). info=true면 브랜드·제조사·모델명도 지금 설정대로 맞춤 (기본 안 함)."""
+        b = body()
+        f = _filter_from(b)
         f.pop("op", None)
-        lids = engine.mark_info_push(db, inventory.listing_ids(db, f))
+        lids = engine.mark_info_push(db, inventory.listing_ids(db, f), info=bool(b.get("info")))
         if not lids:
-            return fail("바꿀 판매 중 복사본이 없습니다 (아직 안 올린 것·내린 것·지금 등록 중인 것은 빠짐).")
-        return jsonify({"count": len(lids), **_start_detail_push(lids)})
+            return fail("덮어쓸 판매 중 복사본이 없습니다 (아직 안 올린 것·내린 것·지금 등록 중인 것은 빠짐).")
+        return jsonify({"count": len(lids), **_start_detail_push(lids, overwrite=True)})
 
     @app.post("/api/listings/push_retry")
     def listings_push_retry():
         sid = body().get("store_id")
-        tid, later = _push("네이버 반영 다시 시도 (가격·상품명·상세)", lambda **kw: bulkedit.push_all(db, None, store_id=sid, **kw))
+        tid, later = _push("네이버 반영 다시 시도 (가격·상품명·상세·사진)", lambda **kw: bulkedit.push_all(db, None, store_id=sid, **kw))
         return jsonify({"task": tid, "queued": later})
 
     # ── 원본 상세·옵션 고치기 (원본 상세 창)
@@ -1402,11 +1406,11 @@ def create_app(db=None):
             return fail(str(e))
         return jsonify({**out, **_start_detail_push(out.get("detail_push"))})
 
-    def _start_detail_push(lids):
-        """판매 중 복사본 상세를 네이버에서 바로 바꾸기 (작업으로). 다른 반영 작업이 돌고 있으면 대기로 남김."""
+    def _start_detail_push(lids, overwrite=False):
+        """판매 중 복사본 상세(·사진)를 네이버에서 바로 바꾸기 (작업으로). 다른 반영 작업이 돌고 있으면 대기로 남김."""
         if not lids:
             return {"detail_push": 0}
-        tid, later = _push(f"네이버 상품 정보 바꾸기(상세·브랜드·제조사·모델명) · {len(lids):,}건",
+        tid, later = _push(f"{engine.OVERWRITE} · {len(lids):,}건" if overwrite else f"네이버 상세 바꾸기 (원본 상세를 고침) · {len(lids):,}건",
                            lambda **kw: engine.push_details(db, lids, **kw))
         return {"detail_push": len(lids), "detail_task": tid, "detail_queued": later}
 
@@ -1951,6 +1955,11 @@ def create_app(db=None):
         if f.get("store_id"):
             counts["custom"] = custom.count(db, f["store_id"])   # 고객 맞춤 상품 (복사본과 따로)
         return jsonify({**inventory.query_listings(db, f, page, size), "counts": counts})
+
+    @app.get("/api/listings/tags")
+    def listings_tags():
+        """이 스토어 복사본의 원본 태그·출처 태그 (복사본 수 많은 것부터) — 태그로 거르기."""
+        return jsonify(inventory.listing_tags(db, request.args.get("store_id")))
 
     # ── 휴지통: 지우면 휴지통으로 옮기고, 되살리거나 완전히 지운다
 

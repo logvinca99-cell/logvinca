@@ -116,6 +116,16 @@ class Stopped(Exception):
     pass
 
 
+# 이번 실행에 넣은 복사본 하나는 늘 아래 칸 중 딱 하나에만 센다 (스토어별·작업 종류별·전체 모두 같은 규칙).
+#   waiting 차례 기다림 · working 처리 중 · ok 성공 · fail 실패 · skipped 건너뜀(잠금·네이버 상태·그새 바뀜)
+#   held 시간당 한도·자동 작업 멈춤으로 보내지 않고 대기로 남김 · stopped 중단해서 처리 안 하고 원래 상태로
+# total = 모든 칸의 합 (같은 복사본을 다시 넣어도 한 번만), done = ok + fail + skipped, left = waiting + working
+BUCKETS = ("waiting", "working", "ok", "fail", "skipped", "held", "stopped")
+
+def _counts():
+    return {"total": 0, "done": 0, "left": 0, **{b: 0 for b in BUCKETS}}
+
+
 class Runner:
     def __init__(self, db):
         self.db = db
@@ -125,6 +135,10 @@ class Runner:
         self.log = collections.deque(maxlen=400)
         self._resume = {}   # 시간당 한도로 멈춘 스토어 → 한도가 풀리면 이어서 할 복사본 번호들
         self._resume_thread = None
+        self._items = {}    # 이번 실행 복사본 → {sid, k(작업 종류), b(칸)}
+        self._orig = {}     # 이번 실행 복사본 → 넣기 전 상태 {status, op, message, origin_no} (중단하면 이대로 되돌림)
+        self._held_orig = {}   # 한도·멈춤으로 대기로 남긴 복사본의 처음 상태 (다음 실행에서 이어서 해도 되돌릴 곳은 이것)
+        self._stop_at = {}  # 중단한 시각 (None 키 = 모든 스토어, 스토어 번호 = 그 스토어만) — 한 번 중단한 건은 같은 시각으로 묶음
         self._reset(0)
 
     # ── 시간당 한도로 멈춘 스토어: 풀리면 이어서
@@ -141,7 +155,16 @@ class Runner:
             m = ",".join("?" * len(ch))
             self.db.x(f"UPDATE listings SET status='planned', stage='', message=? WHERE id IN ({m}) AND status IN ('queued','running')",
                       (msg, *ch))
+        self._mark_held(lids)
         return lids
+
+    def _mark_held(self, lids):
+        """이번 실행 칸: 대기로 남김 (처음 상태는 기억 — 나중에 중단하면 그리로 되돌림)."""
+        with self.lock:
+            for lid in lids:
+                if lid in self._orig:
+                    self._held_orig.setdefault(lid, self._orig[lid])
+                self._mv(lid, "held")
 
     def _pause_hold(self, sid, lids, store_name=""):
         """'이 스토어 자동 작업 멈춤'을 켠 스토어: 남은 건은 보내지 않고 대기로 (자동으로 이어서 하지 않음)."""
@@ -153,7 +176,8 @@ class Runner:
         """이 스토어 남은 건을 대기로 두고(처리 중이던 건 포함) 한도가 풀리면 이어서 할 일로 기억.
         네이버가 앱을 시간당 n회로 묶은 스토어(apiuse.limited)는 대기로만 두고 자동으로 이어서 하지 않음."""
         u = apiuse.until(sid)
-        if not u:
+        if not u:   # (한도 시각을 모름) 대기로만 두고 이어서 하지 않음
+            self._hold(lids, "시간당 한도 — 다시 [시작]하면 이어서")
             return
         if apiuse.limited(sid):
             lids = self._hold(lids, self.LIMITED_MSG.format(n=apiuse.limit_text(sid)))
@@ -161,13 +185,7 @@ class Runner:
                 self._log("err", f"네이버가 이 앱을 시간당 {apiuse.limit_text(sid)}로 제한 중 — {len(lids):,}건은 대기로 두고 "
                                  "자동으로 다시 하지 않음 (스토어 카드 안내 확인)", store_name)
             return
-        msg = self.QUOTA_MSG.format(hm=apiuse.hm(u))
-        lids = [int(x) for x in lids]
-        for i in range(0, len(lids), 900):
-            ch = lids[i:i + 900]
-            m = ",".join("?" * len(ch))
-            self.db.x(f"UPDATE listings SET status='planned', stage='', message=? WHERE id IN ({m}) AND status IN ('queued','running')",
-                      (msg, *ch))
+        lids = self._hold(lids, self.QUOTA_MSG.format(hm=apiuse.hm(u)))
         if lids:
             with self.lock:
                 self._resume.setdefault(sid, set()).update(lids)
@@ -246,26 +264,53 @@ class Runner:
             return "reupload"
         return "create"
 
-    def _ops_add(self, ss, v):
-        """스토어 진행에 작업 종류별 수를 더함 (self.lock 안)."""
-        km = self.__dict__.setdefault("_kind", {})
-        ops = ss.setdefault("ops", {})
-        for t in v:
-            k = self.kind_of(t)
-            km[t["id"]] = k
-            ops.setdefault(k, {"done": 0, "total": 0})["total"] += 1
+    # ── 이번 실행 수 세기 (self.lock 안에서): 복사본마다 칸 하나 → 스토어·작업 종류·전체 수가 늘 맞음
 
-    def _ops_done(self, ss, ts):
-        km = self.__dict__.get("_kind", {})
-        for t in ts:
-            k = km.get(t["id"])
-            if k and k in ss.get("ops", {}):
-                ss["ops"][k]["done"] += 1
+    def _adj(self, sid, k, b, n, total=0):
+        ss = self.state["stores"][sid]
+        for d in (self.state, ss, ss["ops"].setdefault(k, _counts())):
+            d[b] += n
+            d["total"] += total
+            d["done"] = d["ok"] + d["fail"] + d["skipped"]
+            d["left"] = d["waiting"] + d["working"]
+
+    def _track(self, t, sid):
+        """이번 실행에 넣음 (차례 기다림). 이미 넣었던 복사본(한도로 대기로 남겼다가 이어서 등)은 수를 늘리지 않고 칸만 옮김."""
+        lid = t["id"]
+        old = self._items.get(lid)
+        if old:
+            self._adj(old["sid"], old["k"], old["b"], -1, total=-1)
+            if old["b"] != "held":   # 끝났던 복사본에 새 일 → 되돌릴 곳은 지금 상태
+                self._orig[lid] = self._orig_of(t)
+        else:
+            self._orig[lid] = self._held_orig.get(lid) or self._orig_of(t)
+        k = self.kind_of(t)
+        self._items[lid] = {"sid": sid, "k": k, "b": "waiting"}
+        self._adj(sid, k, "waiting", 1, total=1)
+
+    @staticmethod
+    def _orig_of(t):
+        return {"status": t["status"], "op": t["op"], "message": t.get("message") or "", "origin_no": t.get("origin_no") or ""}
+
+    def _mv(self, lid, b):
+        it = self._items.get(lid)
+        if b != "working":
+            self.state["current"].pop(lid, None)
+        if not it or it["b"] == b:
+            return
+        self._adj(it["sid"], it["k"], it["b"], -1)
+        self._adj(it["sid"], it["k"], b, 1)
+        it["b"] = b
+        if b in ("ok", "fail", "skipped", "stopped"):
+            self._held_orig.pop(lid, None)
+
+    def _new_store(self, name):
+        return {"name": name, **_counts(), "ops": {}, "status": "대기", "paused": False, "stopping": False}
 
     def _reset(self, total):
         self.state = {
-            "running": False, "paused": False, "stopping": False, "total": total, "done": 0, "ok": 0,
-            "fail": 0, "skipped": 0, "images": 0, "images_reused": 0, "started_at": None, "ended_at": None,
+            "running": False, "paused": False, "stopping": False, **_counts(),
+            "images": 0, "images_reused": 0, "started_at": None, "ended_at": None,
             "paused_sec": 0.0, "paused_at": None, "current": {}, "stores": {}, "error": "",
         }
 
@@ -320,16 +365,14 @@ class Runner:
             targets, by_store = self._queue(targets, by_store)
             if not targets:
                 raise RuntimeError("처리할 건이 없습니다. (그새 다른 작업이 바꿈)")
-            self._reset(len(targets))
+            self._reset(0)
             self._closing = False
-            self._orig_fail = {t["id"] for t in targets if t["status"] == "fail"}
+            self._items, self._orig, self._stop_at = {}, {}, {}
             self.state.update(running=True, started_at=time.time())
-            self.state["stores"] = {sid: {"name": stores[sid][0]["name"], "total": len(v), "done": 0, "ok": 0,
-                                          "fail": 0, "skipped": 0, "status": "대기", "paused": False, "stopping": False}
-                                    for sid, v in by_store.items()}
-            self._kind = {}
+            self.state["stores"] = {sid: self._new_store(stores[sid][0]["name"]) for sid in by_store}
             for sid, v in by_store.items():
-                self._ops_add(self.state["stores"][sid], v)
+                for t in v:
+                    self._track(t, sid)
             self.pause_ev.clear()
             self.stop_ev.clear()
             self.log.clear()
@@ -368,6 +411,9 @@ class Runner:
             by_store[t["store_id"]].append(t)
         new_stores = {}
         for sid in by_store:
+            ss = self.state["stores"].get(sid)
+            if ss and ss.get("stopping") and sid in ctx["active"] and ss["status"] != "중단":   # 처리 중인 건을 마치는 중 → 받지 않음
+                raise RuntimeError(f"'{ss['name']}' 스토어를 중단하는 중입니다 (처리 중인 건까지만 마치는 중). 잠시 뒤 다시 시작하세요.")
             if sid in ctx["stores"]:
                 continue
             s = self.db.store(sid, with_secret=True)
@@ -378,30 +424,30 @@ class Runner:
         targets, by_store = self._queue(targets, by_store)
         if not targets:
             raise RuntimeError("처리할 건이 없습니다. (그새 다른 작업이 바꿈)")
-        self._orig_fail |= {t["id"] for t in targets if t["status"] == "fail"}
         joined, behind = [], []
         for sid, v in by_store.items():
             if sid in new_stores:
                 ctx["stores"][sid] = new_stores[sid]
-            ctx["all"].setdefault(sid, []).extend(v)
+            seen = {t["id"] for t in ctx["all"].get(sid, [])}
+            ctx["all"].setdefault(sid, []).extend(t for t in v if t["id"] not in seen)
             ss = self.state["stores"].get(sid)
+            if not ss:
+                ss = self.state["stores"][sid] = self._new_store(ctx["stores"][sid][0]["name"])
+            for t in v:   # 이미 이번 실행에 있던 복사본(한도로 대기로 남겼다가 이어서 등)은 수를 늘리지 않음
+                self._track(t, sid)
             if sid in ctx["active"]:   # 이 스토어가 도는 중 → 그 차례 뒤에 붙음
+                if ss.get("stopping"):   # 차례가 오기 전에 중단했던 스토어 → 중단을 풀고 새로 넣은 것만 차례대로
+                    ss.update(stopping=False, status="대기")
+                    self._stop_at.pop(sid, None)
                 ctx["pending"].setdefault(sid, []).extend(v)
-                ss["total"] += len(v)
-                self._ops_add(ss, v)
                 behind.append(sid)
                 continue
             ctx["pending"][sid] = list(v)
             ctx["active"].add(sid)
-            if ss:   # 이 실행에서 끝났던 스토어 — 다시 돎 (센 수는 이어서)
-                ss.update(total=ss["total"] + len(v), status="대기", paused=False, stopping=False)
-            else:
-                self.state["stores"][sid] = {"name": ctx["stores"][sid][0]["name"], "total": len(v), "done": 0, "ok": 0,
-                                             "fail": 0, "skipped": 0, "status": "대기", "paused": False, "stopping": False}
-            self._ops_add(self.state["stores"][sid], v)
+            ss.update(status="대기", paused=False, stopping=False)   # 이 실행에서 끝났던 스토어면 다시 돎 (센 수는 이어서)
+            self._stop_at.pop(sid, None)
             ctx["store_q"].put(sid)
             joined.append(sid)
-        self.state["total"] += len(targets)
         nm = lambda k: ctx["stores"][k][0]["name"]  # noqa: E731
         if joined:
             self._log("info", f"함께 처리 · " + ", ".join(nm(k) for k in joined))
@@ -448,9 +494,21 @@ class Runner:
             self._log("info", "이 스토어 계속합니다.", self.state["stores"][int(sid)]["name"])
 
     def stop_store(self, sid):
-        """이 스토어만 중단: 지금 처리 중인 건까지만 마치고, 남은 건은 원래 상태(대기·실패)로."""
+        """이 스토어만 중단: 지금 처리 중인 건까지만 마치고, 남은 건(한도·멈춤으로 대기로 남긴 것 포함)은 넣기 전 상태로."""
+        sid = int(sid)
+        with self.lock:
+            self._stop_at.setdefault(sid, time.time())
         if self._store_ctl(sid, stopping=True, paused=False):
-            self._log("info", "이 스토어 중단. 지금 처리 중인 건까지만 마칩니다.", self.state["stores"][int(sid)]["name"])
+            self._log("info", "이 스토어 중단. 지금 처리 중인 건까지만 마칩니다.", self.state["stores"][sid]["name"])
+            self._drop_pending(sid)
+            self._revert_held(sid)
+            with self.lock:   # 이미 차례가 끝난 스토어면 바로 '중단'으로
+                ctx = getattr(self, "_ctx", None)
+                ss = self.state["stores"].get(sid)
+                if ss and not (ctx and sid in ctx["active"]):
+                    ss.update(status="중단", stopping=False)
+                elif ss and ss["status"] == "대기":   # 아직 차례가 안 온 스토어: 남은 것은 이미 되돌림 → 화면에는 바로 '중단'
+                    ss["status"] = "중단"
 
     def pause(self):
         with self.lock:
@@ -469,11 +527,60 @@ class Runner:
 
     def stop(self):
         with self.lock:
-            if self.state["running"]:
+            running = self.state["running"]
+            if running:
+                self._stop_at.setdefault(None, time.time())
                 self.stop_ev.set()
                 self.state["stopping"] = True
                 self._log("info", "중단합니다. 지금 처리 중인 건까지만 마칩니다.")
         self.resume()
+        if running:
+            self._drop_pending(None)
+            self._revert_held(None)
+
+    def _drop_pending(self, sid=None):
+        """중단: 아직 차례가 안 온 건(그 스토어 차례 뒤에 붙은 것 포함)은 바로 넣기 전 상태로 (처리 중인 건만 마저)."""
+        with self.lock:
+            ctx = getattr(self, "_ctx", None)
+            if not ctx:
+                return
+            rest = {k: ctx["pending"].pop(k) for k in list(ctx["pending"]) if sid is None or k == sid}
+        for k, v in rest.items():
+            self._unqueue([t["id"] for t in v], self._stop_time(k))
+
+    def _stop_time(self, sid=None):
+        with self.lock:
+            return self._stop_at.get(sid) or self._stop_at.get(None) or time.time()
+
+    def _revert_held(self, sid=None):
+        """중단: 이번 실행에서 한도·멈춤으로 대기로 남긴 건도 넣기 전 상태로 (한도가 풀려도 이어서 하지 않음)."""
+        with self.lock:
+            ids = [lid for lid, it in self._items.items() if it["b"] == "held" and (sid is None or it["sid"] == sid)]
+            gone = set(ids)
+            for k in list(self._resume):
+                if sid is None or k == sid:
+                    self._resume[k] -= gone
+                    if not self._resume[k]:
+                        self._resume.pop(k)
+        if not ids:
+            return
+        at = self._stop_time(sid)
+        back = []
+        for lid in ids:
+            o = self._orig.get(lid) or {}
+            cur = self.db.one("SELECT status, origin_no FROM listings WHERE id=?", (lid,))
+            if not cur or cur["status"] != "planned":   # 그새 사용자가 바꿈 → 그대로
+                with self.lock:
+                    self._mv(lid, "stopped")
+                continue
+            if o.get("origin_no") and not cur["origin_no"]:   # 최신화하다 네이버에서 지운 뒤 한도에 걸림 → 판매 중으로는 못 돌림
+                self.db.set_listing(lid, None, message="네이버에서 지워짐 — 다시 등록 필요 (중단해서 처리 안 함)", stop_at=at, stop_op="create")
+                with self.lock:
+                    self._mv(lid, "stopped")
+                continue
+            self.db.set_listing(lid, "queued", message=o.get("message", ""))
+            back.append(lid)
+        self._unqueue(back, at)
 
     # ── 진행 상황
 
@@ -490,7 +597,8 @@ class Runner:
             elapsed = (now - s["started_at"] - paused) if s["started_at"] else 0
             s["elapsed"] = elapsed
             s["rate_per_min"] = (s["done"] / elapsed * 60) if elapsed > 0 and s["done"] else None
-            s["eta"] = ((s["total"] - s["done"]) / s["done"] * elapsed) if s["done"] and s["running"] else None
+            s["eta"] = (s["left"] / s["done"] * elapsed) if s["done"] and s["running"] else None
+            s["stores"] = [{**x, "ops": {k: dict(v) for k, v in x["ops"].items()}} for x in s["stores"]]
             s["log"] = list(self.log)[-150:]
             s["quota"] = {str(k): {"until": apiuse.until(k), "resume": len(v)} for k, v in self._resume.items()}
             return s
@@ -549,7 +657,17 @@ class Runner:
                 self._ctx = None
             if ctx_:
                 by_store = ctx_["all"]
-            self._back(None)
+            if self.stop_ev.is_set():   # 모두 중단: 한도·멈춤으로 대기로 남긴 건도 넣기 전 상태로
+                self._revert_held(None)
+            self._back(None, self._stop_time(None))
+            with self.lock:   # 처리하지 않고 원래 상태로 돌린 건 → '중단' 칸
+                for lid, it in list(self._items.items()):
+                    if it["b"] in ("waiting", "working"):
+                        self._mv(lid, "stopped")
+                for ss_ in self.state["stores"].values():
+                    if ss_["status"] not in ("끝", "중단") or (self.stop_ev.is_set() and ss_["stopped"]):
+                        ss_["status"] = "중단" if self.stop_ev.is_set() or ss_["stopped"] else "끝"
+                    ss_["stopping"] = False
             touched = {t["source_id"] for v in by_store.values() for t in v}
             self.db.recount_sources(touched)
             try:   # '원본·복사본 모두 삭제' 중이던 원본: 남은 것이 없으면 마무리 (중단으로 대기로 돌아간 건 등)
@@ -570,18 +688,20 @@ class Runner:
                 s.update(running=False, paused=False, paused_at=None, stopping=False,
                          ended_at=time.time(), current={})
                 self.db.end_run(run_id, s["ok"], s["fail"], s["images"])
+                extra = ((f" · 건너뜀 {s['skipped']:,}건" if s["skipped"] else "")
+                         + (f" · 시간당 한도·멈춤으로 대기로 남김 {s['held']:,}건" if s["held"] else "")
+                         + (f" · 중단해서 원래대로 {s['stopped']:,}건" if s["stopped"] else ""))
                 try:
-                    self.db.x("UPDATE activity SET ended_at=?, status=?, result=?, error=? WHERE id=?",
+                    self.db.x("UPDATE activity SET ended_at=?, status=?, result=?, error=?, count=? WHERE id=?",
                               (s["ended_at"], "error" if s.get("error") else "done",
-                               f"성공 {s['ok']:,}건 · 실패 {s['fail']:,}건" + (f" · 판매 이력으로 건너뜀 {s['skipped']:,}건" if s["skipped"] else "")
-                               + f" · 새 이미지 {s['images']:,}장", str(s.get("error") or "")[:500], act))
+                               f"성공 {s['ok']:,}건 · 실패 {s['fail']:,}건" + extra
+                               + f" · 새 이미지 {s['images']:,}장", str(s.get("error") or "")[:500], s["total"], act))
                 except Exception:  # noqa: BLE001
                     pass
                 if self.after_run:
                     threading.Thread(target=self._after, daemon=True).start()
                 self._log("ok" if not s["fail"] else "info",
-                          f"끝: 성공 {s['ok']:,}건, 실패 {s['fail']:,}건"
-                          + (f", 판매 이력으로 건너뜀 {s['skipped']:,}건" if s["skipped"] else "")
+                          f"끝: 이번 실행 {s['total']:,}건 — 성공 {s['ok']:,}건, 실패 {s['fail']:,}건" + extra.replace(" · ", ", ")
                           + f", 새로 올린 이미지 {s['images']:,}장")
 
     def _lane(self, cfg, stores, store_q, categories, pool, cache):
@@ -602,7 +722,8 @@ class Runner:
                     if not batch or stopped:
                         if ctx:
                             ctx["active"].discard(sid)
-                        ss["status"] = "중단" if stopped and ss["done"] < ss["total"] else "끝"
+                        ss["status"] = "중단" if stopped else "끝"
+                        ss["stopping"] = False
                         rest = batch
                         break
                 rest = []
@@ -614,12 +735,7 @@ class Runner:
                         self._quota_hold(sid, [t["id"] for t in batch], store0["name"])
                     with self.lock:
                         ss = self.state["stores"][sid]
-                        ss["done"] += len(batch)
-                        self._ops_done(ss, batch)
-                        ss["skipped"] += len(batch)
-                        self.state["done"] += len(batch)
-                        self.state["skipped"] += len(batch)
-                        ss["status"] = apiuse.PAUSE_MSG if paused else (
+                        ss["note"] = apiuse.PAUSE_MSG if paused else (
                             f"앱 제한(시간당 {apiuse.limit_text(sid)}) · 대기" if apiuse.limited(sid) else
                             f"한도 걸림 · {apiuse.hm(apiuse.until(sid))} 이후 이어서")
                     continue
@@ -653,18 +769,13 @@ class Runner:
                         self._pause_hold(sid, [t["id"] for t in left], store0["name"])
                     else:
                         self._quota_hold(sid, [t["id"] for t in left], store0["name"])
-                    with self.lock:
-                        ss = self.state["stores"][sid]
-                        ss["done"] += len(left)
-                        self._ops_done(ss, left)
-                        ss["skipped"] += len(left)
-                        self.state["done"] += len(left)
-                        self.state["skipped"] += len(left)
                     left = []
                 if left:   # 중단으로 남은 건 → 원래 상태로
-                    self._unqueue([t["id"] for t in left])
+                    self._unqueue([t["id"] for t in left], self._stop_time(sid))
             if rest:
-                self._unqueue([t["id"] for t in rest])
+                self._unqueue([t["id"] for t in rest], self._stop_time(sid))
+            if self.stop_ev.is_set() or self.state["stores"][sid].get("status") == "중단":
+                self._revert_held(sid)   # 이 스토어에서 한도·멈춤으로 남긴 것도 넣기 전 상태로
 
     # 중단으로 처리하지 않은 건: 네이버에 올라가 있던 최신화·내리기·다시 올리기 → 판매 중(성공)으로 되돌림
     # (대기로 남기면 다음 [내리기]·[최신화] 고르기에 끼어 수가 불어남). 실패였던 건은 실패, 새로 올릴 건은 대기.
@@ -673,12 +784,14 @@ class Runner:
                  "WHERE status='queued' AND op IN ('refresh','delete','reupload') AND origin_no<>'' AND del_mark IS NULL "
                  "AND source_id NOT IN (SELECT id FROM sources WHERE drop_pending=1)")
 
-    def _back(self, ids=None):
+    def _back(self, ids=None, at=None):
         """처리하지 않은 건을 원래 상태로: 실패였던 건은 실패, 네이버에 올라가 있던 건은 판매 중(할일 지움), 새로 올릴 건은 등록 대기.
-        모두 중단 시각(stop_at)·그때 할일(stop_op)을 남겨 복사본 화면에서 [다시 고르기]로 같은 건을 다시 고를 수 있게."""
-        now = time.time()
+        모두 중단 시각(stop_at)·그때 할일(stop_op)을 남겨 복사본 화면에서 [다시 고르기]로 같은 건을 다시 고를 수 있게.
+        at: 중단을 누른 시각 (한 번 중단으로 돌린 건은 모두 같은 시각 → '방금 중단'에 한꺼번에)."""
+        now = at or time.time()
         msg = "중단해서 처리 안 함 · " + time.strftime("%m-%d %H:%M", time.localtime(now))
-        of = getattr(self, "_orig_fail", set())
+        with self.lock:
+            of = {lid for lid, o in self._orig.items() if o["status"] == "fail"}
         chunks = [ids[i:i + 900] for i in range(0, len(ids), 900)] if ids is not None else [None]
         for ch in chunks:
             if ch is not None and not ch:
@@ -693,9 +806,15 @@ class Runner:
             self.db.x(self.LIVE_BACK + w, (now, msg, *a))
             self.db.x("UPDATE listings SET status='planned', stop_at=?, stop_op=op WHERE status='queued'" + w, (now, *a))
 
-    def _unqueue(self, ids):
-        """처리하지 않은 건을 원래 상태로 (실패였던 건은 실패, 올라가 있던 건은 판매 중, 나머지는 대기)."""
-        self._back(list(ids))
+    def _unqueue(self, ids, at=None):
+        """처리하지 않은 건을 원래 상태로 (실패였던 건은 실패, 올라가 있던 건은 판매 중, 나머지는 대기) → '중단' 칸."""
+        ids = list(ids)
+        if not ids:
+            return
+        self._back(ids, at)
+        with self.lock:
+            for lid in ids:
+                self._mv(lid, "stopped")
 
     def _prepare_batch(self, cfg, sid, store, client, batch, synced):
         """지우는 일(최신화·내리기·다시 올리기)이 있으면: 사장님이 넣은 판매 현황 파일·[판매 이력 확인 완료]가 유효 시간 안인지 본다
@@ -746,8 +865,8 @@ class Runner:
 
     def _stage(self, lid, label, stage):
         with self.lock:
-            self.state["current"][lid] = {"name": label, "stage": stage, "op": self.__dict__.get("_kind", {}).get(lid, "create"),
-                                          "store_id": (self.__dict__.get("_lid_store") or {}).get(lid)}
+            it = self._items.get(lid) or {}
+            self.state["current"][lid] = {"name": label, "stage": stage, "op": it.get("k", "create"), "store_id": it.get("sid")}
 
     def _drop_follow(self, t, store):
         """'원본·복사본 모두 삭제'를 이 복사본이 처리 중일 때 걸었으면: 끝난 뒤 올라가 있으면 내리기 대기로, 안 올라갔으면 휴지통으로."""
@@ -776,7 +895,6 @@ class Runner:
         """한 건 처리. op: create(새로 등록) / refresh(지우고 다시 등록) / reupload(다시 올리기) / delete(내리기).
         지우고 다시 올리는 일은 올릴 내용(이미지·템플릿·옵션 그림·등록 내용)을 모두 준비한 뒤에 지우고, 지운 뒤에는 등록만 한다."""
         lid, sid, op = t["id"], store["id"], t["op"]
-        self.__dict__.setdefault("_lid_store", {})[lid] = sid
         label = f"[{store['name']}] {t['name']}"
         t0 = time.time()
         # 보험: 처리 직전에 이 복사본이 정말 이 스토어 것이고 아직 이 실행이 맡은 건인지 다시 확인 (다르면 손대지 않음)
@@ -793,6 +911,8 @@ class Runner:
             self._count(sid, lid, None)
             return
         self.db.set_listing(lid, "running", stage="준비")
+        with self.lock:
+            self._mv(lid, "working")
         self._stage(lid, label, "준비")
         on_wait = lambda m: self._stage(lid, label, m)  # noqa: E731
         notes = []
@@ -989,7 +1109,6 @@ class Runner:
             self._pause_hold(sid, [lid], store["name"])
             if deleted_now:
                 self.db.set_listing(lid, None, message=f"네이버에서 지워짐 — {apiuse.PAUSE_MSG} (멈춤을 끄면 다시 등록)")
-            self._count(sid, lid, None)
         except apiuse.QuotaPaused as e:   # 시간당 한도: 실패로 두지 않고 대기 → 한도가 풀리면 이어서
             if deleted_now:
                 self.db.set_listing(lid, None, message="네이버에서 지워짐 — 한도가 풀리면 다시 등록")
@@ -997,7 +1116,6 @@ class Runner:
             self._quota_hold(sid, [lid], store["name"])
             if deleted_now:
                 self.db.set_listing(lid, None, message="네이버에서 지워짐 — " + self.QUOTA_MSG.format(hm=apiuse.hm(e.until)) + " (다시 등록)")
-            self._count(sid, lid, None)
         except Exception as e:  # noqa: BLE001 - 한 건의 실패는 기록하고 다음으로
             msg = naver.explain(e)[:900]
             if deleted_now:   # 네이버에서는 이미 지워짐 → 눈에 띄게
@@ -1042,17 +1160,8 @@ class Runner:
 
     def _count(self, sid, lid, ok):
         """ok: True 성공 / False 실패 / None 건너뜀"""
-        key = "skipped" if ok is None else "ok" if ok else "fail"
         with self.lock:
-            s, ss = self.state, self.state["stores"][sid]
-            s["done"] += 1
-            ss["done"] += 1
-            s[key] += 1
-            ss[key] += 1
-            s["current"].pop(lid, None)
-            k = self.__dict__.get("_kind", {}).get(lid)
-            if k and k in ss.get("ops", {}):
-                ss["ops"][k]["done"] += 1
+            self._mv(lid, "skipped" if ok is None else "ok" if ok else "fail")
 
     def _archive(self, t, reason, counted=True):
         """지운 회차를 기록에 남긴다. counted=False면 남은 자리 계산(연결 확인 뒤 지운 수)에 넣지 않는다."""
@@ -1153,8 +1262,12 @@ def detail_pending_count(db, store_id=None):
     return db.one(f"SELECT COUNT(*) AS n FROM listings WHERE {w}", a)["n"]
 
 
-def mark_info_push(db, lids):
-    """고른 복사본 중 판매 중(잠긴 것 포함, 등록 중 제외)에 '네이버 상품 정보 바꾸기 대기'. → 건 복사본 번호들"""
+OVERWRITE = "스스에 업스타 상세·사진 덮어쓰기"
+
+
+def mark_info_push(db, lids, info=False):
+    """[스스에 업스타 상세·사진 덮어쓰기]: 고른 복사본 중 판매 중(잠긴 것 포함, 등록 중 제외)에 '네이버 반영 대기 — 상세·사진'.
+    info: 브랜드·제조사·모델명도 지금 설정대로 맞추기 (기본 안 함). 이미 대기 중이던 것에 '맞추기'가 걸려 있었으면 그대로 둠. → 건 복사본 번호들"""
     out, now = [], time.time()
     lids = [int(x) for x in lids]
     for i in range(0, len(lids), 900):
@@ -1164,7 +1277,9 @@ def mark_info_push(db, lids):
         ids = [r["id"] for r in rows]
         if ids:
             with db.tx() as c:
-                c.execute(f"UPDATE listings SET detail_push=? WHERE id IN ({','.join('?' * len(ids))})", (now, *ids))
+                c.execute(f"""UPDATE listings SET detail_push=?,
+                    push_opt=CASE WHEN ? OR (detail_push IS NOT NULL AND push_opt LIKE '%info%') THEN 'img,info' ELSE 'img' END
+                    WHERE id IN ({','.join('?' * len(ids))})""", (now, int(bool(info)), *ids))
         out += ids
     return out
 
@@ -1178,17 +1293,21 @@ def mark_detail_push(db, sids):
         m = ",".join("?" * len(ch))
         rows = db.q(f"SELECT id FROM listings WHERE source_id IN ({m}) AND origin_no!='' AND status!='deleted'", ch)
         ids = [r["id"] for r in rows]
-        if ids:
+        if ids:   # 상세만 (이미 '상세·사진 덮어쓰기'를 기다리던 것은 그대로 — 사진도 함께)
             with db.tx() as c:
-                c.execute(f"UPDATE listings SET detail_push=? WHERE id IN ({','.join('?' * len(ids))})", (now, *ids))
+                c.execute(f"""UPDATE listings SET push_opt=CASE WHEN detail_push IS NULL THEN '' ELSE push_opt END, detail_push=?
+                    WHERE id IN ({','.join('?' * len(ids))})""", (now, *ids))
         out += ids
     return out
 
 
 def push_details(db, lids=None, store_id=None, progress=None, should_stop=None):
-    """'네이버 상세 바꾸기 대기'인 판매 중 복사본의 상세만 네이버에서 바꾼다 (상품번호·리뷰·판매 기록 그대로).
+    """'네이버 반영 대기 — 상세(·사진)'인 판매 중 복사본을 네이버에서 지금 업스타 내용으로 덮어쓴다 (지우지 않음 → 상품번호·리뷰·판매 기록 그대로).
     상세는 등록 때와 똑같이 만든다: 스토어 상단·하단 템플릿, 상세 이미지는 네이버 주소로 올림(이미 올린 것은 다시 씀), 옵션표 그림.
-    지금 등록·최신화 중인 것은 건너뛰고 대기로 남김. 실패하면 대기로 남아 [네이버 반영 다시 시도]로 다시."""
+    push_opt에 'img'면 대표·추가 이미지도 등록 때와 똑같이 (원본 이미지 → JPG로 맞춤 → 스토어 워터마크 → 네이버 이미지 서버, 올린 것은 다시 씀),
+    'info'면 브랜드·제조사·모델명도 지금 설정대로. 상품명·가격·옵션·카테고리·배송은 건드리지 않음.
+    지금 등록·최신화 중인 것은 건너뛰고 대기로 남김. 실패하면 대기로 남아 [네이버 반영 다시 시도]로만 다시 (자동으로 다시 보내지 않음).
+    시간당 한도·자동 작업 멈춤인 스토어는 보내지 않음 (대기로 남음)."""
     w, a = "l.detail_push IS NOT NULL AND l.origin_no!='' AND l.status NOT IN ('queued','running','deleted')", []
     if lids:
         lids = [int(x) for x in lids]
@@ -1197,11 +1316,11 @@ def push_details(db, lids=None, store_id=None, progress=None, should_stop=None):
     if store_id:
         w += " AND l.store_id=?"
         a.append(int(store_id))
-    rows = db.q(f"""SELECT l.id, l.store_id, l.source_id, l.name, l.price, l.round, l.seller_code, l.origin_no, l.registered_at
+    rows = db.q(f"""SELECT l.id, l.store_id, l.source_id, l.name, l.price, l.round, l.seller_code, l.origin_no, l.registered_at, l.push_opt
         FROM listings l WHERE {w} ORDER BY l.store_id, l.id""", a)
-    out = {"ok": 0, "fail": 0, "errors": []}
+    out = {"ok": 0, "fail": 0, "errors": [], "images": 0}
     if not rows:
-        out["message"] = "바꿀 상세가 없습니다 (지금 등록 중인 것은 끝난 뒤 [네이버 반영 다시 시도])"
+        out["message"] = "덮어쓸 판매 중 상품이 없습니다 (지금 등록 중인 것은 끝난 뒤 [네이버 반영 다시 시도])"
         return out
     cfg = config.load()
     categories = naver.cached_categories() or {}
@@ -1213,6 +1332,10 @@ def push_details(db, lids=None, store_id=None, progress=None, should_stop=None):
             if should_stop and should_stop():
                 break
             lid = t["id"]
+            opt = set(str(t.get("push_opt") or "").split(","))
+            what = "상세·사진" if "img" in opt else "상세"
+            if "info" in opt:
+                what += "·브랜드·제조사·모델명"
             cur = db.one("SELECT store_id, status, origin_no FROM listings WHERE id=?", (lid,))
             if not cur or cur["store_id"] != t["store_id"] or cur["origin_no"] != t["origin_no"] or cur["status"] in ("queued", "running", "deleted"):
                 continue   # 보험: 그새 다른 스토어로 옮겨졌거나 처리 중·내림 → 이 스토어로 보내지 않음
@@ -1238,31 +1361,52 @@ def push_details(db, lids=None, store_id=None, progress=None, should_stop=None):
                 kw = dict(name=t["name"], price=t["price"], importer=convert.importer_for(store, cfg),
                           as_phone=store.get("as_phone") or cfg.get("as_phone"), seller_code=t["seller_code"] or seller_code(cfg, store, t), store=st)
                 label = (t["name"] or "")[:40]
+                url_map, images = {}, None
+                if "img" in opt:   # 대표·추가 이미지: 등록과 똑같이 (최대 10장, 워터마크는 스토어·설정대로)
+                    thumbs = convert.thumbnails(row)[:10]
+                    if not thumbs:
+                        raise naver.ApiError("원본에 대표 이미지가 없습니다 (사진은 덮어쓰지 않음)")
+                    wm = None
+                    if watermark.enabled(cfg):
+                        marked = set(thumbs if cfg.get("wm_scope") == "all" else thumbs[:1])
+                        wm = (marked, lambda data, _s=store: watermark.apply(data, _s, cfg), watermark.signature(cfg, store))
+                    url_map, n_img, _ = helper._images(client, pool, cache, t["store_id"], thumbs, True, lid, label, None, wm=wm)
+                    out["images"] += n_img
                 details = convert.detail_images_to_upload(row, cfg)
-                url_map, _, bad = helper._images(client, pool, cache, DETAIL_SCOPE, details, False, lid, label, None)
+                dmap, _, bad = helper._images(client, pool, cache, DETAIL_SCOPE, details, False, lid, label, None)
+                url_map = {**dmap, **url_map}
                 boxes = convert.option_boxes(row, cfg, store)
                 if boxes:
                     kw["opt_urls"] = helper._option_images(client, cache, boxes, convert.option_look(cfg, store), lid, label, None)
                 body = convert.build_body(row, cfg, cat_id or "0", url_map, **kw)
                 if bad:
                     body["originProduct"]["detailContent"] = drop_images(body["originProduct"]["detailContent"], bad)
-                ns = (body["originProduct"].get("detailAttribute") or {}).get("naverShoppingSearchInfo") or {}
-                model, brand, maker = convert.info_fields(row, cfg)
-                info = {"model": ns.get("modelName") or model, "brand": ns.get("brandName") or brand, "maker": ns.get("manufacturerName") or maker}
-                client.update_detail(t["origin_no"], body["originProduct"]["detailContent"], info=info)
-                db.set_listing(lid, None, detail_push=None, message="네이버 상품 정보 바꿈 (상세·브랜드·제조사·모델명, 상품번호 그대로)")
+                if "img" in opt:
+                    images = body["originProduct"]["images"]
+                info = None
+                if "info" in opt:
+                    ns = (body["originProduct"].get("detailAttribute") or {}).get("naverShoppingSearchInfo") or {}
+                    model, brand, maker = convert.info_fields(row, cfg)
+                    info = {"model": ns.get("modelName") or model, "brand": ns.get("brandName") or brand, "maker": ns.get("manufacturerName") or maker}
+                client.update_detail(t["origin_no"], body["originProduct"]["detailContent"], info=info, images=images)
+                josa = "를" if what.endswith("상세") else "을"
+                db.set_listing(lid, None, detail_push=None, push_opt="",
+                               message=(f"{OVERWRITE} — " if "img" in opt else "") + f"네이버 {what}{josa} 업스타 내용으로 바꿈 "
+                               f"({time.strftime('%m-%d %H:%M')}, 상품번호·리뷰 그대로)")
                 out["ok"] += 1
             except apiuse.QuotaPaused as e:
-                db.set_listing(lid, None, message=f"네이버 상품 정보 바꾸기 — {e} · 대기로 남음 ([네이버 반영 다시 시도])"[:600])
+                db.set_listing(lid, None, message=f"네이버 반영 대기({what}) — {e} · [네이버 반영 다시 시도]로 다시"[:600])
                 out["quota"] = out.get("quota", 0) + 1
             except Exception as e:  # noqa: BLE001 - 이 건만 실패, 대기로 남김
-                db.set_listing(lid, None, message=f"네이버 상품 정보(상세·브랜드·제조사·모델명) 바꾸기 실패 — 복사본 화면 [네이버 반영 다시 시도]로 다시: {e}"[:600])
+                db.set_listing(lid, None, message=f"네이버 반영 대기({what}) — 덮어쓰기 실패, 복사본 화면 [네이버 반영 다시 시도]로 다시: {e}"[:600])
                 out["fail"] += 1
                 if len(out["errors"]) < 5:
                     out["errors"].append(str(e)[:80])
             if progress:
-                progress(n, len(rows), f"네이버 상세 바꾸는 중 {n:,}/{len(rows):,}")
-    out["message"] = f"네이버 상품 정보(상세·브랜드·제조사·모델명) 바꿈 {out['ok']:,}건 (상품번호·리뷰 그대로)" + (
+                progress(n, len(rows), f"네이버 상세·사진 덮어쓰는 중 {n:,}/{len(rows):,}")
+    any_img = any("img" in str(t.get("push_opt") or "") for t in rows)
+    out["message"] = (f"네이버에 업스타 상세·사진 덮어씀 {out['ok']:,}건" if any_img else f"네이버 상세 바꿈 {out['ok']:,}건") + " (상품번호·리뷰 그대로)" + (
+        f" · 새로 올린 사진 {out['images']:,}장" if out["images"] else "") + (
         f" · 실패 {out['fail']:,}건 — 네이버 반영 대기로 남음 ([네이버 반영 다시 시도])" if out["fail"] else "") + (
         f" · 시간당 한도·자동 작업 멈춤 스토어라 안 보낸 {out['quota']:,}건 (대기로 남음)" if out.get("quota") else "")
     return out
