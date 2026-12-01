@@ -137,6 +137,92 @@ def parse_time(v):
         return None
 
 
+# ───────────────────────── 연결 확인: 상품 목록(products/search)을 판매 상태·전시 상태별로 세기
+# 응답 모양: contents[] = 원상품 하나씩 {originProductNo, channelProducts: [{channelServiceType(STOREFARM 스마트스토어 · WINDOW 쇼핑윈도 …),
+#   statusType(SALE·SUSPENSION·OUTOFSTOCK·WAIT·PROHIBITION·UNADMISSION·REJECTION·CLOSE·DELETE), channelProductDisplayStatusType(ON·SUSPENSION·WAIT), …}]}
+# 원상품 하나에 채널상품이 여럿(스마트스토어 + 쇼핑윈도 등)일 수 있음 → 상품 한도는 스마트스토어 상품 수라 스마트스토어(STOREFARM) 채널의 상태만 씀.
+SMARTSTORE_CHANNELS = ("STOREFARM", "SMARTSTORE")
+DISPLAY_FIELDS = ("channelProductDisplayStatusType", "displayStatusType", "channelProductDisplayStatus", "displayStatus",
+                  "productDisplayStatusType", "exposureStatusType")
+
+
+def main_channel(it):
+    """원상품의 스마트스토어 채널상품 (없으면 첫 채널상품, 그것도 없으면 {})."""
+    chs = [c for c in (it.get("channelProducts") or []) if isinstance(c, dict)]
+    return next((c for c in chs if str(c.get("channelServiceType") or "").upper() in SMARTSTORE_CHANNELS), None) or (chs[0] if chs else {})
+
+
+def product_state(it):
+    """원상품 하나 → (번호, 판매 상태, 전시 상태 또는 None, 전시 상태를 찾은 항목 이름)."""
+    ch = main_channel(it)
+    op = it.get("originProduct") if isinstance(it.get("originProduct"), dict) else {}
+    st = str(ch.get("statusType") or op.get("statusType") or it.get("statusType") or "UNKNOWN").upper()
+    disp, field = None, ""
+    for src in (ch, it, op):
+        for f in DISPLAY_FIELDS:
+            if src.get(f):
+                disp, field = str(src[f]).upper(), f
+                break
+        if disp:
+            break
+    no = str(it.get("originProductNo") or ch.get("originProductNo") or op.get("originProductNo") or "")
+    return no, st, disp, field
+
+
+class StatusCounter:
+    """상품 목록을 한 개씩 넣으면 판매 상태별·전시 상태별로 센다. 같은 원상품번호는 한 번만 셈
+    (목록을 몇십 쪽 받는 동안 상품이 올라가거나 고쳐지면 순서가 밀려 같은 상품이 다음 쪽에 또 나올 수 있음)."""
+
+    def __init__(self):
+        self.items = {}       # 원상품번호 → (판매 상태, 전시 상태)
+        self.rows = self.dup = self.multi = self.multi_diff = 0
+        self.field, self.keys = "", None
+
+    def add(self, it):
+        self.rows += 1
+        no, st, disp, field = product_state(it)
+        key = no or f"_row{self.rows}"
+        chs = [c for c in (it.get("channelProducts") or []) if isinstance(c, dict)]
+        if len(chs) > 1 and key not in self.items:
+            self.multi += 1
+            self.multi_diff += len({str(c.get("statusType") or "") for c in chs}) > 1
+        if field:
+            self.field = self.field or field
+        elif self.keys is None:   # 전시 상태 항목을 못 찾음 → 어떤 항목이 오는지 남겨 둠 (원인 찾기용)
+            self.keys = sorted(main_channel(it).keys())[:60]
+        if key in self.items:
+            self.dup += 1
+        self.items[key] = (st, disp)
+
+    def result(self, exclude=()):
+        """{SALE: n, SUSPENSION: n, …, _total, _disp_ON, _disp_SUSPENSION, _sale_disp_SUSPENSION(고구마), _disp_field, …}.
+        exclude: 세지 않을 원상품번호 (확인 도중 업스타가 올린 것 — '그 뒤 올린 수'로 따로 셈)."""
+        out = {}
+        skipped = 0
+        for no, (st, disp) in self.items.items():
+            if no in exclude:
+                skipped += 1
+                continue
+            out[st] = out.get(st, 0) + 1
+            if disp:   # 전시 상태: ON 전시 중 · SUSPENSION 전시중지(고구마) · WAIT 전시 대기
+                out["_disp_" + disp] = out.get("_disp_" + disp, 0) + 1
+                if st == "SALE" and disp == "SUSPENSION":   # 판매 중 가운데 전시중지 = 고구마 (판매 중 수에 이미 들어 있음)
+                    out["_sale_disp_SUSPENSION"] = out.get("_sale_disp_SUSPENSION", 0) + 1
+        out["_total"] = len(self.items) - skipped
+        out["_rows"] = self.rows
+        out["_dup"] = self.dup
+        out["_multi"] = self.multi
+        out["_multi_diff"] = self.multi_diff
+        out["_disp_field"] = self.field   # 비어 있으면 네이버 응답에 전시 상태가 없었음 → 고구마 자동 인식 안 됨
+        if self.field:
+            out.setdefault("_sale_disp_SUSPENSION", 0)
+        elif self.keys is not None:
+            out["_keys"] = self.keys
+        if skipped:
+            out["_new_during"] = skipped
+        return out
+
+
 class ImageCache:
     """내려받은 이미지를 디스크에 보관한다. 같은 이미지를 여러 스토어에 올릴 때 다시 받지 않는다.
     용량이 max_gb를 넘으면 오래된 것부터 지운다."""
@@ -558,37 +644,18 @@ class Client:
                 break
             page += 1
 
-    def status_counts(self, on_wait=None):
-        """상품 목록을 끝까지 받아 판매 상태별로 센다 {SALE: n, WAIT: n(판매대기), SUSPENSION: n(판매중지), OUTOFSTOCK: n, …, _total: n}.
-        전시 상태도 같이 센다 {_disp_ON: n, _disp_SUSPENSION: n(전시중지), …, _sale_disp_SUSPENSION: n(판매 중이면서 전시중지 = 고구마)}."""
-        out, page, total = {}, 1, 0
-        while True:
-            r = self.request("POST", "/v1/products/search", json={"page": page, "size": 500}, on_wait=on_wait)
-            if r.status_code != 200:
-                raise ApiError(f"상품 목록 조회 실패: {explain_error(r)}")
-            j = r.json()
-            items = j.get("contents") or []
-            for it in items:
-                st = disp = None
-                for ch in it.get("channelProducts") or []:
-                    st = st or ch.get("statusType")
-                    disp = disp or ch.get("channelProductDisplayStatusType") or ch.get("displayStatusType")
-                st = st or (it.get("originProduct") or {}).get("statusType") or it.get("statusType") or "UNKNOWN"
-                out[st] = out.get(st, 0) + 1
-                if disp:   # 전시 상태: ON 전시 중 · SUSPENSION 전시중지(고구마) · WAIT 전시 대기
-                    out["_disp_" + disp] = out.get("_disp_" + disp, 0) + 1
-                    if st == "SALE" and disp == "SUSPENSION":   # 판매 중 가운데 전시중지 = 고구마 (판매 중 수에 이미 들어 있음)
-                        out["_sale_disp_SUSPENSION"] = out.get("_sale_disp_SUSPENSION", 0) + 1
-                elif "_keys" not in out:   # 전시 상태 항목을 못 찾음 → 어떤 항목이 오는지 남겨 둠 (원인 찾기용)
-                    ch = (it.get("channelProducts") or [{}])[0]
-                    out["_keys"] = sorted(ch.keys())[:60]
-                total += 1
-            pages = int(j.get("totalPages") or 0)
-            if not items or page >= pages or page >= 200:
-                break
-            page += 1
-        out["_total"] = total
-        return out
+    def count_items(self, on_wait=None, on_page=None):
+        """연결 확인에서 셀 상품 목록 (= 상품 목록 전체, 500개씩)."""
+        return self.iter_products(on_wait=on_wait, on_page=on_page)
+
+    def status_counts(self, on_wait=None, on_page=None, should_stop=None):
+        """상품 목록을 끝까지 받아 판매 상태별로 센다 (StatusCounter.result 모양)."""
+        cnt = StatusCounter()
+        for it in self.count_items(on_wait=on_wait, on_page=on_page):
+            cnt.add(it)
+            if should_stop and should_stop():
+                raise RuntimeError("중단했습니다.")
+        return cnt.result()
 
     def upload_images(self, items, on_wait=None):
         """items: [(원본주소, 바이트, content-type)] 최대 10개 → 네이버 이미지 주소 목록.
@@ -731,6 +798,26 @@ def parse_address_books(data):
         out.append({"id": int(aid), "name": a.get("name") or a.get("addressName") or "",
                     "type": a.get("addressType") or a.get("type") or "", "address": addr,
                     "overseas": bool(a.get("overseas") or a.get("isOverseas") or a.get("overseasAddress"))})
+    return out
+
+
+def fake_products(n, seed=None, mix=None):
+    """시연: 상품 목록(products/search contents 모양) n개. mix = {상태: 비율}. 일부는 스마트스토어 + 쇼핑윈도 두 채널
+    (쇼핑윈도 채널은 판매 중으로 남아 있고 스마트스토어 채널만 판매중지인 상품도 섞음), 판매 중 일부는 전시중지(고구마)."""
+    rnd = random.Random(seed)
+    mix = mix or {"SALE": 0.78, "SUSPENSION": 0.1, "OUTOFSTOCK": 0.06, "WAIT": 0.02, "PROHIBITION": 0.02, "UNADMISSION": 0.01, "CLOSE": 0.01}
+    keys, weights = list(mix), list(mix.values())
+    out = []
+    for i in range(n):
+        st = rnd.choices(keys, weights)[0]
+        disp = "SUSPENSION" if st == "SALE" and rnd.random() < 0.12 else ("ON" if st == "SALE" else rnd.choice(("ON", "SUSPENSION")))
+        no = 7000000000 + rnd.randint(0, 10**8) * 10 + i % 10
+        chs = [{"channelServiceType": "STOREFARM", "originProductNo": no, "channelProductNo": no + 1, "statusType": st,
+                "channelProductDisplayStatusType": disp}]
+        if rnd.random() < 0.2:   # 쇼핑윈도 채널도 있는 상품 (그쪽 상태는 판매 중·전시 중으로 남아 있음)
+            chs.insert(0, {"channelServiceType": "WINDOW", "originProductNo": no, "channelProductNo": no + 2, "statusType": "SALE",
+                           "channelProductDisplayStatusType": "ON"})
+        out.append({"originProductNo": no, "channelProducts": chs})
     return out
 
 
@@ -910,13 +997,33 @@ class FakeClient:
         self._call("상품 목록")
         return random.randint(0, 300)
 
-    def status_counts(self, on_wait=None):
+    def count_items(self, on_wait=None, on_page=None):
+        """시연 연결 확인용 상품 목록: 기록 폴더 fake_store_products.json에 이 스토어가 있으면 그것(API 모양 그대로), 없으면 그럴듯하게 만듦
+        (스마트스토어 + 쇼핑윈도 두 채널인 상품·판매중지·품절·판매금지·전시중지 섞임). 100개씩 조금 기다리며 진행을 알림."""
+        from . import config
         self._call("상품 목록")
-        sale, sus, oos = random.randint(0, 250), random.randint(0, 60), random.randint(0, 20)
-        wait = random.choice((0, 0, random.randint(1, 15)))
-        hidden = random.randint(0, sale // 4)
-        return {"SALE": sale, "WAIT": wait, "SUSPENSION": sus, "OUTOFSTOCK": oos, "_total": sale + wait + sus + oos,
-                "_disp_ON": sale + wait + sus + oos - hidden, "_disp_SUSPENSION": hidden, "_sale_disp_SUSPENSION": hidden}
+        p = os.path.join(config.DATA_DIR, "fake_store_products.json")
+        items = None
+        if os.path.exists(p):
+            with open(p, encoding="utf-8") as f:
+                items = json.load(f).get(str(self.store_id))
+        if items is None:
+            items = fake_products(random.randint(0, 250), seed=None)
+        step = 100
+        for i in range(0, max(len(items), 1), step):
+            time.sleep(float(os.environ.get("UPLOADER_FAKE_PAGE_DELAY", "0.15")))
+            for it in items[i:i + step]:
+                yield it
+            if on_page:
+                on_page(min(i + step, len(items)), len(items))
+
+    def status_counts(self, on_wait=None, on_page=None, should_stop=None):
+        cnt = StatusCounter()
+        for it in self.count_items(on_wait=on_wait, on_page=on_page):
+            cnt.add(it)
+            if should_stop and should_stop():
+                raise RuntimeError("중단했습니다.")
+        return cnt.result()
 
     def delete_product(self, origin_no, on_wait=None):
         """시연: 환경 변수 UPLOADER_FAKE_MISSING(원상품번호 쉼표 목록)에 있으면 네이버에 없는 번호(404)처럼 False."""

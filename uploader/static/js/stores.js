@@ -2,15 +2,35 @@
 "use strict";
 
 const ADDR_TYPE = { RELEASE: "출고지", REFUND_OR_EXCHANGE: "반품·교환지", GENERAL: "일반" };
-/* 위 거르기 칩: 전체 · 자리 넘음 · 자리 거의 참 · 한도 안 정함 · 연결 확인 전 · 실패 있음 */
+/* 위 거르기 칩: 전체 · 한도 초과 · 자리 거의 참 · 한도 안 정함 · 연결 확인 전 · 실패 있음 */
 const ST_FILTERS = [
   ["all", "전체", "", () => true],
-  ["over", "자리 넘음", "#111827", (s) => capState(s).k === "over"],
+  ["over", "한도 초과", "#d23a3a", (s) => capState(s).k === "over"],
   ["near", "자리 거의 참", "#2b3442", (s) => capState(s).k === "near"],
   ["none", "한도 안 정함", "#7a8591", (s) => !s.cap_set],
   ["nocheck", "연결 확인 전", "#b26a00", (s) => !s.naver_count_at],
   ["fail", "실패 있음", "#d23a3a", (s) => s.n_fail > 0],
 ];
+/* 네이버 판매 상태 이름 (판매자센터에 보이는 이름) — 한도에 안 들어가는 것은 카드 아래 줄에 0보다 클 때만 */
+const NV_STATE_KO = { SALE: "판매중", WAIT: "판매대기", OUTOFSTOCK: "품절", SUSPENSION: "판매중지", PROHIBITION: "판매금지", UNADMISSION: "승인대기",
+  REJECTION: "승인거부", CLOSE: "판매종료", DELETE: "삭제", UNKNOWN: "상태 모름" };
+const nvKo = (k) => NV_STATE_KO[k] || NAVER_STATUS[k] || k;
+/* 뒤에서 도는 작업을 시작하고 끝날 때까지 기다림 (오른쪽 아래 진행 현황에 보임, 끝 알림은 창이 대신) → 결과 (실패면 오류) */
+async function bgTask(start) {
+  const r = await start;
+  App.taskSeen[r.task] = "running";
+  (App._rnQuiet ||= new Set()).add(r.task);
+  const done = new Promise((res, rej) => {
+    const h = (t) => {
+      if (t.id !== r.task) return;
+      App.off("task-done", h); App._rnQuiet.delete(r.task);
+      if (t.status === "done") res(t.result); else rej(new Error(t.error || (t.status === "stopped" ? "중단됨" : "실패")));
+    };
+    App.on("task-done", h);
+  });
+  App.refreshState();
+  return done;
+}
 const CAP_KEY = () => `<span class="capkey">상품 한도 색: ${[...CAP_LEVELS, CAP_NONE].map(([v, c, t]) =>
   `<i style="background:${c};color:${t}">${v ? num(v) : "안 정함"}</i>`).join("")}</span>`;
 
@@ -31,13 +51,17 @@ App.page("stores", {
       <div class="st-top"><div class="st-chips" id="s-chips" role="toolbar" aria-label="스토어 거르기"></div>
         <span class="st-legend"><span><i class="lg-o"></i>해외</span><span><i class="lg-d"></i>국내</span></span></div>
       <div class="st-statekey">남은 자리 표시: <span class="stbadge ok">남은 77%</span> 여유 · <span class="stbadge near">⚠ 거의 참 · 남은 6%</span> 10% 미만 ·
-        <span class="stbadge over">⛔ 자리 넘음 41</span> 한도 초과</div>
+        <span class="stbadge over">⛔ 한도 초과 41</span> 한도를 넘음 (카드가 빨갛게)</div>
+      <div id="s-alert"></div>
       <div id="s-groups" class="st-groups"></div>
     </div>`;
     $("#s-add").addEventListener("click", () => this.edit({ capacity: 10000, enabled: 1 }));
     $("#s-biz-add").addEventListener("click", () => this.editBiz({}));
     $("#s-bulk").addEventListener("click", () => this.bulk());
-    $("#s-test-all").addEventListener("click", () => this.testAll());
+    $("#s-test-all").addEventListener("click", (e) => this.testAll(e.currentTarget));
+    /* 연결 확인 등 뒤에서 도는 작업이 끝나면 카드를 새로 (진행은 오른쪽 아래) */
+    this._onDone = (t) => { if (/^storetest_/.test(t.kind || "")) this.afterTest(t); };
+    App.on("task-done", this._onDone);
     $("#s-chips").addEventListener("click", (e) => {
       const b = e.target.closest("[data-f]");
       if (!b) return;
@@ -59,6 +83,7 @@ App.page("stores", {
     }
   },
   unmount() {
+    App.off("task-done", this._onDone);
     document.removeEventListener("click", this._docClick);
     document.removeEventListener("keydown", this._docKey);
   },
@@ -100,6 +125,20 @@ App.page("stores", {
     }).join("") : filtered ? `<div class="st-empty">이 조건에 맞는 스토어가 없습니다.</div>`
       : `<div class="st-empty">아직 사업자·스토어가 없습니다. <b>사업자 추가</b>로 사업자를 만들고 그 안에 스토어를 추가하세요.</div>`;
     $$("#s-groups textarea[data-memo]").forEach((ta) => this.bindMemo(ta, $(`[data-memo-st="${ta.dataset.memo}"]`)));
+    this.renderAlert();
+  },
+
+  /* 맨 위 빨간 알림: 한도를 넘은 스토어 (누르면 그 카드로) */
+  renderAlert() {
+    const over = this.rows.filter((s) => capState(s).k === "over");
+    $("#s-alert").innerHTML = over.length ? `<div class="st-alert" role="alert"><b>⛔ 상품 한도를 넘은 스토어 ${over.length}곳</b>
+      ${over.map((s) => `<button type="button" class="st-al" data-goto="${s.id}"><span class="code">${esc(s.code)}</span>${esc(s.name)}
+        <b>${num(s.used - s.capacity)}개 초과</b><span class="d">(${num(s.used)} / 한도 ${num(s.capacity)})</span></button>`).join("")}</div>` : "";
+    $$("#s-alert [data-goto]").forEach((b) => b.addEventListener("click", () => {
+      let c = $(`.sc[data-store="${b.dataset.goto}"]`);
+      if (!c) { this.filter = "all"; this.closed.clear(); this.saveClosed(); this.render(); c = $(`.sc[data-store="${b.dataset.goto}"]`); }
+      if (c) { c.scrollIntoView({ block: "center", behavior: "smooth" }); c.classList.add("focus"); setTimeout(() => c.classList.remove("focus"), 1800); }
+    }));
   },
 
   /* 메모: 적는 대로 저장 (칸 높이 고정 · 안에서 스크롤) */
@@ -119,13 +158,18 @@ App.page("stores", {
     const reg = s.ship_region === "overseas" ? "r-o" : s.ship_region === "domestic" ? "r-d" : "r-n";
     const qu = s.quota_until && s.quota_until * 1000 > Date.now();
     const home = storeHome(s.store_url);
-    return `<article class="sc ${reg} ${s.enabled ? "" : "off"}" data-store="${s.id}" data-drag="store">
+    const busy = this.testing(s.id);
+    const over = capState(s).k === "over";
+    return `<article class="sc ${reg} ${s.enabled ? "" : "off"} ${over ? "over" : ""}" data-store="${s.id}" data-drag="store">
       <header class="sc-head"><span class="grip" title="꾹 눌러 끌면 순서를 바꾸거나 다른 사업자로 옮깁니다">⠿</span><span class="code">${esc(s.code)}</span>
         <b class="nm" title="${esc(s.name)}">${esc(s.name)}</b>${s.enabled ? "" : '<span class="flag">사용 안 함</span>'}${s.auto_paused ? '<span class="flag pause" title="이 스토어 자동 작업 멈춤 — 업스타가 이 스토어로는 아무것도 보내지 않음 (남은 건은 대기)">⏸ 멈춤</span>' : ""}${s.has_keys ? "" : '<span class="flag warn">키 없음</span>'}
         <span class="rp" title="지금 이 스토어 출고 형태 (표시만, 누른 것을 다시 누르면 지움)">${Object.entries(REGION).map(([k, l]) =>
           `<button type="button" class="${s.ship_region === k ? `on-${k[0]}` : ""}" data-act="region" data-v="${k}" data-id="${s.id}" aria-pressed="${s.ship_region === k}">${l}</button>`).join("")}</span></header>
       ${this.capHtml(s)}
-      <div class="sc-line">${s.naver_count_at ? `<span class="chk ok" title="마지막 연결 확인 (네이버 상품 수를 센 때)">${when(s.naver_count_at)} 연결 확인</span>` : '<span class="chk warn" title="연결 확인을 누르면 네이버 상품 수를 세서 자리를 맞춥니다">⚠ 연결 확인 전</span>'}
+      <div class="sc-line">${busy ? '<span class="chk busy" title="진행은 오른쪽 아래">⟳ 연결 확인 중…</span>'
+        : s.conn_err ? `<span class="chk err" title="${esc(s.conn_err)}${s.conn_err_at ? ` · ${esc(stamp(s.conn_err_at))}` : ""}">⚠ 연결 확인 실패: ${esc(s.conn_err)}</span>`
+        : s.cnt?.old_check ? '<span class="chk warn" title="예전 방식으로 센 수라 판매중지 등이 판매 중에 섞였을 수 있음">⚠ 예전 연결 확인 — 다시 눌러 주세요</span>'
+        : s.naver_count_at ? `<span class="chk ok" title="마지막 연결 확인 (네이버 상품 수를 센 때)">${when(s.naver_count_at)} 연결 확인</span>` : '<span class="chk warn" title="연결 확인을 누르면 네이버 상품 수를 세서 자리를 맞춥니다">⚠ 연결 확인 전</span>'}
         ${s.n_fail ? `<a class="failchip" href="#listings?store_id=${s.id}&status=fail" title="이 스토어 실패한 복사본 보기">실패 ${num(s.n_fail)} ›</a>` : ""}</div>
       <div class="sc-line"><span class="meta">판매 이력 <b>${num(s.n_sold)}</b> · 잠금 <b>${num(s.n_locked)}</b> · 내림 <b>${num(s.n_deleted)}</b></span>
         <button type="button" class="lk sc-api ${qu ? "quota" : ""}" data-act="apiuse" data-id="${s.id}" title="네이버 API 이번 시간대 요청 수 — 누르면 시간대별${qu ? ` · 한도 걸림, ${hhmm(s.quota_until)} 이후${s.nvq?.limited ? " (자동으로 다시 안 함)" : " 자동으로 이어서"}` : ""}">${qu ? "API 한도 걸림" : `API ${num(s.api?.total || 0)}번`} ›</button></div>
@@ -135,7 +179,7 @@ App.page("stores", {
         <textarea data-memo="${s.id}" aria-label="${esc(s.name)} 메모" placeholder="메모 (나만 봄 · 적는 대로 저장)">${esc(s.memo || "")}</textarea></section>
       <div class="sc-acts"><div class="r4"><button class="btn sm" data-act="edit" data-id="${s.id}">수정</button>
           <button class="btn sm" data-act="tpl" data-id="${s.id}">템플릿</button>
-          <button class="btn sm" data-act="test" data-id="${s.id}" title="네이버에 연결해 상품 수를 다시 셈 (몇십 초)">연결 확인</button>
+          <button class="btn sm" data-act="test" data-id="${s.id}" title="네이버에 연결해 상품 수를 다시 셈 (몇십 초~몇 분 · 진행은 오른쪽 아래)" ${busy ? "disabled" : ""}>${busy ? "확인 중…" : "연결 확인"}</button>
           <button class="btn sm" data-act="refresh" data-id="${s.id}" ${s.n_live ? "" : "disabled"}>최신화</button></div>
         <div class="r3"><a class="btn sm sub" href="#listings?store_id=${s.id}" title="이 스토어 복사본 화면 (상품 작업)">복사본</a>
           ${home ? `<a class="btn sm sub" href="${esc(home)}" target="_blank" rel="noopener" title="${esc(home)}">스토어 ↗</a>`
@@ -166,7 +210,7 @@ App.page("stores", {
   async tokenCheck(s) {
     App.openModal({ title: `토큰 규격 점검 · ${s.name}`, wide: true, body: '<p><span class="spin"></span> 확인 중…</p>', buttons: [{ label: "닫기" }] });
     let d;
-    try { d = await App.api(`/api/stores/${s.id}/token_check`, { json: {} }); }
+    try { d = await bgTask(App.api(`/api/stores/${s.id}/token_check`, { json: { bg: 1 } })); }
     catch (e) { App.closeModal(); App.toast(e.message, true); return; }
     const ok = (v, tip = "") => v ? `<span class="c-ok" title="${esc(tip)}">✓</span>` : `<b class="c-err" title="${esc(tip)}">✗</b>`;
     const head = d.error ? `<div class="notice warn">토큰을 받지 못했습니다: ${esc(d.error)}</div>`
@@ -240,11 +284,15 @@ App.page("stores", {
     const add = (k, label, n, tip) => {
       if (on.has(k)) { lines.push(row(first ? "" : "+", label, n, "", tip)); first = false; } else off.push(`${label} <b>${num(n)}</b>`);
     };
-    const saleTip = s.naver_count_at ? `연결 확인 때 ${num(c.base_sale)}${c.delta ? ` ${c.delta > 0 ? "+" : "−"} 그 뒤 ${c.delta > 0 ? "올린" : "지운"} ${num(Math.abs(c.delta))}` : ""}${c.goguma > c.goguma_auto ? ` + 직접 넣은 고구마가 더 많은 ${num(c.goguma - c.goguma_auto)}` : ""}`
+    const saleTip = s.naver_count_at ? `연결 확인 때 네이버 판매 중 ${num(c.base_sale)}${c.delta ? ` ${c.delta > 0 ? "+" : "−"} 그 뒤 업스타가 ${c.delta > 0 ? "올린" : "지운"} ${num(Math.abs(c.delta))}` : ""} (판매중지·품절·판매금지 등은 안 들어감)`
       : "아직 연결 확인 전 — 업스타가 올린 수(맞춤 상품 포함)";
     add("SALE", "판매 중", c.sale, saleTip);
     if (on.has("SALE")) {
-      lines.push(`<div class="in" title="판매 중 상품 가운데 전시중지(고구마) — 판매 중 수에 이미 들어 있어 더하지 않음${c.goguma !== c.goguma_auto ? ` · 직접 넣은 수 (연결 확인: ${num(c.goguma_auto)})` : ""}"><span class="t">└ 위 상품 중 고구마(전시중지) 이미 포함</span>
+      const unknown = s.naver_count_at && !c.goguma_known && s.goguma_manual == null;
+      lines.push(unknown
+        ? `<div class="in warn" title="고구마 자동 인식 안 됨 — 네이버 응답에 전시 상태가 없음, 직접 넣어 주세요 (✎)"><span class="t">└ 고구마 자동 인식 안 됨 — 네이버 응답에 전시 상태가 없음, 직접 넣어 주세요</span>
+          <span class="r"><button type="button" class="ed" data-goguma="${s.id}" title="고구마 수 직접 넣기" aria-label="고구마 수 직접 넣기">✎</button><b>?</b></span></div>`
+        : `<div class="in" title="판매 중 상품 가운데 전시중지(고구마) — 판매 중 수에 이미 들어 있어 더하지 않음${c.goguma !== c.goguma_auto ? ` · 직접 넣은 수 (연결 확인: ${num(c.goguma_auto)}) — 고구마 숫자만 바뀌고 판매 중·합계는 그대로` : ""}"><span class="t">└ 위 상품 중 고구마(전시중지) 이미 포함${s.goguma_manual != null ? " · 직접 넣음" : ""}</span>
         <span class="r"><button type="button" class="ed" data-goguma="${s.id}" title="고구마 수 고치기 (비우면 연결 확인 때 받은 수)" aria-label="고구마 수 고치기">✎</button><b>${num(c.goguma)}</b></span></div>`);
     }
     if (c.wait) add("WAIT", "판매대기", c.wait, "판매 중과 같이 셈");
@@ -253,17 +301,28 @@ App.page("stores", {
     lines.push(row("+", `${sw("cb-pend")}올릴 예정 (업스타 대기)`, s.n_pending, "", "업스타에서 새로 올릴 대기 (아직 네이버에 없음)"));
     lines.push(row("=", "업스타 포함 사용 자리", s.used, "tot big"));
     if (!on.has("SUSPENSION")) off.unshift(`판매중지 <b>${num(c.susp)}</b>`); else lines.splice(lines.length - 3, 0, row("+", "판매중지", c.susp));
-    if (c.other) off.push(`그 외 <b>${num(c.other)}</b>`);
+    const ORDER = ["PROHIBITION", "UNADMISSION", "REJECTION", "CLOSE", "DELETE"];
+    const others = Object.entries(c.others || {}).sort(([a], [b]) => ((ORDER.indexOf(a) + 1) || 99) - ((ORDER.indexOf(b) + 1) || 99));
+    for (const [k, v] of others) if (v > 0) off.push(`${esc(nvKo(k))} <b>${num(v)}</b>`);   // 판매금지·승인대기·판매종료 … 진짜 이름
+    const offTxt = off.join(" · ").replace(/<[^>]+>/g, "");
     const st = capState(s), left = s.capacity - s.used;
     const sign = (n) => (n < 0 ? `−${num(-n)}` : num(n));
+    const over = st.k === "over";
+    const hd = !s.cap_set
+      ? `<div class="a"><span class="lbl">남은 자리</span><b class="none">—</b></div><div class="b"><span class="stbadge ok">한도 안 정함</span></div>`
+      : over
+      ? `<div class="a ov"><span class="lbl">한도 초과</span><b>${num(-left)}<small>개</small></b></div>
+         <div class="b"><span class="stbadge over">⛔ 상품을 내려야 함</span></div>`
+      : `<div class="a"><span class="lbl">남은 자리</span><b>${num(left)}</b></div><div class="b">${capBadge(s)}</div>`;
     return `<section class="cap lv-${st.k}" style="${capVars(s.capacity)}">
       <div class="top2"><button type="button" class="capsel ${s.cap_set ? "" : "set"}" data-act="cap" data-id="${s.id}" aria-haspopup="listbox" title="상품 한도 고르기">
           <span class="k">상품 한도</span><span class="v">${s.cap_set ? num(s.capacity) : "＋ 정하기"}<svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></span></button>
-        <div class="hd2"><div class="a"><span class="lbl">남은 자리</span>${s.cap_set ? `<b>${sign(left)}</b>` : '<b class="none">—</b>'}</div>
-          <div class="b">${s.cap_set ? capBadge(s) : '<span class="stbadge ok">한도 안 정함</span>'}</div></div></div>
+        <div class="hd2">${hd}</div></div>
       ${capBar(s)}
-      <div class="fm">${s.cap_set ? `남은 자리 = 한도 ${num(s.capacity)} − 사용 ${num(s.used)} = <b>${sign(left)}</b>` : "한도를 정하면 남은 자리를 계산해 드려요"}</div>
-      <div class="eq">${lines.join("")}<div class="stop">${off.join(" · ")} (한도에 안 들어감)</div></div>
+      <div class="fm">${!s.cap_set ? "한도를 정하면 남은 자리를 계산해 드려요"
+        : over ? `올라간 상품 <b>${num(s.used)}</b> / 한도 <b>${num(s.capacity)}</b> → <b>${num(-left)}개</b> 넘음${s.n_pending ? ` (올릴 예정 ${num(s.n_pending)} 포함)` : ""}`
+        : `남은 자리 = 한도 ${num(s.capacity)} − 사용 ${num(s.used)} = <b>${sign(left)}</b>`}</div>
+      <div class="eq">${lines.join("")}<div class="stop" title="${esc(offTxt)} (한도에 안 들어감)">${off.join(" · ")} (한도에 안 들어감)</div></div>
     </section>`;
   },
 
@@ -372,9 +431,9 @@ App.page("stores", {
       title: `${s.name} · 고구마 상품 수`,
       body: `<div class="form"><p class="muted small" style="margin:0">고구마 = 판매 중이면서 <b>전시중지</b>한 상품입니다. 판매 중 수에 이미 들어 있어 따로 더하지 않습니다(판매중지는 고구마가 아님).
           연결 확인 때 네이버에서 받아 자동으로 넣습니다${s.naver_count_at ? ` (지난 확인: <b>${num(s.cnt?.goguma_auto)}개</b>)` : " (아직 확인 전)"}.
-          다르면 직접 넣으세요 — 자동 수보다 많이 넣으면 네이버 목록에서 빠진 것으로 보고 그 차이를 판매 중에 더합니다. 비우면 자동 값으로 돌아갑니다.</p>${(() => { let st = {}; try { st = JSON.parse(s.naver_status || "{}"); } catch (e) { /* 없음 */ }
-          return st._keys ? `<p class="c-warn small" style="margin:0">지난 연결 확인에서 네이버가 전시 상태를 보내지 않았습니다. 아래 줄을 그대로 보내 주시면 고치겠습니다.<br>
-            <code class="keys">${esc(st._keys.join(", "))}</code></p>` : ""; })()}
+          다르면 직접 넣으세요 — <b>직접 넣은 수는 고구마 숫자만 바꾸고, 판매 중·합계는 그대로</b>입니다. 비우면 자동 값으로 돌아갑니다.</p>${(() => { let st = {}; try { st = JSON.parse(s.naver_status || "{}"); } catch (e) { /* 없음 */ }
+          return s.naver_count_at && !s.cnt?.goguma_known ? `<p class="c-warn small" style="margin:0"><b>고구마 자동 인식 안 됨</b> — 지난 연결 확인에서 네이버 응답에 전시 상태가 없었습니다. 직접 넣어 주세요.${st._keys ? `<br>네이버가 보낸 항목 (고칠 때 필요): <code class="keys">${esc(st._keys.join(", "))}</code>` : ""}</p>`
+            : st._disp_field ? `<p class="muted small" style="margin:0">전시 상태 항목: <code>${esc(st._disp_field)}</code> · 전시중지 전체 ${num(st._disp_SUSPENSION || 0)}개 중 판매 중인 것 ${num(st._sale_disp_SUSPENSION || 0)}개가 고구마</p>` : ""; })()}
         <label class="field">고구마 상품 수<input type="number" id="g-n" min="0" value="${s.goguma_manual ?? ""}" placeholder="자동 (${num(s.cnt?.goguma_auto || 0)})" autofocus></label></div>`,
       buttons: [{ label: "취소" }, { label: "저장", primary: true, onClick: async (m) => {
         try { await App.api(`/api/stores/${s.id}/goguma`, { json: { count: $("#g-n", m).value } }); await this.load(); App.refreshState(); }
@@ -707,7 +766,7 @@ App.page("stores", {
       if (e.target.id === "t-addr-load") {
         e.target.disabled = true; e.target.textContent = "불러오는 중";
         try {
-          const list = await App.api(`/api/stores/${s.id}/addresses`);
+          const list = (await bgTask(App.api(`/api/stores/${s.id}/addresses?bg=1`))).rows;
           $("#t-addr", body).innerHTML = list.length ? list.map((a) => `<div class="addr-row">
               <span class="code">${a.id}</span><b>${esc(a.name || "이름 없음")}</b>${a.overseas ? '<span class="flag warn">해외</span>' : ""}
               <span class="muted small">${esc(ADDR_TYPE[a.type] || a.type)} · ${esc(a.address)}</span>
@@ -886,24 +945,42 @@ App.page("stores", {
     });
   },
 
+  /* 이 스토어 연결 확인이 뒤에서 도는 중인가 (모두 연결 확인 포함) */
+  testing(id) {
+    return (App.state?.tasks || []).some((t) => t.status === "running" && (t.kind === `storetest_${id}` || t.kind === "storetest_all"));
+  },
+
+  /* 연결 확인: 뒤에서 돌림 — 버튼은 바로 돌아오고 진행(읽은 상품 수 / 전체)은 오른쪽 아래, 끝나면 카드를 새로 */
   async test(s, btn) {
     btn.disabled = true;
     btn.textContent = "확인 중…";
     try {
       const r = await App.api(`/api/stores/${s.id}/test`, { json: {} });
-      App.toast(`${s.name}: 연결됨 · 네이버 상품 ${num(r.naver_count)}개 (전시중지(고구마) ${num(r.suspended)}` +
-        Object.entries(r.status || {}).filter(([k, v]) => !k.startsWith("_") && v).map(([k, v]) => ` · ${NAVER_STATUS[k] || k} ${num(v)}`).join("") + ")");
-      await this.load(); App.refreshState();
+      App.taskSeen[r.task] = "running";
+      await App.refreshState();
+      const card = btn.closest(".sc");
+      const chk = card && $(".sc-line .chk", card);
+      if (chk) { chk.className = "chk busy"; chk.textContent = "⟳ 연결 확인 중…"; chk.title = "진행은 오른쪽 아래"; }
     } catch (e) { App.toast(`${s.name}: ${e.message}`, true); btn.disabled = false; btn.textContent = "연결 확인"; }
   },
 
-  async testAll() {
-    let ok = 0, bad = [];
-    for (const s of this.rows.filter((x) => x.enabled)) {
-      try { await App.api(`/api/stores/${s.id}/test`, { json: {} }); ok++; } catch (e) { bad.push(`${s.name}: ${e.message}`); }
+  async testAll(btn) {
+    btn.disabled = true;
+    try {
+      const r = await App.api("/api/stores/test_all", { json: {} });
+      App.taskSeen[r.task] = "running";
+      await App.refreshState();
+      App.toast("모두 연결 확인을 시작했습니다 — 진행은 오른쪽 아래");
+      this.render();
+    } catch (e) { App.toast(e.message, true); }
+    btn.disabled = false;
+  },
+
+  /* 연결 확인이 끝남 (taskFinished가 결과·오류를 알림으로 보여 줌) → 카드 새로, 모두 연결 확인에서 실패가 있으면 창으로 */
+  async afterTest(t) {
+    await this.load();
+    if (t.kind === "storetest_all" && t.status === "done" && t.result?.bad?.length) {
+      App.openModal({ title: "모두 연결 확인 결과", body: `<p>연결됨 ${num(t.result.ok)}곳 · 실패 ${t.result.bad.length}곳</p><ul>${t.result.bad.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>`, buttons: [{ label: "닫기" }] });
     }
-    await this.load(); App.refreshState();
-    if (bad.length) App.openModal({ title: "연결 확인 결과", body: `<p>연결됨 ${ok}곳 · 실패 ${bad.length}곳</p><ul>${bad.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>`, buttons: [{ label: "닫기" }] });
-    else App.toast(`${ok}곳 모두 연결됨`);
   },
 });

@@ -551,7 +551,6 @@ span.kw-chip { cursor: default; }
 .st-statekey { display: flex; gap: 8px; align-items: center; justify-content: flex-end; flex-wrap: wrap; font-size: 13px; color: var(--text-2); margin: -6px 2px -4px; }
 /* 남은 자리 상태 표시 (색은 한도 색에 쓰므로 어두운 중립색) */
 .stbadge { display: inline-flex; align-items: center; gap: 4px; font-size: 12.5px; font-weight: 800; color: #fff; background: #2b3442; border-radius: 7px; padding: 1px 8px; white-space: nowrap; }
-.stbadge.over { background: #111827; }
 .stbadge.ok { background: #fff; color: var(--text-2); font-weight: 700; box-shadow: inset 0 0 0 1px var(--line); }
 /* 사업자 머리 */
 .st-groups { display: flex; flex-direction: column; gap: 18px; }
@@ -617,7 +616,7 @@ span.kw-chip { cursor: default; }
 .cap .fm { font-size: 12.5px; color: var(--text-2); margin-top: -2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
 .cap .fm b { color: var(--text); }
 /* 자리 계산 (흰 칸) — 판매대기 줄이 있어도 없어도 높이 같음 */
-.cap .eq { height: 178px; display: flex; flex-direction: column; background: #fff; border: 1px solid rgba(0, 0, 0, .07); border-radius: 9px; padding: 4px 9px;
+.cap .eq { height: 196px; display: flex; flex-direction: column; background: #fff; border: 1px solid rgba(0, 0, 0, .07); border-radius: 9px; padding: 4px 9px;
   font-size: 14px; line-height: 21px; color: var(--text); }
 .cap .eq > div { display: flex; justify-content: space-between; align-items: center; white-space: nowrap; gap: 6px; }
 .cap .eq b { font-size: 14.5px; font-variant-numeric: tabular-nums; }
@@ -631,8 +630,30 @@ span.kw-chip { cursor: default; }
 .cap .eq .tot { border-top: 1px solid var(--line); font-weight: 700; }
 .cap .eq .tot.big { border-top: 2px solid var(--text-2); }
 .cap .eq .tot.big b { font-size: 15.5px; }
-.cap .eq .stop { display: block; margin-top: 1px; border-top: 1px dashed var(--line); font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
+.cap .eq .stop { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; margin-top: 1px; border-top: 1px dashed var(--line);
+  font-size: 12.5px; line-height: 17px; color: var(--muted); overflow: hidden; }
 .cap .eq .stop b { font-size: 13px; color: var(--text-2); }
+.cap .eq .in.warn { color: var(--err); font-weight: 700; white-space: normal; line-height: 14px; font-size: 11.5px; }
+.cap .eq .in.warn .t { overflow: visible; }
+/* 한도 초과: 카드 빨간 테두리, 큰 숫자 칸 빨강 (한도 칩 색은 그대로) */
+.sc.over { border-color: var(--err); border-top-color: var(--err); box-shadow: 0 0 0 2px var(--err), var(--shadow); }
+.cap.lv-over { border-color: var(--err); background: var(--err-soft); }
+.cap .hd2 .a.ov .lbl { color: var(--err); font-size: 15px; }
+.cap .hd2 .a.ov b { color: var(--err); font-size: 30px; }
+.cap .hd2 .a.ov b small { font-size: 15px; margin-left: 2px; font-weight: 800; }
+.cap.lv-over .fm { color: var(--text); font-size: 13px; font-weight: 600; }
+.cap.lv-over .fm b { color: var(--err); font-weight: 800; }
+.cap.lv-over .cb-now { background: var(--err); }
+.stbadge.over { background: var(--err); }
+/* 맨 위 알림: 한도를 넘은 스토어 */
+.st-alert { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 14px; border-radius: 12px; background: var(--err-soft); border: 2px solid var(--err); color: var(--text); }
+.st-alert > b { color: var(--err); font-size: 16px; margin-right: 4px; }
+.st-al { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--err); background: var(--panel); color: var(--text); border-radius: 99px; padding: 3px 12px 3px 4px; cursor: pointer; font-size: 13.5px; }
+.st-al:hover { background: var(--err); color: #fff; }
+.st-al .code { background: var(--err); color: #fff; border-radius: 99px; padding: 1px 8px; font-size: 12px; font-weight: 700; }
+.st-al b { color: var(--err); }
+.st-al:hover b, .st-al:hover .d { color: #fff; }
+.st-al .d { color: var(--text-2); font-size: 12.5px; font-variant-numeric: tabular-nums; }
 /* 상품 한도 고르기 (색 목록) */
 .capop { position: absolute; left: 0; top: 66px; width: min(300px, 100%); z-index: 30; background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
   box-shadow: 0 12px 32px rgba(16, 24, 40, .2); padding: 6px 8px 4px; }
@@ -649,6 +670,8 @@ span.kw-chip { cursor: default; }
 .chk { font-size: 13px; color: var(--text-2); white-space: nowrap; }
 .chk.ok::before { content: "●"; color: var(--ok); margin-right: 4px; font-size: 10px; }
 .chk.warn { color: #b85600; font-weight: 700; }
+.chk.busy { color: var(--info); font-weight: 700; }
+.chk.err { color: var(--err); font-weight: 700; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .failchip { font-size: 13px; font-weight: 800; color: #fff; background: var(--err); border-radius: 99px; padding: 1px 10px; white-space: nowrap; text-decoration: none; }
 .failchip:hover { filter: brightness(.92); }
 .lk { color: var(--info); font-weight: 700; text-decoration: none; border: 0; background: none; padding: 0; cursor: pointer; font-size: 13px; white-space: nowrap; }

@@ -52,9 +52,10 @@ def cap_states():
 
 def store_usage(r, cu, states):
     """스토어 자리 계산 (스토어 화면·복사·보내기 모두 이 값).
-    판매 상태별 수는 마지막 연결 확인 때 센 수(naver_status). 판매 중은 거기에 그 뒤 올린 수 − 지운 수(업스타·맞춤 상품)를 더함.
-    고구마 = 판매 중 가운데 전시중지 — 판매 중에 이미 들어 있음(따로 더하지 않음). 직접 넣은 수가 자동(연결 확인) 수보다 많으면
-    네이버 목록에서 빠진 것으로 보고 그 차이만큼 판매 중에 더함.
+    판매 상태별 수는 마지막 연결 확인 때 센 수(naver_status, 스마트스토어 채널 상태 · 같은 원상품은 한 번).
+    판매 중 = 그때 네이버 판매 중(SALE) 수 + 그 뒤 업스타가 올려 지금 올라가 있는 수 − 그때 있던 것 중 그 뒤 지운 수 (업스타·맞춤 상품).
+    판매중지·품절·판매금지 등은 판매 중에 절대 안 들어감.
+    고구마 = 판매 중 가운데 전시중지 — 판매 중에 이미 들어 있음. 직접 넣은 고구마 수는 고구마 숫자만 바꾸고 판매 중·합계는 바꾸지 않음.
       지금 쓰는 자리(네이버) = 한도에 들어가는 상태(설정, 기본 판매 중·판매대기·품절)의 합
       업스타 포함 사용 자리 = 지금 쓰는 자리 + 올릴 예정(업스타 대기)
       남은 자리 = 상품 한도 − 업스타 포함 사용 자리 (한도를 정하지 않았으면 없음 = 막지 않음)"""
@@ -64,27 +65,32 @@ def store_usage(r, cu, states):
     except ValueError:
         st = {}
     checked = r["naver_count"] is not None
-    cnt = {k: int(st.get(k) or 0) for k in CAP_STATE_KEYS} if checked else dict.fromkeys(CAP_STATE_KEYS, 0)
-    other = sum(int(v or 0) for k, v in st.items() if not k.startswith("_") and k not in CAP_STATE_KEYS) if checked else 0
-    if checked and not any(not k.startswith("_") for k in st):   # 상태별 수가 없는 예전 확인: 전부 판매 중으로
+    by = {k: int(v or 0) for k, v in st.items() if not k.startswith("_") and isinstance(v, (int, float))} if checked else {}
+    cnt = {k: by.get(k, 0) for k in CAP_STATE_KEYS}
+    other = {k: v for k, v in by.items() if k not in CAP_STATE_KEYS and v}   # 판매금지·승인대기·판매종료 … (상태 이름 그대로)
+    old = checked and not by and "_total" not in st   # 상태별 수가 없는 예전 확인: 판매 상태를 모름 (다시 확인 필요)
+    if old:
         cnt["SALE"] = int(r["naver_count"] or 0)
-    if checked:   # 고구마 자동 = 판매 중이면서 전시중지 (예전 확인은 전시중지 전체, 판매 중보다 많을 수 없음)
-        auto = st.get("_sale_disp_SUSPENSION")
-        auto = int(auto) if auto is not None else min(int(st.get("_disp_SUSPENSION") or r.get("naver_suspended") or 0), cnt["SALE"])
-        delta = r["n_added_since"] - r["n_removed_since"] + cu["added"] - cu["removed"]
+    disp_known = bool(st.get("_disp_field")) or any(k.startswith("_disp_") and k != "_disp_field" for k in st)   # 전시 상태를 받았나
+    if checked:   # 고구마 자동 = 판매 중이면서 전시중지
+        auto = int(st.get("_sale_disp_SUSPENSION") or 0) if disp_known else 0
+        delta = r["n_added_since"] - r["n_removed_since"] + cu["added"] - cu["removed"] + int(st.get("_adj") or 0)
     else:   # 연결 확인 전: 업스타가 올린 것(맞춤 상품 포함)만 판매 중으로
         auto, delta = 0, r["n_live"] + cu["live"]
+    base = cnt["SALE"]
+    cnt["SALE"] = max(0, base + delta)
     goguma = r["goguma_manual"] if r["goguma_manual"] is not None else auto
-    cnt["SALE"] = max(0, cnt["SALE"] + max(0, goguma - auto) + delta)
     naver_used = sum(cnt[k] for k in CAP_STATE_KEYS if k in states)
     cap = r["capacity"] if r["capacity"] in CAP_LEVELS else 0
     r["capacity"] = cap
     r["cap_set"] = bool(cap)
     r["n_custom"] = cu["live"]
     r["goguma"] = goguma
-    r["cnt"] = {"sale": cnt["SALE"], "wait": cnt["WAIT"], "oos": cnt["OUTOFSTOCK"], "susp": cnt["SUSPENSION"], "other": other,
-                "goguma": goguma, "goguma_auto": auto, "states": [k for k in CAP_STATE_KEYS if k in states],
-                "base_sale": cnt["SALE"] - delta - max(0, goguma - auto), "delta": delta}
+    r["cnt"] = {"sale": cnt["SALE"], "wait": cnt["WAIT"], "oos": cnt["OUTOFSTOCK"], "susp": cnt["SUSPENSION"],
+                "other": sum(other.values()), "others": other,
+                "goguma": goguma, "goguma_auto": auto, "goguma_known": disp_known or not checked,
+                "disp_susp_all": int(st.get("_disp_SUSPENSION") or 0), "old_check": old,
+                "states": [k for k in CAP_STATE_KEYS if k in states], "base_sale": base, "delta": delta}
     r["on_naver"] = naver_used                     # 지금 쓰는 자리 (네이버)
     r["used"] = naver_used + r["n_pending"]        # 업스타 포함 사용 자리
     r["free"] = max(0, cap - r["used"]) if cap else None   # 남은 자리 (None = 한도 안 정함 → 막지 않음)
@@ -488,7 +494,8 @@ class DB:
                    ("auto_paused", "INTEGER NOT NULL DEFAULT 0"),
                    # 네이버가 이 앱을 시간당 몇 회로 묶은 것을 본 때 (429 + gncp-gw-quota-period: HOURS) — 이때는 자동으로 다시 하지 않음
                    ("token_limited", "REAL"),
-                   ("nv_quota", "TEXT NOT NULL DEFAULT ''")],   # 마지막 429 때 네이버 한도 머리글 (JSON)   # 판매자센터를 열 크롬 프로필 폴더 이름 (예: Profile 3)
+                   ("nv_quota", "TEXT NOT NULL DEFAULT ''"),   # 마지막 429 때 네이버 한도 머리글 (JSON)
+                   ("conn_err", "TEXT NOT NULL DEFAULT ''"), ("conn_err_at", "REAL")],   # 마지막 연결 확인 실패 (성공하면 지움)
         # AI 이름 A·B 양식 (만들 때 정해짐 — A는 1번째 복사본용, B는 양식이 조금 다름). 비면 만든 순서로 짐작
         "names": [("variant", "TEXT NOT NULL DEFAULT ''")],
         # 주문 파일로 들어온 주문의 파일(order_imports) · 판매 이력 무시(복사본 잠금 풀기 — 판매 수·잠금에서 뺌, 되돌릴 수 있음)
@@ -889,14 +896,14 @@ class DB:
               SUM(CASE WHEN l.origin_no!='' AND l.status IN ('planned','queued','running') THEN 1 ELSE 0 END) AS n_ops,
               SUM(CASE WHEN l.status='fail' THEN 1 ELSE 0 END) AS n_fail,
               SUM(CASE WHEN l.status='deleted' THEN 1 ELSE 0 END) AS n_deleted,
-              SUM(CASE WHEN l.registered_at > s.naver_count_at THEN 1 ELSE 0 END) AS n_added_since,
+              SUM(CASE WHEN l.origin_no!='' AND l.registered_at > s.naver_count_at THEN 1 ELSE 0 END) AS n_added_since,
               MIN(CASE WHEN l.origin_no!='' THEN l.registered_at END) AS oldest_at,
               SUM(CASE WHEN l.sold_count>0 THEN 1 ELSE 0 END) AS n_sold,
               SUM(CASE WHEN l.locked=1 AND l.status!='deleted' THEN 1 ELSE 0 END) AS n_locked
             FROM listings l JOIN stores s ON s.id=l.store_id GROUP BY l.store_id""")}
         rem = {r["store_id"]: r["n"] for r in self.q("""SELECT l.store_id, COUNT(*) AS n FROM listing_history h
             JOIN listings l ON l.id=h.listing_id JOIN stores s ON s.id=l.store_id
-            WHERE h.deleted_at > s.naver_count_at GROUP BY l.store_id""")}
+            WHERE h.deleted_at > s.naver_count_at AND COALESCE(h.registered_at, 0) <= s.naver_count_at GROUP BY l.store_id""")}
         rows = []
         for b in base:
             a = agg.get(b["id"]) or {}

@@ -573,7 +573,7 @@ const App = {
           + (r.store_id ? " · 이 스토어 판매 이력 확인 완료" : "")
         : `판매 이력 끝`,
     }[t.kind];
-    return msg ? msg() : `${t.title} 끝`;
+    return msg ? msg() : (r.message || `${t.title} 끝`);
   },
 
   taskFinished(t) {
@@ -1836,7 +1836,7 @@ function capState(s) {
 function capBadge(s) {
   const c = capState(s);
   if (c.k === "none") return "";
-  if (c.k === "over") return `<span class="stbadge over">⛔ 자리 넘음 ${num(-c.left)}</span>`;
+  if (c.k === "over") return `<span class="stbadge over">⛔ 한도 초과 ${num(-c.left)}</span>`;
   if (c.k === "near") return `<span class="stbadge near">⚠ 거의 참 · 남은 ${c.pct}%</span>`;
   return `<span class="stbadge ok">남은 ${c.pct}%</span>`;
 }

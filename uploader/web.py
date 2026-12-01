@@ -951,14 +951,25 @@ def create_app(db=None):
         s = db.store(sid, with_secret=True)
         if not s:
             return fail("스토어가 없습니다.", 404)
-        res = {"reused": False, "issued": False, "until": None, "error": ""}
-        if body().get("issue", True):
+        def run(progress=None, should_stop=None):
+            res = {"reused": False, "issued": False, "until": None, "error": ""}
+            if progress:
+                progress(0, None, f"{s['name']} · 토큰 확인 중")
+            if issue:
+                try:
+                    res = naver.make_client(s).check_token()
+                except (naver.ApiError, apiuse.QuotaPaused) as e:
+                    res["error"] = str(e)
+            return {**res, "rows": apiuse.token_log_rows(db, sid, 20), "quota": apiuse.quota_view(sid),
+                    "quota_until": apiuse.until(sid), "token_url": naver.TOKEN_URL,
+                    "message": f"{s['name']}: 토큰 규격 점검 끝" + (f" — {res['error']}" if res.get("error") else "")}
+        issue = body().get("issue", True)
+        if body().get("bg"):   # 뒤에서 (오른쪽 아래 진행 현황)
             try:
-                res = naver.make_client(s).check_token()
-            except (naver.ApiError, apiuse.QuotaPaused) as e:
-                res["error"] = str(e)
-        return jsonify({**res, "rows": apiuse.token_log_rows(db, sid, 20), "quota": apiuse.quota_view(sid),
-                        "quota_until": apiuse.until(sid), "token_url": naver.TOKEN_URL})
+                return jsonify({"task": tasks.start(f"storetok_{sid}", f"토큰 규격 점검 · {s['name']}", run)})
+            except RuntimeError as e:
+                return fail(str(e))
+        return jsonify(run())
 
     @app.post("/api/stores/<int:sid>/token_limited/clear")
     def store_token_limited_clear(sid):
@@ -1057,35 +1068,39 @@ def create_app(db=None):
 
     @app.post("/api/stores/<int:sid>/test")
     def test_store(sid):
-        s = db.store(sid, with_secret=True)
+        """[연결 확인]: 뒤에서 돌림 (오른쪽 아래에 읽은 상품 수 / 전체). 상품 목록을 끝까지 받아 판매 상태·전시 상태별로 셈 → {task}."""
+        from . import apiuse, storecheck
+        s = db.store(sid)
         if not s:
             return fail("스토어가 없습니다.", 404)
-        try:
-            client = naver.make_client(s)
-            client.test()   # 쓸 토큰이 있으면 새로 받지 않음
-            st = client.status_counts()   # 상품 목록을 끝까지 받아 상태별로 셈 (판매 중·판매중지 구분)
-            count = st.get("_total", 0)
-        except (naver.ApiError, naver.QuotaPaused) as e:
+        try:   # 한도로 멈춘 스토어·'자동 작업 멈춤'을 켠 스토어는 바로 알림 (작업을 만들지 않음)
+            apiuse.check(sid)
+        except Exception as e:  # noqa: BLE001
             return fail(naver.explain(e))
-        # 고구마 = 판매 중이면서 전시중지인 상품 (판매중지는 고구마가 아님) — 판매 중 수에 이미 들어 있음.
-        # 상태별 수(판매 중·판매대기·품절·판매중지 …)는 naver_status에 그대로 두고 자리 계산에 씀 (db.store_usage)
-        hidden = st.get("_sale_disp_SUSPENSION", st.get("_disp_SUSPENSION", 0))
-        db.x("UPDATE stores SET naver_count=?, naver_count_at=?, naver_sale=?, naver_suspended=?, naver_status=? WHERE id=?",
-             (count, time.time(), count - hidden, hidden, json.dumps(st), sid))
-        if not s.get("store_url"):   # 스토어 주소를 아직 안 넣었으면 네이버에서 받아 채움 (스토어 바로 가기 버튼)
-            url = client.store_url()
-            if url:
-                db.x("UPDATE stores SET store_url=? WHERE id=?", (url, sid))
-        if not naver.cached_categories():
-            try:
-                client.categories(refresh=True)
-                # 카테고리를 처음 받았으면, 그 전에 불러온 원본의 카테고리를 다시 검사한다.
-                tasks.start("revalidate", "카테고리 받은 뒤 전체 다시 검사",
-                            lambda **kw: inventory.revalidate(db, **kw))
-            except (naver.ApiError, RuntimeError):
-                pass
-        return jsonify({"ok": True, "naver_count": count, "sale": count - hidden, "suspended": hidden,
-                        "status": {k: v for k, v in st.items() if not k.startswith("_")}, "store": db.store(sid)})
+        if any(t["status"] == "running" and t["kind"] == "storetest_all" for t in tasks.list()):
+            return fail("[모두 연결 확인]이 진행 중입니다. 끝난 뒤에 다시 누르세요 (오른쪽 아래 진행 현황).")
+        try:
+            tid = tasks.start(f"storetest_{sid}", f"연결 확인 · {s['name']}",
+                              lambda **kw: storecheck.check_one(db, tasks, sid, **kw))
+        except RuntimeError:
+            return fail(f"{s['name']}: 연결 확인이 이미 진행 중입니다 (오른쪽 아래 진행 현황).")
+        return jsonify({"task": tid})
+
+    @app.post("/api/stores/test_all")
+    def test_all_stores():
+        """[모두 연결 확인]: 사용 중인 스토어를 차례로 (하나가 실패해도 계속) → {task}."""
+        from . import storecheck
+        ids = [s["id"] for s in db.stores() if s["enabled"]]
+        if not ids:
+            return fail("사용 중인 스토어가 없습니다.")
+        if any(t["status"] == "running" and t["kind"].startswith("storetest_") for t in tasks.list()):
+            return fail("연결 확인이 진행 중인 스토어가 있습니다. 끝난 뒤에 다시 누르세요 (오른쪽 아래 진행 현황).")
+        try:
+            tid = tasks.start("storetest_all", f"모두 연결 확인 · 스토어 {len(ids)}곳",
+                              lambda **kw: storecheck.check_all(db, tasks, ids, **kw))
+        except RuntimeError as e:
+            return fail(str(e))
+        return jsonify({"task": tid})
 
     @app.post("/api/stores/<int:sid>/goguma")
     def store_goguma(sid):
@@ -2798,6 +2813,16 @@ def create_app(db=None):
         s = db.store(sid, with_secret=True)
         if not s:
             return fail("스토어가 없습니다.", 404)
+        if request.args.get("bg"):   # 뒤에서 (오른쪽 아래 진행 현황) → {task}, 결과는 {rows, message}
+            def run(progress=None, should_stop=None):
+                if progress:
+                    progress(0, None, f"{s['name']} · 네이버 주소록 받는 중")
+                rows = naver.make_client(s).address_books()
+                return {"rows": rows, "message": f"{s['name']}: 주소록 {len(rows)}곳 불러옴"}
+            try:
+                return jsonify({"task": tasks.start(f"storeaddr_{sid}", f"주소록 불러오기 · {s['name']}", run)})
+            except RuntimeError as e:
+                return fail(str(e))
         try:
             return jsonify(naver.make_client(s).address_books())
         except Exception as e:

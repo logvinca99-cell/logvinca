@@ -537,8 +537,8 @@ def store_counts(db):
     out = {}
     try:
         for r in db.q("""SELECT c.store_id, SUM(c.origin_no!='' AND c.status!='deleted') AS live,
-                SUM(c.registered_at > COALESCE(s.naver_count_at, 0) AND c.origin_no!='') AS added,
-                SUM(c.deleted_at > COALESCE(s.naver_count_at, 0)) AS removed
+                SUM(c.registered_at > COALESCE(s.naver_count_at, 0) AND c.origin_no!='' AND c.status!='deleted') AS added,
+                SUM(c.deleted_at > COALESCE(s.naver_count_at, 0) AND COALESCE(c.registered_at, 0) <= COALESCE(s.naver_count_at, 0)) AS removed
                 FROM custom_products c JOIN stores s ON s.id=c.store_id GROUP BY c.store_id"""):
             out[r["store_id"]] = {"live": r["live"] or 0, "added": r["added"] or 0, "removed": r["removed"] or 0}
     except Exception:  # noqa: BLE001
