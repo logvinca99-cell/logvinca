@@ -927,7 +927,45 @@ def create_app(db=None):
                 return fail("스토어 이름을 넣어 주세요.")
             v["created_at"] = time.time()
             sid = db.x(f"INSERT INTO stores({', '.join(v)}) VALUES({', '.join('?' * len(v))})", tuple(v.values()))
+        if "auto_paused" in body():   # 수정 창의 '이 스토어 자동 작업 멈춤'
+            from . import apiuse
+            apiuse.set_auto_paused(int(sid), bool(body().get("auto_paused")))
         return jsonify(db.store(int(sid)))
+
+    @app.post("/api/stores/<int:sid>/auto_pause")
+    def store_auto_pause(sid):
+        """이 스토어 자동 작업 멈춤 켜기·끄기 (켜면 업스타가 이 스토어로는 아무 요청도 보내지 않음 — 남은 건은 대기)."""
+        from . import apiuse
+        if not db.store(sid):
+            return fail("스토어가 없습니다.", 404)
+        on = bool(body().get("on"))
+        apiuse.set_auto_paused(sid, on)
+        # 지금 실행 중이면 이 스토어는 처리 중인 건까지만 (엔진이 건마다 보고 남은 건은 '자동 작업 멈춤' 대기로)
+        return jsonify(db.store(sid))
+
+    @app.post("/api/stores/<int:sid>/token_check")
+    def store_token_check(sid):
+        """[토큰 규격 점검]: 쓸 토큰이 있으면 새로 받지 않고 기록만 보여 줌. 없을 때만 표준 규격으로 한 번 받고 기록.
+        토큰 값·시크릿은 돌려주지 않음."""
+        from . import apiuse
+        s = db.store(sid, with_secret=True)
+        if not s:
+            return fail("스토어가 없습니다.", 404)
+        res = {"reused": False, "issued": False, "until": None, "error": ""}
+        if body().get("issue", True):
+            try:
+                res = naver.make_client(s).check_token()
+            except (naver.ApiError, apiuse.QuotaPaused) as e:
+                res["error"] = str(e)
+        return jsonify({**res, "rows": apiuse.token_log_rows(db, sid, 20), "quota": apiuse.quota_view(sid),
+                        "quota_until": apiuse.until(sid), "token_url": naver.TOKEN_URL})
+
+    @app.post("/api/stores/<int:sid>/token_limited/clear")
+    def store_token_limited_clear(sid):
+        """'네이버가 이 앱을 시간당 n회로 제한 중' 표시 지우기 (제한이 풀린 걸 확인했을 때)."""
+        from . import apiuse
+        apiuse.clear_limited(sid)
+        return jsonify(db.store(sid))
 
     @app.post("/api/stores/bulk")
     def bulk_stores():
@@ -1024,11 +1062,11 @@ def create_app(db=None):
             return fail("스토어가 없습니다.", 404)
         try:
             client = naver.make_client(s)
-            client.test()
+            client.test()   # 쓸 토큰이 있으면 새로 받지 않음
             st = client.status_counts()   # 상품 목록을 끝까지 받아 상태별로 셈 (판매 중·판매중지 구분)
             count = st.get("_total", 0)
-        except naver.ApiError as e:
-            return fail(str(e))
+        except (naver.ApiError, naver.QuotaPaused) as e:
+            return fail(naver.explain(e))
         # 고구마 = 판매 중이면서 전시중지인 상품 (판매중지는 고구마가 아님) — 판매 중 수에 이미 들어 있음.
         # 상태별 수(판매 중·판매대기·품절·판매중지 …)는 naver_status에 그대로 두고 자리 계산에 씀 (db.store_usage)
         hidden = st.get("_sale_disp_SUSPENSION", st.get("_disp_SUSPENSION", 0))
@@ -3057,7 +3095,7 @@ def create_app(db=None):
         use = apiuse.recent(db)
         return jsonify({"hour": time.strftime("%H시", time.localtime()),
                         "stores": {str(s["id"]): {**(use.get(s["id"]) or {"total": 0, "quota": 0, "by": {}}),
-                                                  "quota_until": apiuse.until(s["id"])} for s in db.stores()}})
+                                                  "quota_until": apiuse.until(s["id"]), "nvq": s.get("nvq")} for s in db.stores()}})
 
     @app.get("/api/apiuse/<int:sid>")
     def api_use_store(sid):
@@ -3070,7 +3108,7 @@ def create_app(db=None):
         """한도 멈춤을 지금 풀고 남은 작업 이어서 (사장님이 한도가 풀린 걸 알 때)."""
         from . import apiuse
         apiuse.clear(sid)
-        n = runner.resume_quota(sid)
+        n = runner.resume_quota(sid, manual=True)
         return jsonify({"resumed": n})
 
     @app.post("/api/run/<action>")

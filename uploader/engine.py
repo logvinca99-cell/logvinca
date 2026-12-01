@@ -130,11 +130,36 @@ class Runner:
     # ── 시간당 한도로 멈춘 스토어: 풀리면 이어서
 
     QUOTA_MSG = "시간당 한도 — {hm} 이후 자동으로 이어서 (그때까지 이 스토어로는 네이버에 요청을 보내지 않음)"
+    # 네이버가 앱을 시간당 n회로 묶음(gncp-gw-quota-period: HOURS) → 1시간마다 다시 해도 1건 뒤 또 걸리므로 자동으로 이어서 하지 않음
+    LIMITED_MSG = ("시간당 한도 — 네이버가 이 앱을 시간당 {n}로 제한 중 · 자동으로 다시 하지 않음 "
+                   "(스토어 카드 안내 확인 후 직접 [시작])")
+
+    def _hold(self, lids, msg):
+        lids = [int(x) for x in lids]
+        for i in range(0, len(lids), 900):
+            ch = lids[i:i + 900]
+            m = ",".join("?" * len(ch))
+            self.db.x(f"UPDATE listings SET status='planned', stage='', message=? WHERE id IN ({m}) AND status IN ('queued','running')",
+                      (msg, *ch))
+        return lids
+
+    def _pause_hold(self, sid, lids, store_name=""):
+        """'이 스토어 자동 작업 멈춤'을 켠 스토어: 남은 건은 보내지 않고 대기로 (자동으로 이어서 하지 않음)."""
+        lids = self._hold(lids, apiuse.PAUSE_MSG)
+        if lids:
+            self._log("info", f"{apiuse.PAUSE_MSG} — 이 스토어 {len(lids):,}건은 보내지 않고 대기로 둠", store_name)
 
     def _quota_hold(self, sid, lids, store_name=""):
-        """이 스토어 남은 건을 대기로 두고(처리 중이던 건 포함) 한도가 풀리면 이어서 할 일로 기억."""
+        """이 스토어 남은 건을 대기로 두고(처리 중이던 건 포함) 한도가 풀리면 이어서 할 일로 기억.
+        네이버가 앱을 시간당 n회로 묶은 스토어(apiuse.limited)는 대기로만 두고 자동으로 이어서 하지 않음."""
         u = apiuse.until(sid)
         if not u:
+            return
+        if apiuse.limited(sid):
+            lids = self._hold(lids, self.LIMITED_MSG.format(n=apiuse.limit_text(sid)))
+            if lids:
+                self._log("err", f"네이버가 이 앱을 시간당 {apiuse.limit_text(sid)}로 제한 중 — {len(lids):,}건은 대기로 두고 "
+                                 "자동으로 다시 하지 않음 (스토어 카드 안내 확인)", store_name)
             return
         msg = self.QUOTA_MSG.format(hm=apiuse.hm(u))
         lids = [int(x) for x in lids]
@@ -170,11 +195,17 @@ class Runner:
             for sid in ready:
                 self.resume_quota(sid)
 
-    def resume_quota(self, sid):
-        """한도가 풀린 스토어의 남은 건을 한 번 이어서 (설정 quota_auto_resume). 그사이 사용자가 취소·바꾼 건은 빼고."""
+    def resume_quota(self, sid, manual=False):
+        """한도가 풀린 스토어의 남은 건을 한 번 이어서 (설정 quota_auto_resume). 그사이 사용자가 취소·바꾼 건은 빼고.
+        자동으로는: 자동 작업 멈춤을 켠 스토어·네이버가 앱을 시간당 n회로 묶은 스토어는 이어서 하지 않음 (대기로 남음)."""
         with self.lock:
             ids = sorted(self._resume.pop(sid, set()))
-        if not ids or not config.load().get("quota_auto_resume", True):
+        if not ids or not (manual or config.load().get("quota_auto_resume", True)):
+            return 0
+        if apiuse.auto_paused(sid) or (not manual and apiuse.limited(sid)):
+            self._log("info", "한도가 풀렸지만 자동으로 이어서 하지 않음 — "
+                      + (apiuse.PAUSE_MSG if apiuse.auto_paused(sid) else f"네이버가 이 앱을 시간당 {apiuse.limit_text(sid)}로 제한 중"),
+                      (self.db.store(sid) or {}).get("name", ""))
             return 0
         rows = []
         for i in range(0, len(ids), 900):
@@ -476,7 +507,7 @@ class Runner:
             self._log("info", f"{self.state['total']:,}건 등록 시작 · 스토어 {len(stores)}곳")
             categories = naver.cached_categories()
             if not categories:
-                first = next(iter(stores.values()))[1]
+                first = next((c for k, (_, c) in stores.items() if not apiuse.blocked(k)), next(iter(stores.values()))[1])
                 categories = first.categories()
             cache = naver.image_cache(cfg)
             parallel = max(1, min(int(cfg.get("max_parallel_stores") or 1), 64))
@@ -575,8 +606,12 @@ class Runner:
                         rest = batch
                         break
                 rest = []
-                if apiuse.until(sid):   # 시간당 한도로 멈춘 스토어 → 보내지 않고 대기로 (풀리면 이어서)
-                    self._quota_hold(sid, [t["id"] for t in batch], store0["name"])
+                paused = apiuse.auto_paused(sid)
+                if paused or apiuse.until(sid):   # 자동 작업 멈춤·시간당 한도로 멈춘 스토어 → 보내지 않고 대기로
+                    if paused:
+                        self._pause_hold(sid, [t["id"] for t in batch], store0["name"])
+                    else:
+                        self._quota_hold(sid, [t["id"] for t in batch], store0["name"])
                     with self.lock:
                         ss = self.state["stores"][sid]
                         ss["done"] += len(batch)
@@ -584,7 +619,9 @@ class Runner:
                         ss["skipped"] += len(batch)
                         self.state["done"] += len(batch)
                         self.state["skipped"] += len(batch)
-                        ss["status"] = f"한도 걸림 · {apiuse.hm(apiuse.until(sid))} 이후 이어서"
+                        ss["status"] = apiuse.PAUSE_MSG if paused else (
+                            f"앱 제한(시간당 {apiuse.limit_text(sid)}) · 대기" if apiuse.limited(sid) else
+                            f"한도 걸림 · {apiuse.hm(apiuse.until(sid))} 이후 이어서")
                     continue
                 store = self._prepare_batch(cfg, sid, store0, client, batch, synced)
                 synced = synced or store.get("_synced")
@@ -611,8 +648,11 @@ class Runner:
                             t.join()
                     while not q.empty():
                         left.append(q.get_nowait())
-                if left and apiuse.until(sid):   # 한도로 멈춤 → 남은 건은 대기로, 풀리면 이어서
-                    self._quota_hold(sid, [t["id"] for t in left], store0["name"])
+                if left and (apiuse.until(sid) or apiuse.auto_paused(sid)):   # 한도·자동 작업 멈춤 → 남은 건은 대기로
+                    if apiuse.auto_paused(sid):
+                        self._pause_hold(sid, [t["id"] for t in left], store0["name"])
+                    else:
+                        self._quota_hold(sid, [t["id"] for t in left], store0["name"])
                     with self.lock:
                         ss = self.state["stores"][sid]
                         ss["done"] += len(left)
@@ -692,7 +732,7 @@ class Runner:
     def _worker(self, cfg, store, client, categories, q, pool, cache):
         delay = float(cfg.get("delay_sec") or 0)
         while True:
-            if apiuse.until(store["id"]):   # 한도로 멈춤 → 더 꺼내지 않음 (남은 건은 레인이 대기로)
+            if apiuse.until(store["id"]) or apiuse.auto_paused(store["id"]):   # 한도·자동 작업 멈춤 → 더 꺼내지 않음 (남은 건은 레인이 대기로)
                 return
             try:
                 self._wait_if_paused(store["id"])
@@ -942,6 +982,14 @@ class Runner:
             self._log("ok", f"{what} 완료 · {tn['name'][:40]} ({sec:.1f}초, 새 이미지 {n1 + n2}장)"
                       + (f" · {notes[0]}" if live else ""), store["name"])
             self._count(sid, lid, True)
+        except apiuse.StorePaused:   # 자동 작업 멈춤을 켬: 실패로 두지 않고 대기
+            if deleted_now:
+                self.db.set_listing(lid, None, message="네이버에서 지워짐 — 멈춤을 끄면 다시 등록")
+            self.db.set_listing(lid, "queued", stage="")
+            self._pause_hold(sid, [lid], store["name"])
+            if deleted_now:
+                self.db.set_listing(lid, None, message=f"네이버에서 지워짐 — {apiuse.PAUSE_MSG} (멈춤을 끄면 다시 등록)")
+            self._count(sid, lid, None)
         except apiuse.QuotaPaused as e:   # 시간당 한도: 실패로 두지 않고 대기 → 한도가 풀리면 이어서
             if deleted_now:
                 self.db.set_listing(lid, None, message="네이버에서 지워짐 — 한도가 풀리면 다시 등록")
@@ -1168,7 +1216,7 @@ def push_details(db, lids=None, store_id=None, progress=None, should_stop=None):
             cur = db.one("SELECT store_id, status, origin_no FROM listings WHERE id=?", (lid,))
             if not cur or cur["store_id"] != t["store_id"] or cur["origin_no"] != t["origin_no"] or cur["status"] in ("queued", "running", "deleted"):
                 continue   # 보험: 그새 다른 스토어로 옮겨졌거나 처리 중·내림 → 이 스토어로 보내지 않음
-            if apiuse.until(t["store_id"]):   # 시간당 한도로 멈춘 스토어 → 보내지 않고 대기로 남김
+            if apiuse.blocked(t["store_id"]):   # 시간당 한도·자동 작업 멈춤 스토어 → 보내지 않고 대기로 남김
                 out["quota"] = out.get("quota", 0) + 1
                 continue
             try:
@@ -1216,7 +1264,7 @@ def push_details(db, lids=None, store_id=None, progress=None, should_stop=None):
                 progress(n, len(rows), f"네이버 상세 바꾸는 중 {n:,}/{len(rows):,}")
     out["message"] = f"네이버 상품 정보(상세·브랜드·제조사·모델명) 바꿈 {out['ok']:,}건 (상품번호·리뷰 그대로)" + (
         f" · 실패 {out['fail']:,}건 — 네이버 반영 대기로 남음 ([네이버 반영 다시 시도])" if out["fail"] else "") + (
-        f" · 시간당 한도로 멈춘 스토어라 안 보낸 {out['quota']:,}건 (대기로 남음)" if out.get("quota") else "")
+        f" · 시간당 한도·자동 작업 멈춤 스토어라 안 보낸 {out['quota']:,}건 (대기로 남음)" if out.get("quota") else "")
     return out
 
 

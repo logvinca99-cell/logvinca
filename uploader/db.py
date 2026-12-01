@@ -483,7 +483,12 @@ class DB:
                    ("naver_status", "TEXT NOT NULL DEFAULT ''"),   # 연결 확인 때 센 상태별 수 (JSON)
                    # 지금 출고 형태 표시: '' 아직 안 정함 · overseas 해외(파란색) · domestic 국내(초록색). 표시만 하고 등록 내용은 바꾸지 않음
                    ("ship_region", "TEXT NOT NULL DEFAULT ''"),
-                   ("chrome_profile", "TEXT NOT NULL DEFAULT ''")],   # 판매자센터를 열 크롬 프로필 폴더 이름 (예: Profile 3)
+                   ("chrome_profile", "TEXT NOT NULL DEFAULT ''"),   # 판매자센터를 열 크롬 프로필 폴더 이름 (예: Profile 3)
+                   # 이 스토어 자동 작업 멈춤 (켜면 업스타가 이 스토어로는 아무 요청도 보내지 않음 — 남은 건은 대기)
+                   ("auto_paused", "INTEGER NOT NULL DEFAULT 0"),
+                   # 네이버가 이 앱을 시간당 몇 회로 묶은 것을 본 때 (429 + gncp-gw-quota-period: HOURS) — 이때는 자동으로 다시 하지 않음
+                   ("token_limited", "REAL"),
+                   ("nv_quota", "TEXT NOT NULL DEFAULT ''")],   # 마지막 429 때 네이버 한도 머리글 (JSON)   # 판매자센터를 열 크롬 프로필 폴더 이름 (예: Profile 3)
         # AI 이름 A·B 양식 (만들 때 정해짐 — A는 1번째 복사본용, B는 양식이 조금 다름). 비면 만든 순서로 짐작
         "names": [("variant", "TEXT NOT NULL DEFAULT ''")],
         # 주문 파일로 들어온 주문의 파일(order_imports) · 판매 이력 무시(복사본 잠금 풀기 — 판매 수·잠금에서 뺌, 되돌릴 수 있음)
@@ -918,6 +923,9 @@ class DB:
         for r in rows:
             r["has_keys"] = bool(r["client_id"] and r["client_secret"])
             r["quota_until"] = apiuse.until(r["id"])   # 시간당 한도로 멈춤 (풀리는 시각, 아니면 None)
+            r["nvq"] = apiuse.quota_view(r["id"])      # 마지막 429 한도 머리글 · 앱 제한 · 자동 작업 멈춤
+            r["auto_paused"] = int(r["nvq"]["auto_paused"])
+            r.pop("nv_quota", None)
             r["api"] = use.get(r["id"]) or {"total": 0, "quota": 0, "by": {}}
             r["code"] = r["code"] or f"S{r['id']:02d}"
             r["n_success"] = r["n_live"]

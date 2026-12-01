@@ -67,7 +67,8 @@ def explain_error(r):
     bad = [f"{x.get('name')}: {x.get('message')}" for x in j.get("invalidInputs") or []]
     msg = f"{r.status_code} {j.get('code', '')} {j.get('message', '')}".strip()
     if "QUOTA_LIMIT" in str(j.get("code", "")):
-        msg += " → 이 스토어 API 애플리케이션의 시간당 요청 한도를 다 썼습니다. 1시간쯤 뒤 다시 하세요 (네이버 상태 확인·등록이 몰리면 생김)"
+        msg += (" → 이 스토어 API 애플리케이션의 시간당 요청 한도를 다 썼습니다. 1시간쯤 뒤 다시 하세요 (네이버 상태 확인·등록이 몰리면 생김)."
+                " 네이버가 앱을 시간당 몇 회로 묶은 경우(gncp-gw-quota-period: HOURS)는 다시 해도 안 풀립니다 — 스토어 카드 안내 확인")
     return msg + (" / " + " / ".join(bad) if bad else "")
 
 
@@ -243,8 +244,11 @@ def explain(e):
     """네이버 오류를 쉬운 말로 (원문은 뒤에 짧게). 이미 쉬운 말인 업스타 메시지는 그대로."""
     raw = " ".join(str(e or "").split())
     low = raw.lower()
+    if "자동 작업 멈춤" in raw or "시간당" in raw and "제한 중" in raw:
+        return raw
     if "quota" in low or "429" in raw or "요청량" in raw:
-        why = "이 스토어 API 애플리케이션의 시간당 요청 한도를 다 씀 — 1시간쯤 뒤 같은 버튼을 다시"
+        why = ("이 스토어 API 애플리케이션의 시간당 요청 한도를 다 씀 — 1시간쯤 뒤 같은 버튼을 다시 "
+               "(스토어 카드에 '네이버가 이 앱을 시간당 n회로 제한 중'이 보이면 다시 누르지 말고 안내를 확인)")
     elif "401" in raw or "unauthorized" in low or "invalid_client" in low:
         why = "API 키(애플리케이션 ID·시크릿)가 맞지 않거나 만료됨 — 스토어 수정에서 키 확인"
     elif "403" in raw or "forbidden" in low or "scope" in low:
@@ -256,14 +260,123 @@ def explain(e):
     return f"{why} (네이버: {raw[:200]})"
 
 
+TOKEN_URL = f"{API}/v1/oauth2/token"
+TOKEN_MARGIN = 300          # 유효 시간이 이만큼(초) 남으면 새로 받음
+TOKEN_FIELDS = ("client_id", "timestamp", "client_secret_sign", "grant_type", "type")
+FORM = "application/x-www-form-urlencoded"
+
+# 앱(애플리케이션 ID)마다 토큰 하나를 이 프로그램 안 모든 작업이 같이 씀:
+# 등록·상태 확인·반영·연결 확인이 각자 Client를 만들어도 새로 받지 않는다 (네이버는 앱의 토큰 발급 요청을 따로 봄).
+_tokens = {}
+_tokens_lock = threading.Lock()
+
+
+def _token_slot(client_id):
+    with _tokens_lock:
+        return _tokens.setdefault(client_id, {"token": None, "until": 0.0, "lock": threading.Lock(), "issued": 0})
+
+
+def token_issued_count(client_id=None):
+    """이 프로그램이 켜진 뒤 실제로 네이버에 보낸 토큰 발급 요청 수 (시험·점검용)."""
+    with _tokens_lock:
+        if client_id is not None:
+            return (_tokens.get(client_id) or {}).get("issued", 0)
+        return sum(v.get("issued", 0) for v in _tokens.values())
+
+
+def token_forget(client_id=None):
+    """메모리의 토큰을 잊음 (시험용 — DB에 저장한 것은 그대로)."""
+    with _tokens_lock:
+        if client_id is None:
+            _tokens.clear()
+        else:
+            _tokens.pop(client_id, None)
+
+
+def token_cached(client_id):
+    """지금 쓸 수 있는 토큰이 있으면 그 유효 시각 (메모리 → 저장한 것), 없으면 None. 토큰 값은 돌려주지 않음."""
+    slot = _token_slot(client_id)
+    with slot["lock"]:
+        if slot["token"] and time.time() < slot["until"]:
+            return slot["until"]
+        got = apiuse.token_load(client_id)
+        if got and got[0] and time.time() < got[1]:
+            slot.update(token=got[0], until=got[1])
+            return got[1]
+    return None
+
+
+def token_request(client_id, client_secret, ts=None):
+    """네이버 [인증] 인증 토큰 발급 요청 — 표준 규격 그대로:
+    POST https://api.commerce.naver.com/external/v1/oauth2/token, 쿼리 없음, Content-Type: application/x-www-form-urlencoded,
+    본문에 client_id · timestamp(밀리초) · client_secret_sign(base64(bcrypt(client_id_timestamp, 시크릿))) · grant_type=client_credentials · type=SELF
+    (SELF는 account_id를 보내지 않음). → requests.Request (보내기 전)"""
+    import bcrypt
+    from urllib.parse import urlencode
+    ts = str(ts or int(time.time() * 1000))
+    try:
+        hashed = bcrypt.hashpw(f"{client_id}_{ts}".encode(), client_secret.encode())
+    except ValueError:
+        raise ApiError("애플리케이션 시크릿 형식이 올바르지 않습니다. 커머스API센터에서 복사한 값을 그대로 넣어 주세요.") from None
+    body = urlencode([("client_id", client_id), ("timestamp", ts), ("client_secret_sign", base64.b64encode(hashed).decode()),
+                      ("grant_type", "client_credentials"), ("type", "SELF")])
+    return requests.Request("POST", TOKEN_URL, data=body, headers={"Content-Type": FORM})
+
+
+def audit_token_request(prep):
+    """보내기 직전 요청(PreparedRequest)이 표준 규격인지 본다 (비밀 값은 돌려주지 않음).
+    → {url, has_query, content_type, body_keys, grant_type, type, has_account_id, sign_ok, ts_ok, ok, problems}"""
+    from urllib.parse import parse_qsl, urlsplit
+    u = urlsplit(prep.url or "")
+    body = prep.body.decode() if isinstance(prep.body, bytes) else str(prep.body or "")
+    pairs = parse_qsl(body, keep_blank_values=True)
+    d = dict(pairs)
+    ct = (prep.headers or {}).get("Content-Type", "")
+    sign_ok = False
+    try:
+        raw = base64.b64decode(d.get("client_secret_sign", ""), validate=True)
+        sign_ok = bool(re.fullmatch(rb"\$2[abxy]?\$\d\d\$[./A-Za-z0-9]{53}", raw))
+    except (ValueError, TypeError):
+        pass
+    ts = d.get("timestamp", "")
+    ts_ok = ts.isdigit() and len(ts) == 13 and abs(int(ts) / 1000 - time.time()) < 600
+    out = {"url": f"{u.scheme}://{u.netloc}{u.path}", "method": prep.method, "has_query": bool(u.query), "content_type": ct,
+           "body_keys": [k for k, _ in pairs], "grant_type": d.get("grant_type", ""), "type": d.get("type", ""),
+           "has_account_id": "account_id" in d, "sign_ok": sign_ok, "ts_ok": ts_ok}
+    problems = []
+    if prep.method != "POST" or out["url"] != TOKEN_URL:
+        problems.append("주소")
+    if out["has_query"]:
+        problems.append("쿼리")
+    if ct.split(";")[0].strip().lower() != FORM:
+        problems.append("Content-Type")
+    if sorted(out["body_keys"]) != sorted(TOKEN_FIELDS):
+        problems.append("본문 항목")
+    if out["grant_type"] != "client_credentials":
+        problems.append("grant_type")
+    if out["type"] != "SELF" or out["has_account_id"]:
+        problems.append("type·account_id")
+    if not sign_ok:
+        problems.append("서명")
+    if not ts_ok:
+        problems.append("timestamp")
+    out["problems"], out["ok"] = problems, not problems
+    return out
+
+
+def _error_code(r):
+    try:
+        return str((r.json() or {}).get("code") or "")
+    except ValueError:
+        return ""
+
+
 class Client:
     def __init__(self, client_id, client_secret, store_id=None):
         if not client_id or not client_secret:
             raise ApiError("애플리케이션 ID / 시크릿이 없습니다.")
         self.client_id, self.client_secret = client_id.strip(), client_secret.strip()
         self.store_id = store_id   # 스토어별 사용량·한도 멈춤 (apiuse)
-        self._token, self._token_until = None, 0
-        self._token_lock = threading.Lock()
         self._local = threading.local()
 
     @property
@@ -272,57 +385,97 @@ class Client:
             self._local.s = requests.Session()
         return self._local.s
 
-    # ── 토큰
+    # ── 토큰: 앱마다 하나 (유효 시간 − 5분까지 다시 씀). 새로 받는 때는 쓸 토큰이 없을 때와 401(GW.AUTHN) 한 번뿐
 
-    def _token_now(self, force=False):
-        with self._token_lock:
-            if force or not self._token or time.time() > self._token_until:
-                self._issue_token()
-            return self._token
+    def _token_now(self, stale=None, why=""):
+        """쓸 토큰. stale을 주면(그 토큰으로 401 GW.AUTHN) 아직 그 토큰이면 버리고 한 번 새로 받음
+        (여러 작업이 같은 401을 받아도 한 번만)."""
+        slot = _token_slot(self.client_id)
+        with slot["lock"]:
+            if stale is not None and slot["token"] == stale:
+                slot.update(token=None, until=0.0)
+                apiuse.token_drop(self.client_id)
+                why = why or "401"
+            if slot["token"] and time.time() < slot["until"]:
+                return slot["token"]
+            got = apiuse.token_load(self.client_id)
+            if got and got[0] and got[0] != stale and time.time() < got[1]:
+                slot.update(token=got[0], until=got[1])
+                return got[0]
+            self._issue_token(slot, why or ("만료" if slot["issued"] else "처음"))
+            return slot["token"]
 
-    def _issue_token(self):
-        import bcrypt
-        apiuse.check(self.store_id)
-        ts = str(int(time.time() * 1000))
+    def _issue_token(self, slot, why="", allow_paused=False):
+        apiuse.check(self.store_id, allow_paused=allow_paused)
+        prep = self.s.prepare_request(token_request(self.client_id, self.client_secret))
+        audit = audit_token_request(prep)
+        if not audit["ok"]:   # 보험: 규격에 안 맞는 요청은 절대 보내지 않음
+            raise ApiError("토큰 요청이 표준 규격과 다릅니다 (" + ", ".join(audit["problems"]) + ") — 보내지 않음")
         try:
-            hashed = bcrypt.hashpw(f"{self.client_id}_{ts}".encode(), self.client_secret.encode())
-        except ValueError:
-            raise ApiError("애플리케이션 시크릿 형식이 올바르지 않습니다. 커머스API센터에서 복사한 값을 그대로 넣어 주세요.")
-        r = self.s.post(f"{API}/v1/oauth2/token", data={
-            "client_id": self.client_id,
-            "timestamp": ts,
-            "client_secret_sign": base64.b64encode(hashed).decode(),
-            "grant_type": "client_credentials",
-            "type": "SELF",
-        }, timeout=20)
+            r = self.s.send(prep, timeout=20)
+        finally:
+            slot["issued"] += 1
+        code = _error_code(r) if r.status_code != 200 else ""
         apiuse.record(self.store_id, "토큰", r.status_code)
+        apiuse.token_log_add(self.store_id, audit, r.status_code, r.headers, code, why)
+        if r.status_code == 429:
+            apiuse.note_429(self.store_id, r.headers, code or "QUOTA_LIMIT", "토큰")
+            u = apiuse.hit_quota(self.store_id)
+            if u:
+                raise apiuse.QuotaPaused(self.store_id, u)
         if r.status_code != 200:
             hint = " → 커머스API센터에 이 PC의 IP를 등록했는지 확인하세요." if "IP" in r.text else \
                 " → 애플리케이션 ID/시크릿을 확인하세요."
             raise ApiError(f"토큰 발급 실패: {explain_error(r)}{hint}")
         j = r.json()
-        self._token = j["access_token"]
-        self._token_until = time.time() + int(j.get("expires_in", 10800)) - 300
+        until_ts = time.time() + int(j.get("expires_in", 10800)) - TOKEN_MARGIN
+        slot.update(token=j["access_token"], until=until_ts)
+        apiuse.token_save(self.client_id, j["access_token"], until_ts)
+
+    def check_token(self):
+        """[토큰 규격 점검]: 쓸 토큰이 있으면 새로 받지 않음. 없을 때만 표준 규격으로 한 번 받고 기록.
+        → {"reused": bool, "issued": bool, "until": 시각, "error": ""}"""
+        u = token_cached(self.client_id)
+        if u:
+            return {"reused": True, "issued": False, "until": u, "error": ""}
+        slot = _token_slot(self.client_id)
+        with slot["lock"]:
+            if slot["token"] and time.time() < slot["until"]:
+                return {"reused": True, "issued": False, "until": slot["until"], "error": ""}
+            n0 = slot["issued"]
+            try:
+                self._issue_token(slot, "점검", allow_paused=True)
+            except (ApiError, apiuse.QuotaPaused) as e:
+                return {"reused": False, "issued": slot["issued"] > n0, "until": None, "error": str(e)}
+            return {"reused": False, "issued": True, "until": slot["until"], "error": ""}
 
     def request(self, method, path, on_wait=None, **kw):
         """한도로 멈춘 스토어면 보내지 않고 QuotaPaused. 보낸 요청은 스토어별로 셈 (apiuse).
-        시간당 한도(429 QUOTA)에 걸리면 그 스토어를 멈추고 QuotaPaused — 다음 건을 계속 보내 한도를 더 쓰지 않게."""
-        r, refresh = None, False
+        시간당 한도(429 QUOTA)에 걸리면 그 스토어를 멈추고 QuotaPaused — 다음 건을 계속 보내 한도를 더 쓰지 않게.
+        401(GW.AUTHN)이면 토큰을 한 번만 새로 받아 다시 보냄 (그래도 401이면 그대로 돌려줌 — 되풀이하지 않음)."""
+        r, reissued = None, False
         kind = apiuse.kind_of(method, path)
         for attempt in range(6):
             apiuse.check(self.store_id)
-            headers = {"Authorization": f"Bearer {self._token_now(force=refresh)}"}
+            used = self._token_now()
+            headers = {"Authorization": f"Bearer {used}"}
             r = self.s.request(method, f"{API}{path}", headers=headers, timeout=60, **kw)
             apiuse.record(self.store_id, kind, r.status_code)
-            refresh = r.status_code == 401
-            if refresh:
-                continue
-            if r.status_code == 429 and "QUOTA_LIMIT" in r.text:
-                u = apiuse.hit_quota(self.store_id)
-                if u:
-                    raise apiuse.QuotaPaused(self.store_id, u)
-                return r   # (스토어를 모를 때) 시간당 한도 초과: 몇 초 기다려서는 안 풀림 → 바로 알림
+            if r.status_code == 401:
+                if not reissued and "GW.AUTHN" in (r.text or ""):
+                    reissued = True
+                    self._token_now(stale=used)
+                    continue
+                return r
             if r.status_code == 429:
+                code = _error_code(r)
+                quota = "QUOTA_LIMIT" in (r.text or "") or "gncp-gw-quota-period" in {k.lower() for k in r.headers}
+                apiuse.note_429(self.store_id, r.headers, code or ("QUOTA_LIMIT" if quota else ""), "API")
+                if quota and "RATE" not in code.upper():
+                    u = apiuse.hit_quota(self.store_id)
+                    if u:
+                        raise apiuse.QuotaPaused(self.store_id, u)
+                    return r   # (스토어를 모를 때) 시간당 한도 초과: 몇 초 기다려서는 안 풀림 → 바로 알림
                 apiuse.pace_slow(self.store_id)   # 초당 한도로 잠시 거절 → 이 스토어 속도 낮춤 (함께 보내는 내리기)
             if r.status_code == 429 or r.status_code >= 500:
                 wait = min(2 ** attempt, 30) + random.random()
@@ -338,7 +491,8 @@ class Client:
     # ── 기능
 
     def test(self):
-        self._token_now(force=True)
+        """연결 확인: 쓸 토큰이 있으면 그대로 (새로 받지 않음), 없을 때만 받음."""
+        self._token_now()
         return True
 
     def category_info(self, cat_id):
@@ -590,15 +744,79 @@ class FakeClient:
     _bodies = {}
     _class_lock = threading.Lock()
 
+    _hourly = {}   # 시연: (스토어, 시간대) → 보낸 요청 수 (UPLOADER_FAKE_HOURLY)
+    _FAKE_SALT = "$2a$04$abcdefghijklmnopqrstuu"
+
     def __init__(self, store=None, *_):
         self._n = 0
         self._lock = threading.Lock()
-        self.store_id = (store or {}).get("id")
+        store = store or {}
+        self.store_id = store.get("id")
+        self.client_id = (store.get("client_id") or "").strip() or f"fake-app-{self.store_id}"
+        sec = (store.get("client_secret") or "").strip()
+        self.client_secret = sec if re.fullmatch(r"\$2[abxy]?\$\d\d\$[./A-Za-z0-9]{22}", sec) else self._FAKE_SALT
+
+    # 토큰: 진짜와 같은 '앱마다 하나' 캐시·점검을 그대로 씀 (보내는 것만 흉내)
+    _token_now = Client._token_now
+    check_token = Client.check_token
+
+    @staticmethod
+    def _hourly_limit(store_id):
+        """시연: 환경 변수 UPLOADER_FAKE_HOURLY='16:1,6:1' (스토어 번호:시간당 회수) — 그 수를 넘으면
+        네이버가 앱을 시간 단위로 묶은 것처럼 429 GW.QUOTA_LIMIT + gncp-gw-quota-period: HOURS."""
+        for part in os.environ.get("UPLOADER_FAKE_HOURLY", "").split(","):
+            k, _, v = part.partition(":")
+            if k.strip() and str(store_id) == k.strip():
+                try:
+                    return max(0, int(v or 1))
+                except ValueError:
+                    return 1
+        return None
+
+    def _hourly_gate(self, kind):
+        lim = self._hourly_limit(self.store_id)
+        if lim is None:
+            return None
+        key = (self.store_id, int(time.time() // 3600))
+        with FakeClient._class_lock:
+            n = FakeClient._hourly.get(key, 0)
+            FakeClient._hourly[key] = n + 1
+        if n < lim:
+            return None
+        return {"gncp-gw-quota-period": "HOURS", "gncp-gw-quota-limit": str(lim), "gncp-gw-quota-remaining": "0",
+                "gncp-gw-quota-reset": str(int(time.time() // 3600 + 1) * 3600)}
+
+    def _issue_token(self, slot, why="", allow_paused=False):
+        """시연: 진짜 토큰 요청을 그대로 만들어 규격을 본 뒤(보내지는 않음) 기록."""
+        apiuse.check(self.store_id, allow_paused=allow_paused)
+        prep = requests.Session().prepare_request(token_request(self.client_id, self.client_secret))
+        audit = audit_token_request(prep)
+        if not audit["ok"]:
+            raise ApiError("토큰 요청이 표준 규격과 다릅니다 (" + ", ".join(audit["problems"]) + ") — 보내지 않음")
+        slot["issued"] += 1
+        hdr = self._hourly_gate("토큰")
+        if hdr:
+            apiuse.record(self.store_id, "토큰", 429)
+            apiuse.token_log_add(self.store_id, audit, 429, hdr, "GW.QUOTA_LIMIT", why)
+            apiuse.note_429(self.store_id, hdr, "GW.QUOTA_LIMIT", "토큰")
+            raise apiuse.QuotaPaused(self.store_id, apiuse.hit_quota(self.store_id))
+        apiuse.record(self.store_id, "토큰", 200)
+        apiuse.token_log_add(self.store_id, audit, 200, {}, "", why)
+        until_ts = time.time() + 10800 - TOKEN_MARGIN
+        tok = "fake-" + hashlib.sha1(f"{self.client_id}{time.time()}".encode()).hexdigest()
+        slot.update(token=tok, until=until_ts)
+        apiuse.token_save(self.client_id, tok, until_ts)
 
     def _call(self, kind):
-        """시연: 진짜 요청처럼 한도 멈춤 확인·사용량 세기. 기록 폴더 fake_quota.json {스토어 번호: 남은 요청 수}가 있으면
+        """시연: 진짜 요청처럼 한도 멈춤 확인·토큰(앱마다 하나)·사용량 세기. 기록 폴더 fake_quota.json {스토어 번호: 남은 요청 수}가 있으면
         그 수를 다 쓴 다음 요청에서 한도(429 QUOTA)를 흉내 낸다 (시험용)."""
         apiuse.check(self.store_id)
+        self._token_now()
+        hdr = self._hourly_gate(kind)
+        if hdr:
+            apiuse.record(self.store_id, kind, 429)
+            apiuse.note_429(self.store_id, hdr, "GW.QUOTA_LIMIT", "API")
+            raise apiuse.QuotaPaused(self.store_id, apiuse.hit_quota(self.store_id))
         p = os.path.join(config.DATA_DIR, "fake_quota.json")
         if os.path.exists(p):
             with FakeClient._class_lock:
@@ -666,6 +884,8 @@ class FakeClient:
                 on_page(i, len(items))
 
     def test(self):
+        apiuse.check(self.store_id)
+        self._token_now()
         return True
 
     def categories(self, refresh=False):

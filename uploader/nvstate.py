@@ -191,7 +191,7 @@ def delete_leftover(db, store_id, ids, client, cfg=None, progress=None, should_s
         try:
             removed = client.delete_product(r["origin_no"])
         except apiuse.QuotaPaused as e:
-            out["reasons"].append(f"시간당 한도 — {apiuse.hm(e.until)} 이후 다시")
+            out["reasons"].append(apiuse.pause_text(e))
             break
         except Exception as e:  # noqa: BLE001
             out["skipped"] += 1

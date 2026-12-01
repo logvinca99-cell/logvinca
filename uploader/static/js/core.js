@@ -94,13 +94,23 @@ function hhmm(ts) {
 
 /* 스토어 네이버 API 사용량 한 줄 (이번 시간대) + 한도 멈춤 */
 const API_KINDS = ["등록", "지우기", "이미지", "상품 목록", "반영", "기타"];
+/* 네이버 한도 머리글 (429 때 받은 gncp-gw-quota-*) → 쉬운 말: "네이버 한도: 시간당 1회 (gncp-gw-quota-period HOURS)" */
+const QUOTA_PERIOD = { HOURS: "시간당", HOUR: "시간당", DAYS: "하루", DAY: "하루", MINUTES: "분당", MINUTE: "분당", SECONDS: "초당", SECOND: "초당" };
+function nvLimitText(q) {
+  if (!q) return "";
+  const p = String(q.period || "").toUpperCase(), per = QUOTA_PERIOD[p] || "";
+  const lim = /^\d+$/.test(String(q.limit || "")) ? `${per || "기간당"} ${num(+q.limit)}회` : per ? `${per} 한도` : "한도 초과";
+  return `네이버 한도: ${lim}${q.period ? ` (gncp-gw-quota-period ${q.period})` : ""}${q.remaining !== "" && q.remaining != null ? ` · 남은 ${q.remaining}` : ""}`;
+}
 function apiUseLine(a, quotaUntil) {
   a = a || { total: 0, quota: 0, by: {} };
   const parts = API_KINDS.filter((k) => a.by && a.by[k]).map((k) => `${k} ${num(a.by[k])}`);
   const qu = quotaUntil && quotaUntil * 1000 > Date.now();
   return `<span class="api-use ${qu ? "quota" : ""}" title="네이버 커머스API 요청 수 (이 스토어 애플리케이션, 이번 시간대). 토큰 발급은 따로.">
     API 이번 시간대 <b>${num(a.total || 0)}</b>번${parts.length ? ` — ${parts.join(" · ")}` : ""}${a.quota ? ` · <span class="c-err">한도 거절 ${num(a.quota)}</span>` : ""}
-    ${qu ? ` · <b class="c-err">한도 걸림 · ${hhmm(quotaUntil)} 이후 자동으로 이어서</b>` : ""}</span>`;
+    ${a.nvq?.auto_paused ? ` · <b class="c-warn">자동 작업 멈춤(스토어 설정)</b>` : ""}
+    ${a.nvq?.limited ? ` · <b class="c-err">네이버가 이 앱을 ${esc(nvLimitText(a.nvq.last).replace("네이버 한도: ", "").replace(/ \(.*/, ""))}로 제한 중 — 자동으로 다시 안 함 (스토어 설정 카드 확인)</b>`
+      : qu ? ` · <b class="c-err">한도 걸림 · ${hhmm(quotaUntil)} 이후 자동으로 이어서</b>` : ""}</span>`;
 }
 
 function when(ts) {

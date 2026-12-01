@@ -461,7 +461,7 @@ def send(db, cid, progress=None, should_stop=None):
                 "marketing_url": r["marketing_url"], "notes": notes, "store_id": r["store_id"], "product_no": r["product_no"],
                 "marketing_link": r.get("marketing_link") or ""}
     except apiuse.QuotaPaused as e:
-        msg = f"시간당 한도 — {apiuse.hm(e.until)} 이후 다시 보내세요"
+        msg = apiuse.pause_text(e) + " — 나중에 다시 보내세요"
         db.x("UPDATE custom_products SET status=?, message=? WHERE id=?", (prev if prev != "running" else "draft", msg, int(cid)))
         raise naver.ApiError(msg) from None
     except Exception as e:  # noqa: BLE001

@@ -298,7 +298,7 @@ def push_live(db, lids=None, store_id=None, progress=None, should_stop=None):
             if not r or not r["price_push"] or not r["origin_no"] or r["status"] in ("queued", "running", "deleted"):
                 continue   # 그새 처리 중·내림이 됨 → 엔진이 새 가격으로 올림
             sid = r["store_id"]
-            if apiuse.until(sid):   # 시간당 한도로 멈춘 스토어 → 보내지 않음
+            if apiuse.blocked(sid):   # 시간당 한도·자동 작업 멈춤 스토어 → 보내지 않음
                 out["quota"] += 1
                 continue
             try:
@@ -334,7 +334,7 @@ def push_live(db, lids=None, store_id=None, progress=None, should_stop=None):
     left = pending_count(db, store_id)
     out["left"] = left
     out["message"] = f"네이버 가격 바꿈 {out['ok']:,}건" + (f" · 실패 {out['fail']:,}건" if out["fail"] else "") \
-        + (f" · 시간당 한도로 멈춘 스토어라 안 보낸 {out['quota']:,}건" if out["quota"] else "") \
+        + (f" · 시간당 한도·자동 작업 멈춤 스토어라 안 보낸 {out['quota']:,}건" if out["quota"] else "") \
         + (f" · 아직 대기 {left:,}건 ([네이버 반영 다시 시도] — 자동으로 다시 보내지 않음)" if left else "")
     return out
 

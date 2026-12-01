@@ -241,7 +241,7 @@ def push_names(db, store_id=None, progress=None, should_stop=None, lids=None, no
         cur = db.one("SELECT store_id, status, origin_no FROM listings WHERE id=?", (r["id"],))
         if not cur or cur["store_id"] != r["store_id"] or cur["origin_no"] != r["origin_no"] or cur["status"] in ("queued", "running", "deleted"):
             continue   # 보험: 그새 다른 스토어로 옮겨졌거나 처리 중·내림 → 이 스토어로 보내지 않음
-        if apiuse.until(r["store_id"]):   # 시간당 한도로 멈춘 스토어 → 보내지 않고 대기로 남김
+        if apiuse.blocked(r["store_id"]):   # 시간당 한도·자동 작업 멈춤 스토어 → 보내지 않고 대기로 남김
             out["quota"] = out.get("quota", 0) + 1
             continue
         nm = db.one("SELECT id, name FROM names WHERE id=?", (r["name_push"],))
@@ -286,7 +286,7 @@ def push_all(db, price_ids=None, store_id=None, progress=None, should_stop=None)
         msg += f" · 실패 {fails:,}건"
     q = a.get("quota", 0) + b.get("quota", 0) + d.get("quota", 0)
     if q:
-        msg += f" · 시간당 한도로 멈춘 스토어라 안 보낸 {q:,}건"
+        msg += f" · 시간당 한도·자동 작업 멈춤 스토어라 안 보낸 {q:,}건"
     if left:
         msg += f" · 아직 대기 {left:,}건 ([네이버 반영 다시 시도] — 자동으로 다시 보내지 않음)"
     return {"price_ok": a["ok"], "name_ok": b["ok"], "detail_ok": d["ok"], "fail": fails, "left": left,

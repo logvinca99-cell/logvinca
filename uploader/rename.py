@@ -157,12 +157,12 @@ def push_one(db, lids, label, progress=None, should_stop=None):
         LEFT JOIN names n ON n.id=l.name_push WHERE l.name_push IS NOT NULL AND l.id IN ({','.join('?' * len(lids))})""", lids) if lids else []
     msg = f"{label}: 네이버 상품명 바꿈 {r['ok']:,}건"
     if r.get("quota"):
-        msg += f" · 시간당 한도로 멈춘 스토어라 안 보낸 {r['quota']:,}건"
+        msg += f" · 시간당 한도·자동 작업 멈춤 스토어라 안 보낸 {r['quota']:,}건"
     if r["fail"]:
         msg += f" · 실패 {r['fail']:,}건"
     if left:
         msg += f" · 네이버 반영 대기 {len(left):,}건 (복사본 화면 [네이버 반영 다시 시도] — 자동으로 다시 보내지 않음)"
-    paused = sorted({x["store"] for x in left if apiuse.until(x["store_id"])})
+    paused = sorted({x["store"] for x in left if apiuse.blocked(x["store_id"])})
     return {**r, "head": "상품명 바꾸기", "message": msg, "left": len(left), "paused": paused,
             "pending": [{"id": x["id"], "store": x["store"], "name": x["name"], "push_name": x["push_name"]} for x in left[:50]]}
 

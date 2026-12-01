@@ -121,14 +121,15 @@ App.page("stores", {
     const home = storeHome(s.store_url);
     return `<article class="sc ${reg} ${s.enabled ? "" : "off"}" data-store="${s.id}" data-drag="store">
       <header class="sc-head"><span class="grip" title="꾹 눌러 끌면 순서를 바꾸거나 다른 사업자로 옮깁니다">⠿</span><span class="code">${esc(s.code)}</span>
-        <b class="nm" title="${esc(s.name)}">${esc(s.name)}</b>${s.enabled ? "" : '<span class="flag">사용 안 함</span>'}${s.has_keys ? "" : '<span class="flag warn">키 없음</span>'}
+        <b class="nm" title="${esc(s.name)}">${esc(s.name)}</b>${s.enabled ? "" : '<span class="flag">사용 안 함</span>'}${s.auto_paused ? '<span class="flag pause" title="이 스토어 자동 작업 멈춤 — 업스타가 이 스토어로는 아무것도 보내지 않음 (남은 건은 대기)">⏸ 멈춤</span>' : ""}${s.has_keys ? "" : '<span class="flag warn">키 없음</span>'}
         <span class="rp" title="지금 이 스토어 출고 형태 (표시만, 누른 것을 다시 누르면 지움)">${Object.entries(REGION).map(([k, l]) =>
           `<button type="button" class="${s.ship_region === k ? `on-${k[0]}` : ""}" data-act="region" data-v="${k}" data-id="${s.id}" aria-pressed="${s.ship_region === k}">${l}</button>`).join("")}</span></header>
       ${this.capHtml(s)}
       <div class="sc-line">${s.naver_count_at ? `<span class="chk ok" title="마지막 연결 확인 (네이버 상품 수를 센 때)">${when(s.naver_count_at)} 연결 확인</span>` : '<span class="chk warn" title="연결 확인을 누르면 네이버 상품 수를 세서 자리를 맞춥니다">⚠ 연결 확인 전</span>'}
         ${s.n_fail ? `<a class="failchip" href="#listings?store_id=${s.id}&status=fail" title="이 스토어 실패한 복사본 보기">실패 ${num(s.n_fail)} ›</a>` : ""}</div>
       <div class="sc-line"><span class="meta">판매 이력 <b>${num(s.n_sold)}</b> · 잠금 <b>${num(s.n_locked)}</b> · 내림 <b>${num(s.n_deleted)}</b></span>
-        <button type="button" class="lk sc-api ${qu ? "quota" : ""}" data-act="apiuse" data-id="${s.id}" title="네이버 API 이번 시간대 요청 수 — 누르면 시간대별${qu ? ` · 한도 걸림, ${hhmm(s.quota_until)} 이후 자동으로 이어서` : ""}">${qu ? "API 한도 걸림" : `API ${num(s.api?.total || 0)}번`} ›</button></div>
+        <button type="button" class="lk sc-api ${qu ? "quota" : ""}" data-act="apiuse" data-id="${s.id}" title="네이버 API 이번 시간대 요청 수 — 누르면 시간대별${qu ? ` · 한도 걸림, ${hhmm(s.quota_until)} 이후${s.nvq?.limited ? " (자동으로 다시 안 함)" : " 자동으로 이어서"}` : ""}">${qu ? "API 한도 걸림" : `API ${num(s.api?.total || 0)}번`} ›</button></div>
+      ${this.nvHtml(s)}
       <section class="sc-memo"><div class="t"><span class="lbl">메모</span><span class="st" data-memo-st="${s.id}">${s.memo_at ? `${when(s.memo_at)} 저장됨` : ""}</span>
           <button type="button" class="lk" data-act="memo" data-id="${s.id}">크게 보기 ⤢</button></div>
         <textarea data-memo="${s.id}" aria-label="${esc(s.name)} 메모" placeholder="메모 (나만 봄 · 적는 대로 저장)">${esc(s.memo || "")}</textarea></section>
@@ -140,6 +141,93 @@ App.page("stores", {
           ${home ? `<a class="btn sm sub" href="${esc(home)}" target="_blank" rel="noopener" title="${esc(home)}">스토어 ↗</a>`
             : `<span class="btn sm sub disabled" title="스토어 '수정'에서 스토어 주소를 넣으면 생깁니다 (연결 확인 때 자동으로 채워지기도 함)">스토어 ↗</span>`}${sellerLink(s, SELLER_CENTER, "판매자센터 ↗", "btn sm sub")}</div></div>
     </article>`;
+  },
+
+  /* 네이버 한도·자동 작업 멈춤 줄: [자동 작업 멈춤] 토글 · 토큰 규격 점검, 그 아래 네이버 한도 머리글·앱 제한 경고 (있을 때만) */
+  nvHtml(s) {
+    const q = s.nvq || {}, last = q.last;
+    const recent = last && Date.now() / 1000 - last.at < 2 * 86400;
+    const warn = q.limited
+      ? `<div class="sc-nvw err" role="alert"><b>⚠ 네이버가 이 앱을 ${esc(this.perText(last))}로 제한 중</b> — 토큰 발급 규격 제한일 가능성
+          <span class="muted">(업스타 요청은 표준 규격으로 보냄 · 같은 앱 키를 쓰는 다른 프로그램·서버 확인)</span><br>
+          <span class="nvw-h" title="${esc(JSON.stringify(last?.headers || {}))}${last?.at ? ` · ${stamp(last.at)}` : ""}">${esc(nvLimitText({ ...last, remaining: "" }))}</span>
+          <button type="button" class="lk" data-act="tokinfo" data-id="${s.id}">자세히 ›</button>
+          <button type="button" class="lk" data-act="memo" data-id="${s.id}" title="메모 (경고가 있는 동안 카드에서는 접어 둠)">메모${s.memo ? "●" : ""} ⤢</button></div>`
+      : recent ? `<div class="sc-nvw"><span class="nvw-h" title="${esc(JSON.stringify(last.headers || {}))}">${esc(nvLimitText(last))}${last.code ? ` · ${esc(last.code)}` : ""} · ${when(last.at)}</span></div>` : "";
+    return `<div class="sc-line sc-ctl"><button type="button" class="tg ${s.auto_paused ? "on" : ""}" data-act="autopause" data-id="${s.id}" role="switch" aria-checked="${!!s.auto_paused}"
+        title="켜면 업스타가 이 스토어로는 아무것도 보내지 않습니다 (등록·최신화·내리기·상태 확인·반영·한도 풀린 뒤 이어서 모두). 남은 건은 대기로 남음"><i></i>이 스토어 자동 작업 멈춤</button>
+      <button type="button" class="lk" data-act="tokchk" data-id="${s.id}" title="최근 토큰 발급 요청이 네이버 표준 규격인지 봄 (쓸 토큰이 있으면 새로 발급하지 않음)">토큰 규격 점검 ›</button></div>${warn}`;
+  },
+  perText(last) {
+    return nvLimitText(last).replace("네이버 한도: ", "").replace(/ \(.*/, "").replace(/ · .*/, "") || "시간당 몇 회";
+  },
+
+  /* 토큰 규격 점검: 최근 토큰 발급 요청 기록 (쓸 토큰이 있으면 새로 발급하지 않음 · 없을 때만 표준 규격으로 1번) */
+  async tokenCheck(s) {
+    App.openModal({ title: `토큰 규격 점검 · ${s.name}`, wide: true, body: '<p><span class="spin"></span> 확인 중…</p>', buttons: [{ label: "닫기" }] });
+    let d;
+    try { d = await App.api(`/api/stores/${s.id}/token_check`, { json: {} }); }
+    catch (e) { App.closeModal(); App.toast(e.message, true); return; }
+    const ok = (v, tip = "") => v ? `<span class="c-ok" title="${esc(tip)}">✓</span>` : `<b class="c-err" title="${esc(tip)}">✗</b>`;
+    const head = d.error ? `<div class="notice warn">토큰을 받지 못했습니다: ${esc(d.error)}</div>`
+      : d.reused ? `<div class="notice ok">쓰던 토큰이 아직 유효해서 <b>새로 발급하지 않았습니다</b> (${hhmm(d.until)}까지 유효 — 업스타는 앱마다 토큰 하나를 모든 작업이 같이 씀).</div>`
+      : `<div class="notice">쓸 토큰이 없어 표준 규격으로 <b>1번 발급</b>했습니다 (아래 맨 위 줄).</div>`;
+    const lim = d.quota?.limited;
+    const rows = d.rows || [];
+    App.openModal({
+      title: `토큰 규격 점검 · ${s.name}`, wide: true,
+      body: `${head}
+        ${lim ? `<div class="notice warn" style="margin-top:8px"><b>네이버가 이 앱을 ${esc(this.perText(d.quota.last))}로 제한 중</b> · ${esc(nvLimitText(d.quota.last))}</div>` : ""}
+        <p class="small" style="margin:10px 0 6px"><b>이 PC(업스타)의 토큰 요청은 네이버 표준 규격입니다</b>: <code>POST ${esc(d.token_url)}</code> · 쿼리 없음 ·
+          Content-Type <code>application/x-www-form-urlencoded</code> · 본문에 client_id · timestamp(밀리초) · client_secret_sign(bcrypt 서명) · grant_type=client_credentials · type=SELF (account_id 없음).
+          업스타는 앱마다 토큰 하나를 유효 시간(3시간 − 5분) 동안 모든 작업이 같이 쓰고, 껐다 켜도 다시 씁니다.</p>
+        <p class="small muted" style="margin:0 0 8px">네이버는 이 앱(애플리케이션 ID)에 <b>등록된 모든 IP</b>의 토큰 요청을 같이 봅니다. 같은 키를 쓰는 다른 프로그램·다른 PC·서버(호스팅·다른 업체 솔루션 등) 중
+          한 곳이라도 규격에 안 맞게 요청하면 앱 전체가 시간당 몇 회로 묶입니다. 커머스API센터 → 애플리케이션 → API 호출 IP 목록을 확인하세요.</p>
+        <div class="tbl-wrap" style="max-height:330px"><table class="grid small tok-log"><thead><tr><th>시각</th><th>까닭</th><th>POST 주소</th><th>쿼리<br>없음</th><th>Content-<br>Type</th><th>body<br>항목 5개</th>
+          <th>type=SELF ·<br>account_id 없음</th><th>서명·시각</th><th class="r">결과</th><th>한도 머리글</th></tr></thead>
+        <tbody>${rows.length ? rows.map((r) => {
+          const keys = (r.body_keys || "").split(",").filter(Boolean);
+          const five = keys.length === 5 && ["client_id", "timestamp", "client_secret_sign", "grant_type", "type"].every((k) => keys.includes(k));
+          return `<tr><td class="nw">${esc(stamp(r.at).slice(5))}</td><td>${esc(r.why || "")}</td><td class="mono" title="${esc(r.url)}">${esc(String(r.url).replace("https://api.commerce.naver.com/external", "…"))}</td>
+            <td class="c">${ok(!r.has_query)}</td><td class="c">${ok(/^application\/x-www-form-urlencoded/i.test(r.content_type), r.content_type)}</td>
+            <td class="c">${ok(five, keys.join(", "))}</td><td class="c">${ok(r.type === "SELF" && !r.has_account_id && r.grant_type === "client_credentials", `type=${r.type} · grant_type=${r.grant_type}`)}</td>
+            <td class="c">${ok(r.sign_ok && r.ts_ok)}</td><td class="r ${r.status === 200 ? "c-ok" : "c-err"}"><b>${esc(r.status ?? "-")}</b>${r.error_code ? ` <span class="muted">${esc(r.error_code)}</span>` : ""}</td>
+            <td>${r.quota_period || r.quota_limit ? esc(`${r.quota_period || "-"} · ${r.quota_limit || "-"}회 · 남은 ${r.quota_remaining || "-"}`) : '<span class="muted">-</span>'}</td></tr>`;
+        }).join("") : `<tr class="empty-row"><td colspan="10">아직 토큰 발급 기록이 없습니다.</td></tr>`}</tbody></table></div>
+        <p class="small muted" style="margin:8px 0 0">토큰 값·시크릿은 기록하지 않습니다. 최근 20건 · 30일 보관.</p>`,
+      buttons: [...(lim ? [{ label: "제한 표시 지우기", onClick: async () => { await this.clearLimited(s); } }] : []), { label: "닫기", primary: true }],
+    });
+  },
+
+  /* 앱 제한 안내 (자세히) */
+  tokInfo(s) {
+    const q = s.nvq || {};
+    App.openModal({
+      title: `네이버 앱 제한 · ${s.name}`,
+      body: `<div class="notice warn"><b>네이버가 이 앱을 ${esc(this.perText(q.last))}로 제한 중</b><br>${esc(nvLimitText(q.last))}${q.last?.at ? ` · ${esc(stamp(q.last.at))}` : ""}${q.last?.code ? ` · ${esc(q.last.code)}` : ""}</div>
+        <ul class="small" style="margin:10px 0 0;padding-left:18px;line-height:1.7">
+          <li>네이버 답변: 앱의 <b>인증 토큰 발급 요청</b>이 표준 규격이 아니면(이 앱에 <b>등록된 모든 IP</b> 중 어디서든) 그 앱을 시간당 몇 회로 묶습니다.</li>
+          <li><b>업스타의 요청은 표준 규격</b>입니다 ([토큰 규격 점검]에서 기록 확인). 같은 앱 키를 쓰는 <b>다른 프로그램·다른 PC·서버</b>가 있는지 확인하세요.</li>
+          <li><b>풀리는 조건</b>: 규격 외 토큰 요청이 <b>하루 동안 한 번도 없으면</b>, 그 뒤 1일~2주 안에 네이버가 자동으로 풉니다.</li>
+          <li>묶인 동안 다시 시도하면 1건 뒤 또 429라 <b>업스타는 자동으로 다시 하지 않습니다</b>(남은 건은 '시간당 한도' 대기). 풀린 걸 확인하면 [시작]으로 직접 하세요.</li>
+          <li>필요하면 카드의 <b>이 스토어 자동 작업 멈춤</b>을 켜 두세요 (업스타가 이 스토어로는 아무것도 보내지 않음).</li></ul>`,
+      buttons: [{ label: "제한 표시 지우기", onClick: async () => { await this.clearLimited(s); } },
+        { label: "토큰 규격 점검", onClick: () => { setTimeout(() => this.tokenCheck(s), 0); } }, { label: "닫기", primary: true }],
+    });
+  },
+
+  async clearLimited(s) {
+    try { await App.api(`/api/stores/${s.id}/token_limited/clear`, { json: {} }); App.toast(`${s.name}: 제한 표시를 지웠습니다`); await this.load(); }
+    catch (e) { App.toast(e.message, true); return false; }
+  },
+
+  async autoPause(s) {
+    const on = !s.auto_paused;
+    try {
+      Object.assign(s, await App.api(`/api/stores/${s.id}/auto_pause`, { json: { on } }));
+      App.toast(on ? `${s.name}: 자동 작업 멈춤 — 업스타가 이 스토어로는 아무것도 보내지 않습니다 (남은 건은 대기)` : `${s.name}: 자동 작업 멈춤을 껐습니다`);
+      await this.load(); App.refreshState();
+    } catch (e) { App.toast(e.message, true); }
   },
 
   /* 상품 한도 칸: 상품 한도(색) · 남은 자리 · 막대 · 자리 계산 (판매 중 + 품절 … = 지금 쓰는 자리 + 올릴 예정 = 업스타 포함 사용 자리) */
@@ -223,9 +311,11 @@ App.page("stores", {
     const qu = d.quota_until && d.quota_until * 1000 > Date.now();
     App.openModal({
       title: `네이버 API 사용량 · ${s.name}`, wide: true,
-      body: `<p class="small muted" style="margin:0 0 8px">이 스토어 커머스API 애플리케이션으로 보낸 요청 수입니다(시간대별). 업스타는 시간당 한도에 걸리면 그 스토어로 1시간 동안 요청을 보내지 않고, 풀리면 남은 작업을 한 번 자동으로 이어서 합니다.
+      body: `<p class="small muted" style="margin:0 0 8px">이 스토어 커머스API 애플리케이션으로 보낸 요청 수입니다(시간대별). 업스타는 시간당 한도에 걸리면 그 스토어로 1시간 동안 요청을 보내지 않고, 풀리면 남은 작업을 한 번 자동으로 이어서 합니다
+        (네이버가 이 앱을 시간당 몇 회로 묶은 때는 자동으로 다시 하지 않음). 토큰은 앱마다 하나를 3시간 가까이 같이 씁니다.
         업스타가 거의 안 썼는데 한도에 걸리면 다른 프로그램이 같은 API 키를 쓰고 있는지 확인하세요.</p>
-        ${qu ? `<div class="notice warn" style="margin-bottom:8px">한도 걸림 · ${hhmm(d.quota_until)} 이후 자동으로 이어서 <button class="btn tiny" id="au-resume">한도가 풀렸으면 지금 이어서</button></div>` : ""}
+        ${s.nvq?.last ? `<div class="notice ${s.nvq.limited ? "warn" : ""}" style="margin-bottom:8px">${esc(nvLimitText(s.nvq.last))} · ${esc(stamp(s.nvq.last.at))}${s.nvq.last.code ? ` · ${esc(s.nvq.last.code)}` : ""}${s.nvq.limited ? " — <b>네이버 앱 제한: 다시 시도해도 안 풀림</b>" : ""}</div>` : ""}
+        ${qu ? `<div class="notice warn" style="margin-bottom:8px">한도 걸림 · ${hhmm(d.quota_until)} 이후 ${s.nvq?.limited ? "(자동으로 다시 안 함)" : "자동으로 이어서"} <button class="btn tiny" id="au-resume">${s.nvq?.limited ? "그래도 지금 직접 이어서" : "한도가 풀렸으면 지금 이어서"}</button></div>` : ""}
         <div class="tbl-wrap" style="max-height:420px"><table class="grid small"><thead><tr><th>시간대</th><th class="r">합계</th>${kinds.map((k) => `<th class="r">${esc(k)}</th>`).join("")}<th class="r">토큰</th><th class="r">한도 거절</th></tr></thead>
         <tbody>${d.rows.length ? d.rows.map((r) => `<tr><td>${esc(r.label)}</td><td class="r"><b>${num(r.total)}</b></td>${kinds.map((k) => `<td class="r">${num(r.by[k] || 0)}</td>`).join("")}<td class="r muted">${num(r.by["토큰"] || 0)}</td><td class="r ${r.quota ? "c-err" : ""}">${num(r.quota)}</td></tr>`).join("")
           : `<tr class="empty-row"><td colspan="${kinds.length + 4}">최근 24시간 요청이 없습니다.</td></tr>`}</tbody></table></div>`,
@@ -245,6 +335,9 @@ App.page("stores", {
       const s = this.rows.find((x) => x.id === +b.dataset.id);
       if (!s) return;
       if (b.dataset.act === "apiuse") this.apiUse(s);
+      if (b.dataset.act === "tokchk") this.tokenCheck(s);
+      if (b.dataset.act === "tokinfo") this.tokInfo(s);
+      if (b.dataset.act === "autopause") this.autoPause(s);
       if (b.dataset.act === "cap") { if ($(".capop", b.closest(".cap"))) this.closeCap(); else this.openCap(s, b); }
       if (b.dataset.act === "memo") this.memoBig(s);
       if (b.dataset.act === "edit") this.edit(s);
@@ -703,6 +796,10 @@ App.page("stores", {
             ${s.chrome_profile ? `<option value="${esc(s.chrome_profile)}" selected>${esc(s.chrome_profile)}</option>` : ""}</select>
             <span class="muted small" id="s-cp-note">크롬 프로필 불러오는 중…</span></span></label>
         <label class="check"><input type="checkbox" name="enabled" ${s.enabled ? "checked" : ""}> 사용 (끄면 새 계획에서 빠짐)</label>
+        ${isNew ? "" : `<label class="check"><input type="checkbox" name="auto_paused" ${s.auto_paused ? "checked" : ""}> 이 스토어 자동 작업 멈춤
+          <span class="muted small">(켜면 업스타가 이 스토어로는 아무것도 보내지 않음 — 남은 건은 '자동 작업 멈춤(스토어 설정)' 대기)</span></label>
+        <div class="row" style="gap:8px;align-items:center"><button type="button" class="btn sm" id="s-tokchk">토큰 규격 점검</button>
+          <span class="muted small">최근 토큰 발급 요청이 네이버 표준 규격인지 봄 (쓸 토큰이 있으면 새로 발급하지 않음)</span></div>`}
       </div>`,
       buttons: [
         ...(isNew ? [] : [{ label: "삭제", danger: true, confirm: `'${esc(s.name)}' 스토어를 지웁니다.`, onClick: async () => {
@@ -718,6 +815,7 @@ App.page("stores", {
         } },
       ],
     });
+    $("#s-tokchk")?.addEventListener("click", () => this.tokenCheck(s));
     App.api("/api/chrome/profiles").then((r) => {
       const sel = $("#s-cp"), note = $("#s-cp-note");
       if (!sel) return;
