@@ -71,7 +71,7 @@ python zzim.py --console --file stores.txt
 
 ## 실행
 
-`sellup_start.bat`을 더블클릭합니다. 처음에는 ID와 시크릿을 물어보고 `sellup_settings.json`에 저장합니다.
+먼저 `sellup_test20.bat`을 더블클릭해 20개만 뽑아(`test20.xlsx`) 값이 맞는지 확인합니다. 그다음 전체를 받으려면 `sellup_start.bat`을 더블클릭합니다. 처음에는 ID와 시크릿을 물어보고 `sellup_settings.json`에 저장합니다.
 
 - 상세정보는 상품 1개당 1번 호출하므로 4,500개면 30분쯤 걸립니다. 중간에 꺼도 `sellup_cache/`에 저장된 만큼은 다시 받지 않습니다.
 - 최신 내용으로 다시 받으려면 `--refresh`를 붙이거나 `sellup_cache` 폴더를 지웁니다.
