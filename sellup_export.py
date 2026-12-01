@@ -42,6 +42,7 @@ OPTION_KEYS = [
 ]
 COMBO_KEYS = ["optionName1", "optionName2", "optionName3", "optionName4",
               "stockQuantity", "price", "sellerManagerCode", "usable"]
+STOCK = 1000  # 상품 재고수와 옵션 재고수에 넣는 고정 값
 EXCEL_MAX = 32767
 ILLEGAL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")
 
@@ -163,7 +164,8 @@ def option_cell(info):
             continue
         v = info[k]
         if k == "optionCombinations":
-            v = [{ck: c[ck] for ck in COMBO_KEYS if ck in c} for c in combos]
+            v = [{ck: STOCK if ck == "stockQuantity" else c[ck]
+                  for ck in COMBO_KEYS if ck in c} for c in combos]
         elif isinstance(v, list):
             v = [strip_id(x) for x in v]
         out[k] = v
@@ -180,12 +182,31 @@ def origin_text(area, names):
 
 
 def cert_cell(attr):
-    """인증/인증제외 정보를 API 값 그대로."""
+    """인증 정보를 셀업 형식으로 (인증제외 항목 이름을 셀업식으로 바꾼다)."""
     out = []
-    if attr.get("certificationTargetExcludeContent"):
-        out.append(attr["certificationTargetExcludeContent"])
+    ex = attr.get("certificationTargetExcludeContent") or {}
+    kc = {}
+    if ex.get("kcCertifiedProductExclusionYn"):
+        kc["kcCertifiedProductExclusionType"] = ex["kcCertifiedProductExclusionYn"]
+    if ex.get("kcExemptionType"):
+        kc["kcExemptionType"] = ex["kcExemptionType"]
+    if kc:
+        out.append(kc)
     out += attr.get("productCertificationInfos") or []
     return repr(out) if out else None
+
+
+def discounted(origin, listed):
+    """목록의 할인 적용가. 없으면 즉시할인 정책(율/금액)으로 계산한다."""
+    if listed.get("discountedPrice") is not None:
+        return listed["discountedPrice"]
+    price = origin.get("salePrice")
+    if price is None:
+        return None
+    m = ((origin.get("customerBenefit") or {}).get("immediateDiscountPolicy") or {}) \
+        .get("discountMethod") or {}
+    v = m.get("value") or 0
+    return price - (price * v // 100 if m.get("unitType") == "PERCENT" else v)
 
 
 def day(v):
@@ -211,7 +232,7 @@ def build_row(row_id, fixed, url, no, listed, detail, cats, origins):
     fee = ((o.get("deliveryInfo") or {}).get("deliveryFee") or {})
     cat_id = str(o.get("leafCategoryId") or "")
     status = o.get("statusType") or listed.get("statusType")
-    price = listed.get("discountedPrice")
+    price = discounted(o, listed)
     r = dict.fromkeys(COLUMNS)
     r.update({
         "id": row_id,
@@ -219,7 +240,7 @@ def build_row(row_id, fixed, url, no, listed, detail, cats, origins):
         "수집URL": f"{url}/products/{no}",
         "판매자코드": (attr.get("sellerCodeInfo") or {}).get("sellerManagementCode") or None,
         "모델명": search.get("modelName"), "상품명": o.get("name") or listed.get("name"),
-        "재고수": o.get("stockQuantity"),
+        "재고수": STOCK,
         "판매상태": STATUS_KO.get(status, status),
         "판매가": o.get("salePrice"), "할인가": str(price) if price is not None else None,
         "배송비": 0 if fee.get("deliveryFeeType") == "FREE" else fee.get("baseFee"),
