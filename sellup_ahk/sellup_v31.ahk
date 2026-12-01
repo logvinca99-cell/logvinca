@@ -8,7 +8,7 @@ SetKeyDelay 40, 40
 SetMouseDelay 60
 
 ; ==========================================================
-;  셀업(SmartSellUp) 상품 자동 수집 v30  (v8 기반)
+;  셀업(SmartSellUp) 상품 자동 수집 v31  (v8 기반)
 ;  ---------------------------------------------------------
 ;  수집 동작은 v8 과 같은 순서(주소 이동 → CAPTURE 찾기 → 대기 → 고정 오프셋 클릭 →
 ;  중복팝업 No)이고, 주소 이동 뒤 "새 페이지로 바뀌었는지" 확인하는 단계가 추가됐습니다.
@@ -20,7 +20,9 @@ SetMouseDelay 60
 ;                   (이미 모은 스토어는 다시 모으지 않고 바로 이어서 수집)
 ;   · 주소만 모으기 : 수집 없이 주소만 모음
 ;   · "이미 모은 스토어도 주소 다시 모으기" 를 켜면 신상품을 추가로 모음
-;   · 속도 4단계 (보통이 기본). "최고속" 은 ARMED 확인 생략
+;   · 속도 3단계 : 기본은 v8 과 같은 대기시간. 셀업은 상품 하나를 받는 데 6초쯤 걸리므로
+;     그보다 빨리 누르면 버려진다 (그래서 v8 보다 빠른 단계는 두지 않음)
+;   · 네이버 로그인이 풀리면 경고음을 내고 멈춰서 기다림
 ;   · 셀업 엑셀로 검증 : 셀업에서 내려받은 엑셀과 맞춰 보고, 완료로 적혔지만
 ;     셀업에 없는 상품을 다시 수집 대상으로 돌림
 ;   · 새 페이지로 바뀐 것(창 제목)을 확인한 뒤에만 버튼을 누름
@@ -74,10 +76,9 @@ MAX_CONSEC := 3       ; 연속 실패 몇 회에 쉬어갈지
 ;   6,7,8 주소 입력 대기 (^l, ^a, ^v 뒤)
 ;   9 키 입력 간격            10 ARMED 이미지 확인 (1=함, 0=안 함)
 PRESETS := [
-    [3000, 6000, 1500, 8000, 1200, 300, 150, 300, 40, 1],   ; 1 안전
-    [1000, 2000, 1000, 4000,  900, 150,  80, 150, 40, 1],   ; 2 보통
-    [ 400,  900,  700, 2500,  700, 120,  60, 120, 25, 1],   ; 3 빠름
-    [ 200,  400,  600,  800,  500,  60,  30,  60, 10, 0]    ; 4 최고속
+    [6000, 10000, 2000, 8000, 1800, 300, 150, 300, 40, 1],   ; 1 아주 안전 : v8 보다 느림 (상품당 약 13초)
+    [3000,  6000, 1500, 8000, 1200, 300, 150, 300, 40, 1],   ; 2 안전 : v8 과 같은 대기시간 (상품당 약 9초)  ← 기본
+    [2000,  3500, 1500, 6000, 1200, 300, 150, 300, 40, 1]    ; 3 조금 빠름 : 간격만 조금 줄임 (상품당 약 7초)
 ]
 GAP_MIN := 0, GAP_MAX := 0, ARMED_EXTRA := 0, WATCH_MS := 0, SETTLE := 0
 NAV1 := 0, NAV2 := 0, NAV3 := 0, KEYD := 40, USE_ARMED := 1
@@ -148,7 +149,7 @@ LOG_MIN_GAP := 2000        ; 기록 창을 읽는 최소 간격 ms (읽는 데 �
 
 ; ---------- 페이지 전환 확인 ----------
 ; 주소를 치고 Enter 를 눌러도 새 페이지가 뜨기 전까지는 이전 상품 화면과 노란 버튼이 그대로 남아 있다.
-; 그때 누르면 아무것도 수집되지 않는다 (v30 까지 누락의 원인).
+; 그때 누르면 아무것도 수집되지 않는다 (v31 까지 누락의 원인).
 ; 크롬 창 제목이 새 상품 이름으로 바뀐 것을 확인한 다음에만 버튼을 찾는다.
 PAGE_WAIT := 6000      ; 제목이 바뀌기를 기다리는 최대 ms
 PAGE_FALLBACK := 1500  ; 끝내 안 바뀌면(이름이 같은 상품 등) 이만큼 기다리고 진행
@@ -307,7 +308,7 @@ statNoTitle := 0    ; 창 제목이 안 바뀌어 고정 대기로 넘어간 횟
 ; ==========================================================
 ;  조작 창
 ; ==========================================================
-ui := Gui("+AlwaysOnTop", "셀업 자동 수집 v30")
+ui := Gui("+AlwaysOnTop", "셀업 자동 수집 v31")
 ui.SetFont("s9", "Malgun Gothic")
 ui.MarginX := 10
 ui.MarginY := 8
@@ -328,10 +329,10 @@ btnDel := ui.Add("Button", "x+6 w74 h38", "선택 삭제")
 btnAll := ui.Add("Button", "x+6 w74 h38", "전체 체크")
 
 ui.Add("Text", "xs y+10", "속도")
-ddSpeed := ui.Add("DropDownList", "x+8 yp-3 w150 Choose2", ["안전", "보통", "빠름", "최고속"])
+ddSpeed := ui.Add("DropDownList", "x+8 yp-3 w150 Choose2", ["아주 안전", "안전 (v8 과 동일)", "조금 빠름"])
 chkRe   := ui.Add("Checkbox", "x+14 yp+3", "이미 모은 스토어도 주소 다시 모으기 (신상품 추가)")
 txtVerify := ui.Add("Text", "xs y+8 w570 cBlue", "")
-chkAhead := ui.Add("Checkbox", "xs y+6 Checked", "미리 이동 : 셀업 수집완료를 기다리는 동안 다음 상품 페이지를 미리 열어 두기 (끄면 확인 뒤에 이동)")
+chkVerify := ui.Add("Checkbox", "xs y+6", "셀업 기록 창으로 확인하며 진행 (실험, F7 설정 필요)  — 끄면 v8 방식 그대로. 누락은 '셀업 엑셀로 검증' 으로 확인")
 
 btnStart := ui.Add("Button", "xs y+10 w128 h32", "▶ 수집 시작 (F1)")
 btnHarv  := ui.Add("Button", "x+6 w100 h32", "주소만 모으기")
@@ -485,7 +486,7 @@ F3:: {
         return
     }
 
-    if ((VERIFY_MODE = "url" || VERIFY_MODE = "logpix") && SellupOk()) {
+    if (chkVerify.Value && (VERIFY_MODE = "url" || VERIFY_MODE = "logpix") && SellupOk()) {
         PrepareSellupLog()
         cur := ReadAddressBar()
         FocusBrowser()
@@ -607,7 +608,7 @@ InitStores() {
                 h.date := p[3]
             if (p.Length >= 4 && Trim(p[4]) != "")
                 h.state := Trim(p[4])
-            ; 5번째 칸이 2 가 아니면 v30 이전 방식(1쪽 80개만 읽힘)으로 모은 것 → 다시 모은다
+            ; 5번째 칸이 2 가 아니면 v31 이전 방식(1쪽 80개만 읽힘)으로 모은 것 → 다시 모은다
             if !(p.Length >= 5 && Trim(p[5]) = "2")
                 h.state := "partial"
             harv[Trim(p[1])] := h
@@ -1033,12 +1034,12 @@ CollectStore(store) {
     Say("수집 시작 (" StoreName(store) ") : 남은 " urls.Length "개")
     note[store] := "수집 중"
     UpdateRow(store)
-    if (chkAhead.Value && (VERIFY_MODE = "url" || VERIFY_MODE = "logpix") && SellupOk()) {
+    if (chkVerify.Value && (VERIFY_MODE = "url" || VERIFY_MODE = "logpix") && SellupOk()) {
         Say("누른 상품이 셀업에 수집완료로 찍힌 것을 확인한 뒤에만 다음 상품을 누릅니다 (기다리는 동안 다음 페이지를 미리 엶)")
         RunLoopAhead(store)
     } else {
-        if chkAhead.Value
-            Say("미리 이동은 셀업 확인이 켜져 있어야 합니다 → 일반 방식으로 수집")
+        if chkVerify.Value
+            Say("셀업 기록 창이 설정되지 않아(F7) v8 방식으로 수집합니다")
         RunLoop(store)
     }
     note[store] := ""
@@ -1207,7 +1208,7 @@ Collect(url, idx) {
 
     FocusBrowser()
     t2 := A_TickCount
-    if (VERIFY_MODE != "none" && SellupOk()) {
+    if (chkVerify.Value && VERIFY_MODE != "none" && SellupOk()) {
         r := CaptureVerified(pos, idx, url)
     } else {
         DoCapture(CenterOf(pos, "capture.png"))
@@ -1223,7 +1224,7 @@ Collect(url, idx) {
 
 ; 상품 페이지를 열고 버튼을 누를 준비가 될 때까지 기다린다. 버튼 위치를 돌려준다 (실패하면 0)
 OpenPage(url, idx) {
-    global statNoTitle, lastNavMs
+    global statNoTitle, lastNavMs, paused
 
     loop 3 {
         ; 늦게 뜬 중복 팝업이 남아 있으면 먼저 닫는다 (안 닫으면 이후 수집이 전부 무시됨)
@@ -1243,6 +1244,21 @@ OpenPage(url, idx) {
             statNoTitle++
             WriteLog(idx " [정보] 창 제목이 바뀌지 않음 → " PAGE_FALLBACK "ms 대기 후 진행")
             Sleep PAGE_FALLBACK
+        }
+
+        ; 네이버 로그인이 풀려 로그인 화면으로 넘어갔으면 멈추고 기다린다
+        if LoginLost() {
+            Say("=== 네이버 로그인이 풀렸습니다. 크롬에서 다시 로그인한 뒤 '계속' (F4) 을 누르세요 ===")
+            SetStage("로그인 필요 → 로그인 후 계속(F4)")
+            loop 3 {
+                SoundBeep 700, 250
+                Sleep 150
+            }
+            paused := true
+            btnPause.Text := "▶ 계속"
+            if !Gate()
+                return 0
+            continue
         }
 
         if !WaitImage("capture.png", LOAD_WAIT) {
@@ -1268,6 +1284,12 @@ OpenPage(url, idx) {
         return pos
     }
     return 0
+}
+
+; 지금 크롬에 떠 있는 것이 네이버 로그인 화면인가
+LoginLost() {
+    t := WinGetTitle("ahk_id " browserHwnd)
+    return (InStr(t, "네이버 : 로그인") || InStr(t, "NAVER : Sign in") || InStr(t, "nid.naver.com")) ? true : false
 }
 
 ; 주소창의 현재 주소 (F3 테스트용)
