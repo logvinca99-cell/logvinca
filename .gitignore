@@ -3,3 +3,7 @@ zzim_*.csv
 stores.txt
 zzim_settings.json
 zzim_report*.csv
+sellup_settings.json
+sellup_cache/
+Excel_save_*.xlsx
+test20.xlsx
