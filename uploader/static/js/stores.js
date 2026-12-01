@@ -2,10 +2,10 @@
 "use strict";
 
 const ADDR_TYPE = { RELEASE: "출고지", REFUND_OR_EXCHANGE: "반품·교환지", GENERAL: "일반" };
-/* 위 거르기 칩: 전체 · 한도 초과 · 자리 거의 참 · 한도 안 정함 · 연결 확인 전 · 실패 있음 */
+/* 위 거르기 칩: 전체 · 새로 올리기 불가 · 자리 거의 참 · 한도 안 정함 · 연결 확인 전 · 실패 있음 */
 const ST_FILTERS = [
   ["all", "전체", "", () => true],
-  ["over", "한도 초과", "#d23a3a", (s) => capState(s).k === "over"],
+  ["over", "새로 올리기 불가", "#d23a3a", (s) => capState(s).k === "over"],
   ["near", "자리 거의 참", "#2b3442", (s) => capState(s).k === "near"],
   ["none", "한도 안 정함", "#7a8591", (s) => !s.cap_set],
   ["nocheck", "연결 확인 전", "#b26a00", (s) => !s.naver_count_at],
@@ -51,7 +51,7 @@ App.page("stores", {
       <div class="st-top"><div class="st-chips" id="s-chips" role="toolbar" aria-label="스토어 거르기"></div>
         <span class="st-legend"><span><i class="lg-o"></i>해외</span><span><i class="lg-d"></i>국내</span></span></div>
       <div class="st-statekey">남은 자리 표시: <span class="stbadge ok">남은 77%</span> 여유 · <span class="stbadge near">⚠ 거의 참 · 남은 6%</span> 10% 미만 ·
-        <span class="stbadge over">⛔ 한도 초과 41</span> 한도를 넘음 (카드가 빨갛게)</div>
+        <span class="stbadge over">새로 올리기 불가</span> 한도가 낮아져 상품 수가 한도보다 많음 (올라간 상품은 그대로 유지)</div>
       <div id="s-alert"></div>
       <div id="s-groups" class="st-groups"></div>
     </div>`;
@@ -131,9 +131,9 @@ App.page("stores", {
   /* 맨 위 빨간 알림: 한도를 넘은 스토어 (누르면 그 카드로) */
   renderAlert() {
     const over = this.rows.filter((s) => capState(s).k === "over");
-    $("#s-alert").innerHTML = over.length ? `<div class="st-alert" role="alert"><b>⛔ 상품 한도를 넘은 스토어 ${over.length}곳</b>
+    $("#s-alert").innerHTML = over.length ? `<div class="st-alert" role="alert"><b>새로 올릴 수 없는 스토어 ${over.length}곳</b> <span class="d">(한도가 낮아져 지금 상품 수가 한도보다 많음 · 올라간 상품은 그대로 유지)</span>
       ${over.map((s) => `<button type="button" class="st-al" data-goto="${s.id}"><span class="code">${esc(s.code)}</span>${esc(s.name)}
-        <b>${num(s.used - s.capacity)}개 초과</b><span class="d">(${num(s.used)} / 한도 ${num(s.capacity)})</span></button>`).join("")}</div>` : "";
+        <b>한도보다 ${num(s.used - s.capacity)}개 많음</b><span class="d">(${num(s.used)} / 한도 ${num(s.capacity)})</span></button>`).join("")}</div>` : "";
     $$("#s-alert [data-goto]").forEach((b) => b.addEventListener("click", () => {
       let c = $(`.sc[data-store="${b.dataset.goto}"]`);
       if (!c) { this.filter = "all"; this.closed.clear(); this.saveClosed(); this.render(); c = $(`.sc[data-store="${b.dataset.goto}"]`); }
@@ -311,8 +311,8 @@ App.page("stores", {
     const hd = !s.cap_set
       ? `<div class="a"><span class="lbl">남은 자리</span><b class="none">—</b></div><div class="b"><span class="stbadge ok">한도 안 정함</span></div>`
       : over
-      ? `<div class="a ov"><span class="lbl">한도 초과</span><b>${num(-left)}<small>개</small></b></div>
-         <div class="b"><span class="stbadge over">⛔ 상품을 내려야 함</span></div>`
+      ? `<div class="a ov"><span class="lbl">올라간 상품</span><b>${num(s.used)}</b></div>
+         <div class="b"><span class="stbadge over">새로 올리기 불가</span></div>`
       : `<div class="a"><span class="lbl">남은 자리</span><b>${num(left)}</b></div><div class="b">${capBadge(s)}</div>`;
     return `<section class="cap lv-${st.k}" style="${capVars(s.capacity)}">
       <div class="top2"><button type="button" class="capsel ${s.cap_set ? "" : "set"}" data-act="cap" data-id="${s.id}" aria-haspopup="listbox" title="상품 한도 고르기">
@@ -320,7 +320,7 @@ App.page("stores", {
         <div class="hd2">${hd}</div></div>
       ${capBar(s)}
       <div class="fm">${!s.cap_set ? "한도를 정하면 남은 자리를 계산해 드려요"
-        : over ? `올라간 상품 <b>${num(s.used)}</b> / 한도 <b>${num(s.capacity)}</b> → <b>${num(-left)}개</b> 넘음${s.n_pending ? ` (올릴 예정 ${num(s.n_pending)} 포함)` : ""}`
+        : over ? `한도 <b>${num(s.capacity)}</b>보다 <b>${num(-left)}개</b> 많음${s.n_pending ? ` (올릴 예정 ${num(s.n_pending)} 포함)` : ""} · 지금 상품은 그대로 유지`
         : `남은 자리 = 한도 ${num(s.capacity)} − 사용 ${num(s.used)} = <b>${sign(left)}</b>`}</div>
       <div class="eq">${lines.join("")}<div class="stop" title="${esc(offTxt)} (한도에 안 들어감)">${off.join(" · ")} (한도에 안 들어감)</div></div>
     </section>`;

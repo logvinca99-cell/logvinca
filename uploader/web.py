@@ -1956,11 +1956,6 @@ def create_app(db=None):
             counts["custom"] = custom.count(db, f["store_id"])   # 고객 맞춤 상품 (복사본과 따로)
         return jsonify({**inventory.query_listings(db, f, page, size), "counts": counts})
 
-    @app.get("/api/listings/tags")
-    def listings_tags():
-        """이 스토어 복사본의 원본 태그·출처 태그 (복사본 수 많은 것부터) — 태그로 거르기."""
-        return jsonify(inventory.listing_tags(db, request.args.get("store_id")))
-
     # ── 휴지통: 지우면 휴지통으로 옮기고, 되살리거나 완전히 지운다
 
     @app.post("/api/sources/bulk_edit")

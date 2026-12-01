@@ -1480,15 +1480,4 @@ body.srv-noreply .task-box, body.srv-noreply .side-prog{opacity:.55}
 .run-kinds-now:empty { display: none; }
 .us-legend a { color: inherit; text-decoration: underline dotted; text-underline-offset: 2px; }
 .st-meta a { color: inherit; text-decoration: underline dotted; text-underline-offset: 2px; }
-/* 복사본 태그로 거르기 */
-.tag-btn { white-space: nowrap; }
-.tag-btn.on { border-color: var(--info); background: var(--info-soft); color: var(--info); }
-.tag-btn .tag-x { margin-left: 4px; padding: 0 4px; border-radius: 4px; font-weight: 700; }
-.tag-btn .tag-x:hover { background: var(--info); color: #fff; }
-.tg-h { margin: 10px 0 6px; font-size: 13px; }
-.tchips { display: flex; flex-wrap: wrap; gap: 6px; max-height: 260px; overflow: auto; }
-.tchip { border: 1px solid var(--line); background: var(--panel); color: var(--text); border-radius: 999px; padding: 3px 10px; font-size: 12.5px; cursor: pointer; }
-.tchip b { color: var(--muted); font-weight: 600; margin-left: 2px; font-variant-numeric: tabular-nums; }
-.tchip.src { border-color: var(--dup); }
-.tchip.on { background: var(--info-soft); border-color: var(--info); color: var(--info); }
 .check-line { display: flex; gap: 6px; align-items: baseline; font-weight: 600; margin: 6px 0; cursor: pointer; }

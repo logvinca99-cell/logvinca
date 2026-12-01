@@ -1838,7 +1838,7 @@ function capState(s) {
 function capBadge(s) {
   const c = capState(s);
   if (c.k === "none") return "";
-  if (c.k === "over") return `<span class="stbadge over">⛔ 한도 초과 ${num(-c.left)}</span>`;
+  if (c.k === "over") return `<span class="stbadge over">한도보다 ${num(-c.left)}개 많음 · 새로 올리기 불가</span>`;
   if (c.k === "near") return `<span class="stbadge near">⚠ 거의 참 · 남은 ${c.pct}%</span>`;
   return `<span class="stbadge ok">남은 ${c.pct}%</span>`;
 }

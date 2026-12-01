@@ -9,7 +9,6 @@
 
 import json
 import re
-from collections import Counter
 import os
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -1752,15 +1751,12 @@ def listing_where(f):
         w.append("l.origin_no!='' AND l.registered_at<=?")
         a.append(time.time() - float(f["age_days"]) * 86400)
     q = (f.get("q") or "").strip()
-    tag = str(f.get("tag") or "").strip()
-    m = re.match(r"^(?:태그|tag|#)\s*[:：]?\s*(.+)$", q, re.I) if q.startswith(("태그", "tag", "TAG", "#")) else None
-    tags = [tag] if tag else []
-    if m:   # 검색 칸에 '태그:여름' → 태그 거르기 (고른 태그와 함께면 둘 다 있는 것)
-        tags.append(m.group(1).strip())
-        q = ""
-    for tg in dict.fromkeys(tags):   # 원본 태그(엑셀 상품태그 — 네이버 검색 태그)나 출처 태그가 꼭 이것인 복사본
-        w.append("(instr(',' || s.tags || ',', ?)>0 OR instr(s.src_tags, ?)>0)")
-        a += [f",{tg},", f"|{tg}|"]
+    tg = str(f.get("src_tag") or "").strip()
+    if tg == "__none__":   # 출처 태그 없는 원본의 복사본
+        w.append("s.src_tags=''")
+    elif tg:               # 출처 태그(어디서·언제 가져온 원본)가 이것인 복사본 — 원본 상품 화면과 같은 거르기
+        w.append("instr(s.src_tags, ?)>0")
+        a.append(f"|{tg}|")
     if q:
         w.append("(l.name LIKE ? OR l.seller_code LIKE ? OR s.seller_code LIKE ? OR l.channel_no=? OR l.origin_no=?)")
         a += [f"%{q}%"] * 3 + [q, q]
@@ -1855,25 +1851,6 @@ def store_summaries(db):
                     "used": s["used"], "last_at": r.get("last_at"), "quota_until": s.get("quota_until"), "api": s.get("api"),
                     "free": s["free"], **{k: r.get(k) or 0 for k in ("all_", "noname", "named", "pending", "p_create", "p_refresh", "p_reupload", "p_delete", "live", "fail")}})
     return out
-
-
-def listing_tags(db, store_id, limit=60):
-    """이 스토어 복사본(내린 것 빼고)의 원본 태그·출처 태그와 복사본 수 (많은 것부터) — 복사본 화면 태그 고르기.
-    db.cached로 잠깐 기억 (쓰기가 없으면 다시 세지 않음)."""
-    sid = int(store_id or 0)
-
-    def calc():
-        tags, src = Counter(), Counter()
-        for r in db.q("""SELECT s.tags, s.src_tags, COUNT(*) AS n FROM listings l JOIN sources s ON s.id=l.source_id
-                WHERE l.store_id=? AND l.status!='deleted' AND (s.tags!='' OR s.src_tags!='') GROUP BY l.source_id""", (sid,)):
-            for t in {x.strip() for x in str(r["tags"] or "").split(",") if x.strip()}:
-                tags[t] += r["n"]
-            for t in srctags.split(r["src_tags"]):
-                src[t] += r["n"]
-        return {"tags": tags.most_common(), "src": src.most_common()}
-    out = db.cached(f"listing_tags:{sid}", calc, ttl=120)
-    return {"tags": out["tags"][:limit], "src": out["src"][:limit], "n_tags": len(out["tags"]), "n_src": len(out["src"]),
-            "all": sorted({t for t, _ in out["tags"]} | {t for t, _ in out["src"]})[:5000]}
 
 
 def listing_ids(db, f):

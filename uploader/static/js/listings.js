@@ -94,8 +94,8 @@ App.page("listings", {
       <div class="wait-chips" id="l-wait" hidden></div>
       <div class="filters-row">
         <div class="search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></svg>
-          <input id="l-q" placeholder="상품명·관리코드·상품번호 검색 (태그:여름 → 태그로)"></div>
-        <button type="button" class="btn tag-btn" id="l-tag" title="원본 태그(상품태그)·출처 태그로 거르기 — 다른 거르기와 함께 씀"></button>
+          <input id="l-q" placeholder="상품명·관리코드·상품번호 검색"></div>
+        <select id="l-srctag" class="sel" title="출처 태그 (어디서·언제 가져온 원본) — 다른 거르기와 함께 씀"><option value="">출처 태그 전체</option></select>
         <select id="l-age" class="sel"><option value="">올린 날 전체</option><option value="7">올린 지 7일 넘음</option>
           <option value="30">30일 넘음</option><option value="60">60일 넘음</option><option value="90">90일 넘음</option></select>
       </div>
@@ -201,6 +201,24 @@ App.page("listings", {
     return f;
   },
 
+  /* 출처 태그 고르기 칸 (원본 상품 화면과 같은 목록 — 숫자는 원본 수) */
+  async loadSrcTags(force) {
+    let d;
+    try { d = await App.srcTags(force); } catch (e) { return; }
+    const sel = $("#l-srctag");
+    if (!sel) return;
+    const cur = this.f.src_tag || "";
+    const has = d.tags.some((t) => t.tag === cur);
+    const opt = (t) => `<option value="${esc(t.tag)}">${esc(t.tag)} (원본 ${num(t.count)})</option>`;
+    const tags = d.tags.filter((t) => t.kind === "tag"), dates = d.tags.filter((t) => t.kind === "date");
+    sel.innerHTML = '<option value="">출처 태그 전체</option>'
+      + (tags.length ? `<optgroup label="스토어·루트">${tags.map(opt).join("")}</optgroup>` : "")
+      + (dates.length ? `<optgroup label="가져온 날">${dates.map(opt).join("")}</optgroup>` : "")
+      + `<option value="__none__">태그 없는 원본</option>`
+      + (cur && !has && cur !== "__none__" ? `<option value="${esc(cur)}">${esc(cur)}</option>` : "");
+    sel.value = cur;
+  },
+
   async load() {
     const qs = new URLSearchParams({ ...this.query(), page: this.page, size: this.size });
     const res = await App.api(`/api/listings?${qs}`);
@@ -254,8 +272,7 @@ App.page("listings", {
     }
     const active = this.f.eye ? `eye_${this.f.eye}` : this.f.nv === "bad" ? "nv_bad" : this.f.wait && this.f.wait !== "push" ? "pending" : this.f.status;
     this.paintWait();
-    setHtml($("#l-tag"), this.f.tag ? `태그: <b>${esc(this.f.tag)}</b> <span class="tag-x" data-untag="1" title="태그 거르기 풀기" role="button" aria-label="태그 거르기 풀기">✕</span>` : "# 태그로 거르기");
-    $("#l-tag")?.classList.toggle("on", !!this.f.tag);
+    { const st = $("#l-srctag"); if (st && st.value !== (this.f.src_tag || "")) st.value = this.f.src_tag || ""; }   // 다른 칸을 눌러 거르기가 바뀌면 출처 태그 칸도 맞춤
     setHtml($("#l-tiles"), tilesHtml(LST_TILES.filter((t) => !t.only || this.counts[t.key] || active === t.key), { ...this.counts, all: this.counts.all_ }, active));
     // 맞춤 상품 칸: 복사본 목록 대신 이 스토어 맞춤 상품 목록 (들어올 때 한 번 그림 — 주기 갱신으로 다시 그리지 않음)
     const cust = this.f.status === "custom";
@@ -280,35 +297,6 @@ App.page("listings", {
     this.renderOthers(App.run);
   },
 
-  /* 태그로 거르기: 이 스토어 복사본의 원본 태그(상품태그)·출처 태그 (복사본 수 많은 것부터) — 고르면 다른 거르기와 함께 */
-  async tagPick() {
-    let d;
-    try { d = await App.api(`/api/listings/tags?store_id=${this.f.store_id}`); } catch (e) { App.toast(e.message, true); return; }
-    const pick = (t) => { this.f.tag = t; this.page = 0; this.clearSel(); App.closeModal(); this.load(); };
-    const chips = (list, cls) => list.map(([t, n]) => `<button type="button" class="tchip ${cls} ${this.f.tag === t ? "on" : ""}" data-tag="${esc(t)}">${esc(t)} <b>${num(n)}</b></button>`).join("");
-    App.openModal({
-      title: "태그로 거르기", wide: true,
-      body: (b) => {
-        b.innerHTML = `<p class="small muted" style="margin:0 0 8px">원본의 <b>태그</b>(엑셀 상품태그 — 네이버 검색 태그)나 <b>출처 태그</b>(어디서 가져왔는지)가 꼭 이것인 복사본만 봅니다. 상태·대기 종류·검색 같은 다른 거르기와 함께 쓰입니다. 숫자 = 이 스토어 복사본 수(내린 것 빼고).</p>
-          <div class="search" style="margin-bottom:10px"><input id="tg-q" placeholder="태그 찾기" autocomplete="off" list="tg-all"><datalist id="tg-all">${(d.all || []).map((t) => `<option value="${esc(t)}">`).join("")}</datalist></div>
-          <div id="tg-list"></div>`;
-        const paint = (q) => {
-          const f = (list) => (q ? list.filter(([t]) => t.toLowerCase().includes(q.toLowerCase())) : list);
-          const src = f(d.src || []), tg = f(d.tags || []);
-          $("#tg-list", b).innerHTML = (src.length ? `<h4 class="tg-h">출처 태그 <span class="muted small">${num(d.n_src)}개</span></h4><div class="tchips">${chips(src, "src")}</div>` : "")
-            + (tg.length ? `<h4 class="tg-h">원본 태그 (상품태그) <span class="muted small">${num(d.n_tags)}개${d.n_tags > (d.tags || []).length ? ` · 많은 것부터 ${num(d.tags.length)}개 — 위 칸에 쳐서 찾기` : ""}</span></h4><div class="tchips">${chips(tg, "")}</div>` : "")
-            || `<p class="muted">${q ? `'${esc(q)}' 태그가 목록에 없습니다 — Enter를 누르면 그 태그로 거릅니다.` : "이 스토어 복사본의 원본에 태그가 없습니다."}</p>`;
-          $$("[data-tag]", b).forEach((x) => x.addEventListener("click", () => pick(x.dataset.tag)));
-        };
-        paint("");
-        const qi = $("#tg-q", b);
-        onTyped(qi, (v) => paint(v.trim()), 120);
-        qi.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing && qi.value.trim()) pick(qi.value.trim()); });
-        setTimeout(() => qi.focus(), 50);
-      },
-      buttons: [{ label: "닫기" }, ...(this.f.tag ? [{ label: "태그 거르기 풀기", noConfirm: true, onClick: () => { this.f.tag = ""; this.page = 0; this.clearSel(); this.load(); } }] : [])],
-    });
-  },
 
   /* '대기·처리 중'을 종류별로 나눠 보기 (겹치지 않음): 누르면 그 복사본만 목록에 */
   paintWait() {
@@ -1449,10 +1437,8 @@ App.page("listings", {
     });
     onTyped($("#l-q"), (v) => { if (v.trim() === (this.f.q || "")) return; this.f.q = v.trim(); this.page = 0; this.clearSel(); this.load(); });
     $("#l-age").addEventListener("change", (e) => { this.f.age_days = e.target.value; this.page = 0; this.clearSel(); this.load(); });
-    $("#l-tag").addEventListener("click", (e) => {
-      if (e.target.closest("[data-untag]")) { this.f.tag = ""; this.page = 0; this.clearSel(); this.load(); return; }
-      this.tagPick();
-    });
+    $("#l-srctag").addEventListener("change", (e) => { this.f.src_tag = e.target.value; this.page = 0; this.clearSel(); this.load(); });
+    this.loadSrcTags();
     $("#l-rows").addEventListener("click", (e) => {
       if (e.target.closest("a")) return;   // 새 상품 ↗ · 원본 ↗ 는 새 창
       const rn = e.target.closest("[data-rename]");
