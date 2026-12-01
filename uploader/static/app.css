@@ -576,7 +576,7 @@ span.kw-chip { cursor: default; }
 .st-groups .drop-into { outline: 2px dashed var(--accent); outline-offset: 4px; border-radius: 12px; }
 /* 스토어 카드: 바탕색·위 띠 = 출고 형태 (해외 파랑 · 국내 초록 · 안 정함 흰색·회색 띠) */
 .st-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; min-height: 60px; }
-.sc { display: flex; flex-direction: column; gap: 9px; height: 652px; min-width: 0; padding: 12px 13px 13px; background: var(--panel); border: 1px solid var(--line);
+.sc { display: flex; flex-direction: column; gap: 9px; height: 686px; min-width: 0; padding: 12px 13px 13px; background: var(--panel); border: 1px solid var(--line);
   border-top: 5px solid #cfd5db; border-radius: 14px; box-shadow: var(--shadow); }
 .sc.r-o { background: #eaf1fc; border-top-color: #3b7be0; }
 .sc.r-d { background: #e8f6ee; border-top-color: #1f9d55; }
@@ -603,18 +603,24 @@ span.kw-chip { cursor: default; }
 .capsel .v { font-size: 20px; line-height: 1.3; font-weight: 800; letter-spacing: -.3px; display: flex; align-items: center; gap: 4px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .capsel.set .v { font-size: 17px; }
 .capsel svg { width: 15px; height: 15px; stroke-width: 2.6; }
-.cap .hd2 { display: flex; flex-direction: column; justify-content: center; gap: 4px; min-width: 0; }
-.cap .hd2 .a, .cap .hd2 .b { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
-.cap .hd2 .lbl { font-size: 13.5px; font-weight: 800; color: var(--text); white-space: nowrap; }
-.cap .hd2 .a b { font-size: 28px; line-height: 1; font-weight: 800; letter-spacing: -.6px; color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.cap .hd2 .a b.none { color: var(--muted); }
+.cap .hd3 { display: flex; flex-direction: column; justify-content: center; gap: 2px; min-width: 0; }
+.cap .hd3 .lbl { font-size: 13.5px; font-weight: 800; color: var(--text-2); white-space: nowrap; }
+.cap .hd3 .n { display: flex; align-items: baseline; gap: 5px; white-space: nowrap; min-width: 0; }
+.cap .hd3 .n b { font-size: 28px; line-height: 1; font-weight: 800; letter-spacing: -.6px; color: var(--text); font-variant-numeric: tabular-nums; }
+.cap .hd3 .n span { font-size: 14px; font-weight: 700; color: var(--text-2); font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; }
 .capbar { display: flex; height: 9px; border-radius: 9px; background: #fff; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .06); overflow: hidden; flex: none; }
 .capbar i { display: block; height: 100%; }
 .capbar.dash { background: repeating-linear-gradient(90deg, #d6dce2 0 8px, #fff 8px 13px); }
 .cb-now { background: #3d4a5c; }
 .cb-pend { background: #a9b6c6; }
-.cap .fm { font-size: 12.5px; color: var(--text-2); margin-top: -2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
-.cap .fm b { color: var(--text); }
+/* 남은 자리 줄 (두 줄 · 높이 고정): 여유 / ⚠ 거의 참 / 한도보다 많음(차분한 회색) / 한도 안 정함 */
+.cap .fm2 { height: 40px; display: flex; flex-direction: column; justify-content: center; gap: 1px; white-space: nowrap; min-width: 0; }
+.cap .fm2 .l1 { font-size: 14px; color: var(--text); display: flex; align-items: center; gap: 6px; min-width: 0; }
+.cap .fm2 .l1 b { font-size: 16px; font-variant-numeric: tabular-nums; }
+.cap .fm2 .l1 b.none { color: var(--muted); }
+.cap .fm2 .l2 { font-size: 12.5px; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.cap .fm2 .warnb { font-size: 12.5px; font-weight: 800; color: #fff; background: #2b3442; border-radius: 6px; padding: 0 7px; }
+.cap .fm2 .full { font-size: 13px; font-weight: 800; color: #fff; background: #334155; border-radius: 7px; padding: 2px 9px; overflow: hidden; text-overflow: ellipsis; }
 /* 자리 계산 (흰 칸) — 판매대기 줄이 있어도 없어도 높이 같음 */
 .cap .eq { height: 196px; display: flex; flex-direction: column; background: #fff; border: 1px solid rgba(0, 0, 0, .07); border-radius: 9px; padding: 4px 9px;
   font-size: 14px; line-height: 21px; color: var(--text); }
@@ -635,25 +641,17 @@ span.kw-chip { cursor: default; }
 .cap .eq .stop b { font-size: 13px; color: var(--text-2); }
 .cap .eq .in.warn { color: var(--err); font-weight: 700; white-space: normal; line-height: 14px; font-size: 11.5px; }
 .cap .eq .in.warn .t { overflow: visible; }
-/* 한도 초과: 카드 빨간 테두리, 큰 숫자 칸 빨강 (한도 칩 색은 그대로) */
-.sc.over { border-color: var(--err); border-top-color: var(--err); box-shadow: 0 0 0 2px var(--err), var(--shadow); }
-.cap.lv-over { border-color: var(--err); background: var(--err-soft); }
-.cap .hd2 .a.ov .lbl { color: var(--err); font-size: 15px; }
-.cap .hd2 .a.ov b { color: var(--err); font-size: 30px; }
-.cap .hd2 .a.ov b small { font-size: 15px; margin-left: 2px; font-weight: 800; }
-.cap.lv-over .fm { color: var(--text); font-size: 13px; font-weight: 600; }
-.cap.lv-over .fm b { color: var(--err); font-weight: 800; }
-.cap.lv-over .cb-now { background: var(--err); }
-.stbadge.over { background: var(--err); }
-/* 맨 위 알림: 한도를 넘은 스토어 */
-.st-alert { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 14px; border-radius: 12px; background: var(--err-soft); border: 2px solid var(--err); color: var(--text); }
-.st-alert > b { color: var(--err); font-size: 16px; margin-right: 4px; }
-.st-al { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--err); background: var(--panel); color: var(--text); border-radius: 99px; padding: 3px 12px 3px 4px; cursor: pointer; font-size: 13.5px; }
-.st-al:hover { background: var(--err); color: #fff; }
-.st-al .code { background: var(--err); color: #fff; border-radius: 99px; padding: 1px 8px; font-size: 12px; font-weight: 700; }
-.st-al b { color: var(--err); }
-.st-al:hover b, .st-al:hover .d { color: #fff; }
-.st-al .d { color: var(--text-2); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.stbadge.over { background: #334155; }
+/* 맨 위 알림: 한도보다 상품이 많은 스토어 (빨강 없이 차분한 회색) */
+.st-alert { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 16px; border-radius: 12px; background: #eef1f5; border: 1px solid #c9d1db;
+  border-left: 5px solid #334155; color: var(--text); }
+.st-alert > b { color: #1f2937; font-size: 15px; }
+.st-al { display: inline-flex; align-items: center; gap: 7px; border: 1px solid #c9d1db; background: #fff; color: var(--text); border-radius: 99px; padding: 3px 12px 3px 4px;
+  cursor: pointer; font-size: 13.5px; }
+.st-al:hover { border-color: #334155; }
+.st-al .code { background: #334155; color: #fff; border-color: #334155; border-radius: 99px; padding: 1px 8px; font-size: 12px; font-weight: 700; }
+.st-al .d { color: var(--muted); font-variant-numeric: tabular-nums; }
+.st-alert .sm { font-size: 13px; color: var(--text-2); flex-basis: 100%; }
 /* 상품 한도 고르기 (색 목록) */
 .capop { position: absolute; left: 0; top: 66px; width: min(300px, 100%); z-index: 30; background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
   box-shadow: 0 12px 32px rgba(16, 24, 40, .2); padding: 6px 8px 4px; }
@@ -736,21 +734,22 @@ textarea.memo-big { width: 100%; min-height: 55vh; resize: vertical; padding: 12
   .sc.r-o { background: rgba(59, 123, 224, .16); } .sc.r-d { background: rgba(31, 157, 85, .16); }
   .cap { background: color-mix(in srgb, var(--lc) 16%, var(--panel)); }
   .cap .eq, .capbar, .stbadge.ok { background: var(--panel); }
+  .st-alert, .st-al { background: var(--panel-2); border-color: var(--line); } .st-alert > b { color: var(--text); }
   .sc-memo textarea { background: var(--panel-2); border-color: var(--line); }
 }
 /* 화면 폭: 3개 (1200px 이상, 메뉴 칸 빼고) → 2개 → 1개 (휴대폰) */
 @media (max-width: 1365px) {
   .cap .top2 { grid-template-columns: 100px minmax(0, 1fr); gap: 8px; }
   .capsel .v { font-size: 18px; }
-  .cap .hd2 .a b { font-size: 24px; }
+  .cap .hd3 .n b { font-size: 24px; }
   .cap .eq { font-size: 13.5px; padding: 4px 8px; }
   .sc-acts .btn { font-size: 12.5px; }
 }
 @media (min-width: 1200px) and (max-width: 1299px) {
   .cap .top2 { grid-template-columns: 92px minmax(0, 1fr); }
   .capsel { padding: 3px 8px; } .capsel .v { font-size: 16px; }
-  .cap .hd2 .a b { font-size: 21px; } .cap .hd2 .lbl { font-size: 12.5px; }
-  .cap .fm { font-size: 11.5px; letter-spacing: -.2px; }
+  .cap .hd3 .n b { font-size: 21px; } .cap .hd3 .n span { font-size: 12.5px; } .cap .hd3 .lbl { font-size: 12.5px; }
+  .cap .fm2 .l2 { font-size: 11.5px; letter-spacing: -.2px; } .cap .fm2 .full { font-size: 12px; }
 }
 @media (max-width: 1199px) { .st-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 1100px) { .st-legend { margin-left: 0; } .st-statekey { justify-content: flex-start; } }

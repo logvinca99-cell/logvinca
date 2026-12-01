@@ -5,7 +5,7 @@ const ADDR_TYPE = { RELEASE: "출고지", REFUND_OR_EXCHANGE: "반품·교환지
 /* 위 거르기 칩: 전체 · 새로 올리기 불가 · 자리 거의 참 · 한도 안 정함 · 연결 확인 전 · 실패 있음 */
 const ST_FILTERS = [
   ["all", "전체", "", () => true],
-  ["over", "새로 올리기 불가", "#d23a3a", (s) => capState(s).k === "over"],
+  ["over", "새로 올리기 불가", "#334155", (s) => capState(s).k === "over"],
   ["near", "자리 거의 참", "#2b3442", (s) => capState(s).k === "near"],
   ["none", "한도 안 정함", "#7a8591", (s) => !s.cap_set],
   ["nocheck", "연결 확인 전", "#b26a00", (s) => !s.naver_count_at],
@@ -51,7 +51,7 @@ App.page("stores", {
       <div class="st-top"><div class="st-chips" id="s-chips" role="toolbar" aria-label="스토어 거르기"></div>
         <span class="st-legend"><span><i class="lg-o"></i>해외</span><span><i class="lg-d"></i>국내</span></span></div>
       <div class="st-statekey">남은 자리 표시: <span class="stbadge ok">남은 77%</span> 여유 · <span class="stbadge near">⚠ 거의 참 · 남은 6%</span> 10% 미만 ·
-        <span class="stbadge over">새로 올리기 불가</span> 한도가 낮아져 상품 수가 한도보다 많음 (올라간 상품은 그대로 유지)</div>
+        <span class="stbadge over">한도보다 n개 많음 · 새로 올리기 불가</span> 올라간 상품은 그대로 유지</div>
       <div id="s-alert"></div>
       <div id="s-groups" class="st-groups"></div>
     </div>`;
@@ -128,12 +128,13 @@ App.page("stores", {
     this.renderAlert();
   },
 
-  /* 맨 위 빨간 알림: 한도를 넘은 스토어 (누르면 그 카드로) */
+  /* 맨 위 알림 (차분한 회색): 한도보다 상품이 많은 스토어 (누르면 그 카드로) */
   renderAlert() {
     const over = this.rows.filter((s) => capState(s).k === "over");
-    $("#s-alert").innerHTML = over.length ? `<div class="st-alert" role="alert"><b>새로 올릴 수 없는 스토어 ${over.length}곳</b> <span class="d">(한도가 낮아져 지금 상품 수가 한도보다 많음 · 올라간 상품은 그대로 유지)</span>
-      ${over.map((s) => `<button type="button" class="st-al" data-goto="${s.id}"><span class="code">${esc(s.code)}</span>${esc(s.name)}
-        <b>한도보다 ${num(s.used - s.capacity)}개 많음</b><span class="d">(${num(s.used)} / 한도 ${num(s.capacity)})</span></button>`).join("")}</div>` : "";
+    $("#s-alert").innerHTML = over.length ? `<div class="st-alert" role="alert"><b>새로 올릴 수 없는 스토어 ${over.length}곳</b>
+      ${over.map((s) => `<button type="button" class="st-al" data-goto="${s.id}" title="누르면 그 스토어 카드로"><span class="code">${esc(s.code)}</span>${esc(s.name)} · 한도보다 ${num(s.used - s.capacity)}개 많음
+        <span class="d">(올라간 상품 ${num(s.on_naver)} / 한도 ${num(s.capacity)})</span></button>`).join("")}
+      <span class="sm">네이버가 한도를 낮춰도 지금 올라간 상품은 그대로 유지돼요. 한도 아래로 내려갈 때까지 새로 올리기·내리고 다시 올리기만 안 됩니다.</span></div>` : "";
     $$("#s-alert [data-goto]").forEach((b) => b.addEventListener("click", () => {
       let c = $(`.sc[data-store="${b.dataset.goto}"]`);
       if (!c) { this.filter = "all"; this.closed.clear(); this.saveClosed(); this.render(); c = $(`.sc[data-store="${b.dataset.goto}"]`); }
@@ -159,8 +160,7 @@ App.page("stores", {
     const qu = s.quota_until && s.quota_until * 1000 > Date.now();
     const home = storeHome(s.store_url);
     const busy = this.testing(s.id);
-    const over = capState(s).k === "over";
-    return `<article class="sc ${reg} ${s.enabled ? "" : "off"} ${over ? "over" : ""}" data-store="${s.id}" data-drag="store">
+    return `<article class="sc ${reg} ${s.enabled ? "" : "off"}" data-store="${s.id}" data-drag="store">
       <header class="sc-head"><span class="grip" title="꾹 눌러 끌면 순서를 바꾸거나 다른 사업자로 옮깁니다">⠿</span><span class="code">${esc(s.code)}</span>
         <b class="nm" title="${esc(s.name)}">${esc(s.name)}</b>${s.enabled ? "" : '<span class="flag">사용 안 함</span>'}${s.auto_paused ? '<span class="flag pause" title="이 스토어 자동 작업 멈춤 — 업스타가 이 스토어로는 아무것도 보내지 않음 (남은 건은 대기)">⏸ 멈춤</span>' : ""}${s.has_keys ? "" : '<span class="flag warn">키 없음</span>'}
         <span class="rp" title="지금 이 스토어 출고 형태 (표시만, 누른 것을 다시 누르면 지움)">${Object.entries(REGION).map(([k, l]) =>
@@ -307,21 +307,20 @@ App.page("stores", {
     const offTxt = off.join(" · ").replace(/<[^>]+>/g, "");
     const st = capState(s), left = s.capacity - s.used;
     const sign = (n) => (n < 0 ? `−${num(-n)}` : num(n));
-    const over = st.k === "over";
-    const hd = !s.cap_set
-      ? `<div class="a"><span class="lbl">남은 자리</span><b class="none">—</b></div><div class="b"><span class="stbadge ok">한도 안 정함</span></div>`
+    const over = st.k === "over", near = st.k === "near";
+    const sub = !s.cap_set
+      ? `<div class="l1">남은 자리 <b class="none">—</b></div><div class="l2">한도를 정하면 남은 자리를 계산해 드려요</div>`
       : over
-      ? `<div class="a ov"><span class="lbl">올라간 상품</span><b>${num(s.used)}</b></div>
-         <div class="b"><span class="stbadge over">새로 올리기 불가</span></div>`
-      : `<div class="a"><span class="lbl">남은 자리</span><b>${num(left)}</b></div><div class="b">${capBadge(s)}</div>`;
+      ? `<div class="l1"><span class="full">한도보다 ${num(-left)}개 많음 · 새로 올리기 불가</span></div><div class="l2">지금 상품은 그대로 유지 (내리지 않아도 됨)</div>`
+      : `<div class="l1">${near ? '<span class="warnb">⚠ 거의 참</span>' : ""}남은 자리 <b>${sign(left)}</b>${near ? "" : capBadge(s)}</div>
+         <div class="l2">= 한도 ${num(s.capacity)} − 사용 ${num(s.used)} (올릴 예정 포함)</div>`;
     return `<section class="cap lv-${st.k}" style="${capVars(s.capacity)}">
       <div class="top2"><button type="button" class="capsel ${s.cap_set ? "" : "set"}" data-act="cap" data-id="${s.id}" aria-haspopup="listbox" title="상품 한도 고르기">
           <span class="k">상품 한도</span><span class="v">${s.cap_set ? num(s.capacity) : "＋ 정하기"}<svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></span></button>
-        <div class="hd2">${hd}</div></div>
+        <div class="hd3" title="올라간 상품 = 지금 쓰는 자리 (네이버): 판매 중 + 판매대기 + 품절 (고구마 포함)"><span class="lbl">올라간 상품</span>
+          <div class="n"><b>${num(s.on_naver)}</b><span>/ ${s.cap_set ? num(s.capacity) : "안 정함"}</span></div></div></div>
       ${capBar(s)}
-      <div class="fm">${!s.cap_set ? "한도를 정하면 남은 자리를 계산해 드려요"
-        : over ? `한도 <b>${num(s.capacity)}</b>보다 <b>${num(-left)}개</b> 많음${s.n_pending ? ` (올릴 예정 ${num(s.n_pending)} 포함)` : ""} · 지금 상품은 그대로 유지`
-        : `남은 자리 = 한도 ${num(s.capacity)} − 사용 ${num(s.used)} = <b>${sign(left)}</b>`}</div>
+      <div class="fm2">${sub}</div>
       <div class="eq">${lines.join("")}<div class="stop" title="${esc(offTxt)} (한도에 안 들어감)">${off.join(" · ")} (한도에 안 들어감)</div></div>
     </section>`;
   },
