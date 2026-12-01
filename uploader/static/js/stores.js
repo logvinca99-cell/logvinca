@@ -542,7 +542,7 @@ App.page("stores", {
     let t;
     try { t = await App.api(`/api/stores/${s.id}/template`); } catch (e) { return App.toast(e.message, true); }
     const cfg = App.state.settings;
-    const imgs = (part) => `<div class="tpl-imgs">${t[part].map((f) => `<figure><img src="/api/stores/${s.id}/template/image/${encodeURIComponent(f)}" alt="">
+    const imgs = (part) => `<div class="tpl-imgs">${t[part].map((f, i) => `<figure><img src="/api/stores/${s.id}/template/image/${encodeURIComponent(f)}" alt="" data-zoom="${part}" data-i="${i}" title="눌러서 크게 보기"><span class="tpl-no">${i + 1}</span>
         <button type="button" data-del="${esc(f)}" title="지우기">✕</button></figure>`).join("") || '<span class="muted small">이미지 없음</span>'}</div>
       <label class="btn sm"><input type="file" data-up="${part}" accept=".jpg,.jpeg,.png,.gif,.webp" multiple hidden>이미지 추가</label>
       <p class="muted small" style="margin:4px 0 0">권장: <b>가로 1000px</b>, 장당 <b>세로 2000px 이하</b>·<b>300~500KB</b> (사진은 JPG 80~85%, 글자 위주는 PNG). 긴 배너는 여러 장으로 나누면 휴대폰에서 위부터 빨리 뜹니다. 상단+하단 합쳐 1~2MB 안쪽 — 모든 상품 상세에 붙습니다.</p>`;
@@ -785,7 +785,9 @@ App.page("stores", {
       if (!inp) return;
       const keep = this._tplSnap(body);
       const advice = [];
-      for (const f of inp.files) {
+      // 여러 장을 한 번에 골라도 파일 이름의 숫자 순서대로 (예: 상단_1, 상단_2, … 상단_10) — 올린 순서 = 상세에 붙는 순서
+      const files = [...inp.files].sort((a, b) => a.name.localeCompare(b.name, "ko", { numeric: true, sensitivity: "base" }));
+      for (const f of files) {
         const fd = new FormData(); fd.append("file", f); fd.append("part", inp.dataset.up);
         try {
           const r = await App.api(`/api/stores/${s.id}/template/image`, { method: "POST", body: fd });
@@ -797,6 +799,34 @@ App.page("stores", {
       this._tplRestore(keep);
     });
     body.addEventListener("click", async (e) => {
+      const z = e.target.closest("[data-zoom]");
+      if (z) {   // 상단·하단 이미지 크게 보기 (같은 칸 이미지를 순서대로 넘겨 볼 수 있음)
+        const part = z.dataset.zoom, list = t[part] || [];
+        let i = +z.dataset.i;
+        const ov = document.createElement("div");
+        ov.className = "tpl-zoom";
+        const paint = () => {
+          ov.innerHTML = `<div class="iz-bar"><b>${part === "top" ? "상세 상단" : "상세 하단"} ${i + 1} / ${list.length}</b><span class="muted">${esc(list[i].replace(/^(top|bottom)_\d+_/, ""))}</span>
+            <span class="iz-btns">${list.length > 1 ? '<button type="button" class="btn sm" data-iz="-1">◀ 이전</button><button type="button" class="btn sm" data-iz="1">다음 ▶</button>' : ""}
+            <button type="button" class="btn sm" data-iz="x">닫기 ✕</button></span></div>
+            <div class="iz-img"><img src="/api/stores/${s.id}/template/image/${encodeURIComponent(list[i])}" alt=""></div>`;
+        };
+        const close = () => { ov.remove(); document.removeEventListener("keydown", key, true); };
+        const go = (d) => { i = (i + d + list.length) % list.length; paint(); };
+        const key = (ev) => {
+          if (ev.key === "Escape") { ev.stopPropagation(); close(); }
+          else if (ev.key === "ArrowRight") go(1); else if (ev.key === "ArrowLeft") go(-1);
+        };
+        ov.addEventListener("click", (ev) => {
+          const b = ev.target.closest("[data-iz]");
+          if (b) { if (b.dataset.iz === "x") close(); else go(+b.dataset.iz); return; }
+          if (!ev.target.closest(".iz-img img") && !ev.target.closest(".iz-bar")) close();   // 바깥을 누르면 닫힘
+        });
+        document.addEventListener("keydown", key, true);
+        paint();
+        document.body.appendChild(ov);
+        return;
+      }
       const d = e.target.closest("[data-del]");
       if (!d) return;
       const keep = this._tplSnap(body);

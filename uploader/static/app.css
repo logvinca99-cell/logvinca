@@ -521,6 +521,16 @@ span.kw-chip { cursor: default; }
 .tpl-imgs { display: flex; gap: 8px; flex-wrap: wrap; }
 .tpl-imgs figure { margin: 0; position: relative; width: 120px; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--panel-2); }
 .tpl-imgs img { width: 100%; height: 90px; object-fit: cover; display: block; }
+.tpl-imgs img { cursor: zoom-in; }
+.tpl-imgs .tpl-no { position: absolute; left: 4px; top: 4px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 99px; background: rgba(0, 0, 0, .6); color: #fff; font-size: 12px; font-weight: 700; line-height: 20px; text-align: center; }
+/* 상단·하단 이미지 크게 보기 */
+.tpl-zoom { position: fixed; inset: 0; z-index: 4000; background: rgba(0, 0, 0, .78); display: flex; flex-direction: column; }
+.tpl-zoom .iz-bar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 10px 16px; background: var(--panel); color: var(--text); }
+.tpl-zoom .iz-bar .muted { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 40vw; }
+.tpl-zoom .iz-btns { margin-left: auto; display: flex; gap: 6px; }
+.tpl-zoom .iz-img { flex: 1; overflow: auto; display: flex; justify-content: center; align-items: flex-start; padding: 16px; }
+.tpl-zoom .iz-img img { max-width: min(1000px, 100%); height: auto; background: #fff; box-shadow: 0 8px 30px rgba(0, 0, 0, .4); }
+
 .tpl-imgs button { position: absolute; top: 4px; right: 4px; border: 0; border-radius: 99px; width: 22px; height: 22px; background: rgba(0, 0, 0, .55); color: #fff; cursor: pointer; }
 .tpl-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 @media (max-width: 900px) { .tpl-grid { grid-template-columns: 1fr; } }
