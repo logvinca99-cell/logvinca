@@ -1436,3 +1436,8 @@ h2, .sec-title { font-size: var(--h2); font-weight: 700; letter-spacing: -.01em;
 .bf-tbl .bf-arrow { color: var(--muted); padding: 0 4px; }
 .bf-tbl mark { background: var(--err-soft); color: var(--err); padding: 0 2px; border-radius: 3px; }
 .bf-new { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 8px; }
+
+/* 서버 응답 없음 알림 (core.js showNoReply) */
+.no-reply{position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:3000;max-width:min(760px,calc(100vw - 32px));
+  background:#7f1d1d;color:#fff;padding:10px 16px;border-radius:10px;font-weight:600;font-size:14px;box-shadow:0 6px 24px rgba(0,0,0,.25);text-align:center}
+body.srv-noreply .task-box, body.srv-noreply .side-prog{opacity:.55}

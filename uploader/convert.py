@@ -561,7 +561,9 @@ def strip_trackers(html):
 
 
 # 2) 상세 공백 정리 — 사진 사이 빈 줄(빈 문단·보이지 않는 글자 하나만 든 문단·줄바꿈)과 사진 아래 틈을 없앤다
-_INVIS = "(?:\\s|&nbsp;|&#160;|&#8203;|&#x200b;|\u200b|\u00a0|\ufeff)"
+# 보이지 않는 글자 하나 — 갈래가 서로 겹치지 않게 (\s가 \u00a0도 잡으므로 따로 두면 \u00a0 줄이 길 때 경우의 수가 2^n으로 늘어
+# 정규식이 끝나지 않고 서버 전체가 멈춤 — 2026-12 '&nbsp;' 35개 든 상세에서 실제로 멈춤)
+_INVIS = "(?:[\\s\u200b\ufeff]|&(?:nbsp|#160|#8203|#x200b);)"
 _EMPTY_INLINE = rf"(?:<(?:span|b|strong|i|em|font|u)\b[^>]*>{_INVIS}*</(?:span|b|strong|i|em|font|u)>)"
 _EMPTY_P = re.compile(rf"<p\b[^>]*>(?:{_INVIS}|<br\s*/?>|{_EMPTY_INLINE})*</p>", re.I)
 _EMPTY_BOX = re.compile(rf"<(div|span|a|section|center)\b[^>]*>{_INVIS}*</\1>", re.I)
@@ -601,13 +603,48 @@ def tighten(html):
         if prev_img and next_img:
             return ""
         return SPACER if _GAP in m.group(0) else m.group(0)
-    html = re.sub(rf"(?:{re.escape(_GAP)}|<br\s*/?>|\s)*{re.escape(_GAP)}(?:{re.escape(_GAP)}|<br\s*/?>|\s)*", run, html)
+    html = _sub_gap_runs(html, run)
     html = html.replace(_GAP, "")
     html = _BR_NEAR_IMG.sub(lambda m: m.group(1) or "", html)
     return _IMG_TAG.sub(lambda m: _img_block(m.group(0)), html)
 
 
 _GAP = "\u0000GAP\u0000"   # 빈 문단 자리 표시 (tighten 안에서만)
+_GAP_RUN = re.compile(rf"{re.escape(_GAP)}(?:{re.escape(_GAP)}|<br\s*/?>|\s)*")
+_BR_OR_SPACE_END = re.compile(r"(?:<br\s*/?>|\s)\Z", re.I)
+
+
+class _Run:
+    """re.Match 비슷한 것 (tighten의 run 콜백용): start·end·group(0)."""
+    def __init__(self, text, s, e):
+        self._t, self._s, self._e = text, s, e
+
+    def start(self):
+        return self._s
+
+    def end(self):
+        return self._e
+
+    def group(self, i=0):
+        return self._t[self._s:self._e]
+
+
+def _sub_gap_runs(html, fn):
+    """'빈 줄 묶음'(표시 앞뒤의 줄바꿈·공백까지) 하나하나를 fn 결과로 바꿈 — 한 번 훑기(선형).
+    (예전 정규식 (…)*표시(…)* 는 긴 공백 줄에서 느려져 서버를 멈추게 할 수 있었음)"""
+    out, last = [], 0
+    for m in _GAP_RUN.finditer(html):
+        s = m.start()
+        while s > last:   # 앞쪽 줄바꿈·공백도 같은 묶음으로 (앞 묶음 끝을 넘지 않게)
+            k = _BR_OR_SPACE_END.search(html, max(last, s - 16), s)
+            if not k:
+                break
+            s = k.start()
+        out.append(html[last:s])
+        out.append(fn(_Run(html, s, m.end())))
+        last = m.end()
+    out.append(html[last:])
+    return "".join(out)
 
 
 # 3) 스마트에디터 표(table)로 만든 옵션표 → 옵션 사진 묶음(grid)으로 바꿔 두면 아래 _layout이 옵션표 그림으로 바꾼다
@@ -1021,8 +1058,20 @@ def _pull_media(html):
 
 def _trim_blank(html):
     """앞뒤 빈 줄(<p><br></p>·빈 문단) 정리."""
-    blank = r"(?:\s|<p>\s*(?:<br\s*/?>|&nbsp;)?\s*</p>)*"
-    return re.sub(r"^" + blank, "", re.sub(blank + r"$", "", html))
+    one = re.compile(r"\s+|<p>\s*(?:<br\s*/?>|&nbsp;)?\s*</p>")
+    tail = re.compile(r"(?:\s+|<p>\s*(?:<br\s*/?>|&nbsp;)?\s*</p>)\Z")
+    while True:   # 앞쪽
+        m = one.match(html)
+        if not m or not m.group(0):
+            break
+        html = html[m.end():]
+    while True:   # 뒤쪽 (끝 200자 안에서만 찾음 — 긴 상세에서도 빠르게)
+        cut = max(0, len(html) - 200)
+        m = tail.search(html, cut)
+        if not m or not m.group(0):
+            break
+        html = html[:m.start()]
+    return html
 
 
 def _reorder_top(html, opts):

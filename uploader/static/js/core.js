@@ -1001,8 +1001,33 @@ const App = {
   async pollState() {
     clearTimeout(this._stateT);
     if (document.hidden) { this._stateT = setTimeout(() => this.pollState(), 3000); return; }
-    try { await this.refreshState(); } catch (e) { /* 무시 */ }
+    // 서버가 답하지 않으면 기다리다 멈추지 않고 '서버 응답 없음'을 띄움 (진행 숫자가 멈춘 것과 구분되게)
+    const res = await Promise.race([
+      // 앞 요청이 아직 답을 기다리는 중이면 새로 보내지 않고 그것을 기다림 (멈춘 서버에 요청이 쌓이지 않게)
+      (this._stateP ||= this.refreshState().then(() => "ok", () => "err").finally(() => { this._stateP = null; })),
+      new Promise((ok) => setTimeout(() => ok("slow"), 8000)),
+    ]);
+    if (res === "ok") this._stateOkAt = Date.now();
+    this.showNoReply();
     this._stateT = setTimeout(() => this.pollState(), this._tasksRunning ? 1200 : 5000);
+  },
+
+  /* 업스타 서버가 10초 넘게 답하지 않으면 화면 위에 알림 (답이 오면 바로 사라짐) */
+  showNoReply() {
+    let el = document.getElementById("no-reply");
+    const since = this._stateOkAt ? Math.round((Date.now() - this._stateOkAt) / 1000) : 0;
+    if (since < 10) { if (el) el.hidden = true; document.body.classList.remove("srv-noreply"); return; }
+    if (!el) {
+      el = document.createElement("div");
+      el.id = "no-reply";
+      el.className = "no-reply";
+      document.body.appendChild(el);
+    }
+    el.hidden = false;
+    el.textContent = `업스타 서버 응답 없음 (${since}초째) — 진행 숫자가 멈춰 보이는 것은 화면이 새 정보를 못 받아서입니다. 업스타 검은 창이 켜져 있는지 확인하세요.`;
+    document.body.classList.add("srv-noreply");
+    clearTimeout(this._noReplyT);
+    this._noReplyT = setTimeout(() => this.showNoReply(), 1000);
   },
 
   // ── 서랍 (오른쪽 상세)
