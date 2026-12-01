@@ -43,7 +43,6 @@ OPTION_KEYS = [
 COMBO_KEYS = ["optionName1", "optionName2", "optionName3", "optionName4",
               "stockQuantity", "price", "sellerManagerCode", "usable"]
 STOCK = 1000  # 상품 재고수와 옵션 재고수에 넣는 고정 값
-QUOTA_WAIT = 600  # 시간당 호출 한도에 걸렸을 때 쉬는 시간(초)
 EXCEL_MAX = 32767
 ILLEGAL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")
 
@@ -55,23 +54,52 @@ class Client:
         self.interval, self.last = interval, 0.0
         self.http = requests.Session()
 
-    def _auth(self):
+    def _auth(self, force=False):
+        """토큰은 파일에 남겨 만료 전까지 재사용한다. 401일 때만(force) 새로 받는다."""
+        f = CACHE / "_token.json"
+        if not force and f.exists():
+            t = json.loads(f.read_text(encoding="utf-8"))
+            if t.get("client_id") == self.id and t.get("expires", 0) > time.time():
+                self.token, self.expires = t["access_token"], t["expires"]
+                return
+        # 네이버 표준 규격: 파라미터는 전부 본문(x-www-form-urlencoded), URL에는 아무것도 붙이지 않는다.
+        # type=SELF 이므로 account_id는 넣지 않는다.
         ts = str(int(time.time() * 1000))
         sign = bcrypt.hashpw(f"{self.id}_{ts}".encode(), self.secret.encode())
-        r = self.http.post(f"{API}/v1/oauth2/token", timeout=30, data={
-            "client_id": self.id, "timestamp": ts, "grant_type": "client_credentials",
-            "client_secret_sign": base64.b64encode(sign).decode(), "type": "SELF",
-        })
+        r = self.http.post(
+            f"{API}/v1/oauth2/token", timeout=30,
+            headers={"Content-Type": "application/x-www-form-urlencoded"},
+            data={"client_id": self.id, "timestamp": ts,
+                  "client_secret_sign": base64.b64encode(sign).decode(),
+                  "grant_type": "client_credentials", "type": "SELF"})
         if r.status_code != 200:
+            self._quota(r)
             raise SystemExit(
                 f"인증 실패({r.status_code}): {r.text[:300]}\n"
                 "→ 애플리케이션 ID/시크릿과, 커머스API센터에 등록한 'API 호출 IP'를 확인하세요.")
         d = r.json()
         self.token = d["access_token"]
         self.expires = time.time() + int(d.get("expires_in", 3600)) - 120
+        f.write_text(json.dumps({"client_id": self.id, "access_token": self.token,
+                                 "expires": self.expires}), encoding="utf-8")
+        print("  토큰 발급 요청 1건 (표준 규격: 본문 form-urlencoded, type=SELF)")
+
+    def _quota(self, r):
+        """GW.QUOTA_LIMIT이면 한도 정보를 보여주고 끝낸다. 자동 재시도는 하지 않는다."""
+        if "QUOTA_LIMIT" not in r.text:
+            return
+        h = {k: r.headers.get(f"gncp-gw-quota-{k}", "?") for k in ("period", "limit", "remaining")}
+        msg = (f"\n네이버가 호출 한도 초과(GW.QUOTA_LIMIT)로 거절했습니다.\n"
+               f"  한도 단위: {h['period']} / 한도: {h['limit']} / 남은 횟수: {h['remaining']}\n")
+        if h["period"].upper() in ("HOURS", "HOUR", "?"):
+            msg += ("  이 애플리케이션이 '토큰 발급 규격 미준수'로 호출량이 제한된 상태일 수 있습니다.\n"
+                    "  (같은 애플리케이션 키를 쓰는 다른 프로그램의 토큰 요청이 원인일 수 있음)\n"
+                    "  기다렸다 다시 실행해도 풀리지 않으니 반복 실행하지 마세요.\n")
+        msg += "지금까지 받은 것은 저장되어 있어, 나중에 다시 실행하면 이어서 받습니다."
+        raise SystemExit(msg)
 
     def call(self, method, path, **kw):
-        last, attempt = "", 0
+        last, attempt, reissued = "", 0, False
         while attempt < 8:
             if not self.token or time.time() > self.expires:
                 self._auth()
@@ -91,20 +119,15 @@ class Client:
             if r.status_code == 200:
                 return r.json()
             last = f"{r.status_code}: {r.text[:300]}"
-            if "QUOTA_LIMIT" in r.text:
-                # 시간당 호출 한도. 재시도할수록 한도만 더 쓰므로 길게 쉰다. 횟수 제한 없이 기다린다.
-                print(f"  {time.strftime('%H:%M')} 네이버 시간당 호출 한도를 다 썼습니다. "
-                      f"{QUOTA_WAIT // 60}분 뒤 자동으로 이어갑니다. (창을 닫지 마세요)")
-                time.sleep(QUOTA_WAIT)
+            self._quota(r)
+            if r.status_code == 401 and not reissued:
+                reissued = True  # 토큰 재발급은 호출당 한 번만
+                self._auth(force=True)
                 continue
-            if r.status_code == 401 or r.status_code == 429 or r.status_code >= 500:
+            if r.status_code == 429 or r.status_code >= 500:
                 attempt += 1
                 print(f"  {path} → {last} — 재시도 {attempt}/8")
-                if r.status_code == 401:
-                    self.token = None
-                    time.sleep(1)
-                else:
-                    time.sleep(min(60, 3 * attempt))
+                time.sleep(min(60, 3 * attempt))
                 continue
             raise RuntimeError(f"{method} {path} → {last}")
         raise RuntimeError(f"{method} {path}: 8번 시도했지만 실패했습니다. 마지막 응답 → {last}")
@@ -320,8 +343,8 @@ def main():
     a = p.parse_args()
 
     s = load_settings()
-    api = Client(s["client_id"], s["client_secret"])
     CACHE.mkdir(exist_ok=True)
+    api = Client(s["client_id"], s["client_secret"])
 
     print("1/3 상품 목록 조회")
     products = list_products(api, a.status, a.limit, a.refresh)
