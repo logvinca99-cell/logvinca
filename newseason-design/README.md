@@ -24,3 +24,5 @@
 - 상단 `src/ns5_top.html`: 초록 바탕 거대한 "뉴시즌" + 검정 띠 "배송기간 약 2주"
 - 하단 `src/ns5_bottom.html`: 숫자로 보는 안내, 질문 많은 순, 초록·흰·검정 블록 번갈아 (2주 / 7일 O·X / 발주 전까지 신호 / 옵션명이 정답 / 1m·150·20 / 전화 대신 문자로 / 개인정보)
 - `node render_page3.js` → `output/newseason3_top.png`, `output/newseason3_bottom_01~06.png`
+- 스토어 꾸미기 3차: `src/s5.html` + `src/s5.css` → `node render_store3.js` → `output/store3/`, 워터마크 `output/newseason3_watermark.png`
+  - 배너마다 주인공 글자·바탕을 다르게: 뉴시즌(초록) / 3,000원(검정) / 숫자 3칸(회색) / 리뷰왕(초록) / 전화 대신 문자로(검정)

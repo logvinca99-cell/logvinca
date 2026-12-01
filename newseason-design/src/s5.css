@@ -1,0 +1,16 @@
+@import url("ns4.css");
+body{color:#0B0B0B}
+.G{background:#1FCB5F}.K{background:#0B0B0B;color:#fff}.W{background:#F5F6F4}
+.lbl{position:absolute;font-family:"Syne";font-weight:800;letter-spacing:.14em;line-height:1.35;z-index:5}
+.c{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;z-index:5}
+.gs{line-height:.9;letter-spacing:-.01em}
+.gk{color:#1FCB5F}
+.strip{position:absolute;left:0;right:0;bottom:0;display:flex;align-items:center;justify-content:center;gap:18px;z-index:6;font-weight:900;letter-spacing:-.02em}
+.K .strip{background:#1FCB5F;color:#0B0B0B}.G .strip{background:#0B0B0B;color:#fff}.W .strip{background:#0B0B0B;color:#fff}
+.strip .sub{font-weight:700;opacity:.75}
+.trio{display:grid;grid-template-columns:repeat(3,1fr);border-top:4px solid #0B0B0B;border-bottom:4px solid #0B0B0B}
+.trio>div{text-align:center}.trio>div+div{border-left:4px solid #0B0B0B}
+.trio b{display:block;font-family:"Gasoek One";line-height:1}
+.trio span{display:block;font-weight:800}
+.chipk{display:inline-block;background:#0B0B0B;color:#fff;font-weight:900;padding:.15em .6em}
+.chipk em{font-style:normal;color:#1FCB5F}
