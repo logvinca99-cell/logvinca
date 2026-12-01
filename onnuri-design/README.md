@@ -36,3 +36,9 @@
 | `store_content_main_mobile_750x1200.png` / `_pc_2880x960.png` | 이벤트 메인 배너 | 750 × 1200 / 2880 × 960 | 차콜 + 흰 |
 
 전달용: `onnuri_store_files.zip`(스토어 이미지 + 지침), `onnuri_store_kit.zip`(+ 업스타용), `GUIDE_넣는곳_지침.txt`
+
+## 국내 버전 하단 (해외 내용 제거, 디자인 동일)
+- `src/bottom_kr.html` → `node render.js bottom_kr` → `output/onnuri_kr_bottom_01~05.png`
+- 빠진 것: 개인통관고유부호 발급 안내 섹션, 관부가세($200/$150) 칸, 해외·현지·국제·세관 통관 단계/문구, 구매대행·수입식품 법적 고지
+- 배송 단계: 주문·결제 → 발주 → 검수 → 포장 → 출고 → 도착, 배송기간 약 2주
+- 원본(해외 버전) `src/bottom.html` / `output/onnuri_bottom_01~08.png`은 그대로 보관
