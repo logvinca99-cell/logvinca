@@ -1224,6 +1224,12 @@ body.eye-open .tasks { display: none; }
 
 /* 상세 정리: 상하단 자리 모아 보기 · 내 템플릿 이미지 */
 .cl-img.tpl { opacity: .55; border-style: dashed; }
+/* 이미 지우기로 한 이미지 (넣을 때 기억한 배너를 자동으로 뺌 — 보기만): 연한 그림·회색 점선, 고르기 없음 */
+.cl-auto { margin-top: 12px; }
+.cl-auto > summary { cursor: pointer; font-weight: 600; font-size: 13px; color: var(--text-2); }
+.cl-img.auto { border: 1px dashed #9aa5b1; background: var(--panel-2); color: var(--text-2); }
+.cl-img.auto > img { opacity: .5; filter: grayscale(.4); }
+.cl-img.auto .cl-auto-why { display: block; margin-top: 4px; padding-top: 4px; border-top: 1px dashed var(--line); color: var(--text-2); line-height: 1.4; }
 .cl-edges { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; max-height: 70vh; overflow-y: auto; }
 .cl-edge-row { display: flex; align-items: center; gap: 6px; padding: 4px 6px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); min-width: 0; flex-wrap: wrap; }
 .cl-edge-no { font-size: 12px; min-width: 52px; }

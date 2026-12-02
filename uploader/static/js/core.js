@@ -512,10 +512,16 @@ const App = {
     return out;
   },
 
+  /* 넣을 때 기억한 배너를 뺀 것: ' · 기억한 배너 뺌: 상단 배너 9,858개 상품 · 하단 배너 9,813개 상품' */
+  ruleHitsTxt(r) {
+    const h = r?.rule_hits || [];
+    return h.length ? " · 기억한 배너 뺌: " + h.map((x) => `${x.label} ${num(x.items)}개 상품${x.n_urls > 1 ? `(주소 ${num(x.n_urls)}개)` : ""}`).join(" · ") : "";
+  },
+
   taskMsg(t) {
     const r = t.result || {};
     const msg = {
-      import: () => `원본 넣기 끝: 새로 ${num(r.added)}개 · 오류 ${num(r.invalid)}개` + (r.dup ? ` · 상품명 중복이라 안 넣음 ${num(r.dup)}개 (덮어쓰지 않음)` : "") + (r.img_skipped ? ` · 대표 이미지 겹쳐서 버림 ${num(r.img_skipped)}개` : ""),
+      import: () => `원본 넣기 끝: 새로 ${num(r.added)}개 · 오류 ${num(r.invalid)}개` + (r.dup ? ` · 상품명 중복이라 안 넣음 ${num(r.dup)}개 (덮어쓰지 않음)` : "") + (r.img_skipped ? ` · 대표 이미지 겹쳐서 버림 ${num(r.img_skipped)}개` : "") + this.ruleHitsTxt(r),
       names: () => r.not_found !== undefined
         ? `상품명 가져오기 끝: 새 상품명 ${num(r.added)}개 · 다른 상품명과 중복 ${num(r.dup)}개 · 원본 못 찾음 ${num(r.not_found)}줄`
           + (r.rejected ? ` · 반복·금지 단어로 버림 ${num(r.rejected)}개 (예: ${r.rejected_examples?.[0] || ""})` : "")
@@ -548,10 +554,10 @@ const App = {
         + (r.named ? ` · 후보상품명 바로 붙음 ${num(r.named)}건` : "")
         + (r.created - (r.named || 0) > 0 ? " · 나머지는 복사본 화면 '상품명 변경 필요'에서 상품명을 바꾼 뒤 올리세요" : ""),
       clean_import: () => `엑셀 올리기 끝: ${num(r.total)}개 → 정리함 · 가격 한 칸으로 ${num(r.price)}개 · 상품코드 비움 ${num(r.code)}개` + (r.dup ? ` · 상품명 중복이라 안 넣음 ${num(r.dup)}개` : "") + (r.img_skipped ? ` · 대표 이미지 겹쳐서 버림 ${num(r.img_skipped)}개` : "") + (r.trackers ? ` · 숨은 추적 그림 뺌 ${num(r.trackers)}개` : "")
-        + (r.rule_imgs ? ` · 기억한 공통 이미지 뺌 ${num(r.rule_imgs)}장` : "") + " · 상세 정리 화면에서 이어서",
+        + (r.rule_imgs ? ` · 기억한 공통 이미지 뺌 ${num(r.rule_imgs)}장` : "") + this.ruleHitsTxt(r) + " · 상세 정리 화면에서 이어서",
       clean_chem: () => `생활화학 판정 끝: 인증 대상 카테고리 상품 ${num(r.target)}개 · 물건 ${num(r.tool)} · 화학제품 ${num(r.chemical)} · 애매 ${num(r.unclear)}`
         + (r.chemical + r.unclear ? " (보류 목록에서 검수)" : "") + (r.error ? ` · ${r.error}` : ""),
-      clean_from: () => `상세 정리로 보내기 끝: 원본 ${num(r.total)}개 → 묶음 #${r.batch_id}` + (r.moved ? ` · 다른 진행 중 묶음에서 옮겨 옴 ${num(r.moved)}개` : ""),
+      clean_from: () => `상세 정리로 보내기 끝: 원본 ${num(r.total)}개 → 묶음 #${r.batch_id}` + (r.moved ? ` · 다른 진행 중 묶음에서 옮겨 옴 ${num(r.moved)}개` : "") + this.ruleHitsTxt(r),
       clean_video: () => `동영상 다시 확인 끝: ${num(r.checked)}개 확인 (상세 정리 '동영상 확인'에서 결과)`,
       clean_send: () => `원본 상품으로 넣기 끝: 새 원본 ${num(r.added)}개` + (r.dup ? ` · 상품명 중복이라 안 넣음 ${num(r.dup)}개 (정리함에 남음)` : "")
         + (r.invalid ? ` · 검사 오류 ${num(r.invalid)}개 (원본 상품 화면에서 확인)` : "") + " · 이어서 상품명 변경 → 복사",
@@ -895,7 +901,7 @@ const App = {
           setTimeout(() => this.taskModal(r.task, {
             title: `${ready ? "상품명 완성 상품 넣기" : "수집 상품 넣기"} → 상세 정리`,
             doneText: (t) => `상세 정리 묶음 #${t.result.batch_id}를 만들었습니다 — 정리 중 ${num(t.result.total)}개`
-              + (t.result.dup ? ` · 상품명 중복이라 안 넣음 ${num(t.result.dup)}개` : "") + (t.result.img_skipped ? ` · 대표 이미지 겹쳐서 버림 ${num(t.result.img_skipped)}개` : ""),
+              + (t.result.dup ? ` · 상품명 중복이라 안 넣음 ${num(t.result.dup)}개` : "") + (t.result.img_skipped ? ` · 대표 이미지 겹쳐서 버림 ${num(t.result.img_skipped)}개` : "") + this.ruleHitsTxt(t.result),
             go: (t) => this.goClean(t.result.batch_id), goLabel: "상세 정리 화면으로 가기", autoGo: true,
           }), 60);
         });
@@ -1458,7 +1464,7 @@ const App = {
     this.taskModal(r.task, {
       title: `상세 정리로 보내기 · 원본 ${num(r.total)}개`,
       doneText: (t) => `원본 ${num(t.result.total)}개를 상세 정리 묶음 #${t.result.batch_id}로 보냈습니다`
-        + (t.result.rule_imgs ? ` · 기억한 공통 이미지 ${num(t.result.rule_imgs)}장은 미리 뺌` : "")
+        + (t.result.rule_imgs ? ` · 기억한 공통 이미지 ${num(t.result.rule_imgs)}장은 미리 뺌` : "") + this.ruleHitsTxt(t.result)
         + (t.result.moved ? ` · 다른 진행 중 묶음에 있던 ${num(t.result.moved)}개는 이 묶음으로 옮김` : ""),
       go: (t) => this.goClean(t.result.batch_id), goLabel: "상세 정리 화면으로 가기",
     });

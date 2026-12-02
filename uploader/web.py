@@ -419,7 +419,7 @@ def create_app(db=None):
         b = body()
         try:
             return jsonify(clean.remove_common(db, bid, b.get("srcs") or [], bool(b.get("remember")), keys=b.get("keys") or [],
-                                               expand=bool(b.get("expand"))))
+                                               expand=bool(b.get("expand")), groups=b.get("groups") or None))
         except ValueError as e:
             return fail(str(e))
 

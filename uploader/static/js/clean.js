@@ -227,8 +227,8 @@ App.page("clean", {
         <button class="btn sm" id="cl-video-ref">새로 보기</button></div>
       ${d.removing ? '<p class="small c-err" style="margin:6px 0 0">설정 \'상세페이지 동영상\'이 \'지우고 등록\'이라 동영상은 모두 빠집니다.</p>' : !d.enabled ? '<p class="small muted" style="margin:6px 0 0">설정 \'상세 동영상 열림 확인\'이 꺼져 있어 막힌 동영상도 그대로 올라갑니다.</p>' : ""}
       ${d.dead_days.length ? `<p class="small" style="margin:6px 0 2px">막힌 동영상 — 수집 날짜별 (주소 앞 8자리):</p><div class="cl-row small">${d.dead_days.map(([day, n]) => `<span class="stag">${esc(day)} <b>${num(n)}</b></span>`).join("")}</div>` : ""}`;
-    $("#cl-video-ref").addEventListener("click", () => this.loadVideos());
-    $("#cl-video-re").addEventListener("click", async () => {
+    $("#cl-video-ref", box).addEventListener("click", () => this.loadVideos());
+    $("#cl-video-re", box).addEventListener("click", async () => {
       if (!await App.yes("동영상 지금 다시 확인", `이 묶음 동영상 ${num(d.total)}개를 지금 다시 확인합니다 (7일 기다리지 않음). 열리면 '열림'으로 바뀌어 올릴 때 그대로 남습니다.`, { label: "다시 확인" })) return;
       const r = await App.startTask(App.api(`/api/clean/${bid}/videos/recheck`, { json: {} }));
       if (r?.task) box.querySelector(".cl-row").insertAdjacentHTML("beforeend", '<span class="muted"><span class="spin"></span> 확인 중…</span>');
@@ -388,7 +388,13 @@ App.page("clean", {
     if (bid !== this.bid) return;
     const box = $("#cl-common");
     const hinfo = d.hashed ? `<span class="muted small">그림 비교: 이미지 ${num(d.hashed.keys)}종 중 ${num(d.hashed.hashed)}종 받음</span>` : "";
-    if (!d.images.length) { box.innerHTML = `<p class="muted small">상품 ${num(d.total)}개 중 ${num(min)}개 이상에 공통인 이미지가 없습니다. ${hinfo}<br>눈으로 보이는데 안 잡히면 <b>[상하단 자리 모아 보기]</b>에서 직접 고르세요.</p>`; return; }
+    const autoHtml = this.autoImages(d.auto || []);
+    const bindAuto = () => $("#cl-auto-rules", box)?.addEventListener("click", (e) => {
+      e.preventDefault();
+      const r = $("#cl-rules-box");
+      if (r) { r.open = true; r.scrollIntoView({ behavior: "smooth", block: "center" }); }
+    });
+    if (!d.images.length) { box.innerHTML = `<p class="muted small">상품 ${num(d.total)}개 중 ${num(min)}개 이상에 공통인 이미지가 없습니다. ${hinfo}<br>눈으로 보이는데 안 잡히면 <b>[상하단 자리 모아 보기]</b>에서 직접 고르세요.</p>${autoHtml}`; bindAuto(); return; }
     this._groups = new Map(d.images.map((x) => [String(x.id), x]));
     box.innerHTML = `<p class="small">상품 ${num(d.total)}개 중 공통 이미지 ${num(d.images.length)}묶음${d.more ? ` (더 있음 ${num(d.more)})` : ""} — 지울 것을 고르세요. ${hinfo}</p>
       <div class="cl-imgs">${d.images.map((x) => `<label class="cl-img ${x.template ? "tpl" : ""}" ${x.template ? 'title="내 스토어 템플릿 이미지 — 지우지 않습니다"' : ""}>
@@ -399,19 +405,34 @@ App.page("clean", {
         ${x.rows.map((o) => `<a href="#" data-ord="${o}">${this.ol(o)}</a>`).join(" ")}</span></label>`).join("")}</div>
       <div class="cl-row" style="margin-top:8px"><button class="btn sm" data-all-img="1">전부 선택</button><button class="btn sm" data-all-img="0">전부 해제</button>
         <label class="check"><input type="checkbox" id="cl-remember" checked><span>다음에도 자동으로 빼기 (수집 상품 넣기·등록할 때도)</span></label>
-        <button class="btn primary" id="cl-common-del">고른 이미지 지우기</button></div>`;
+        <button class="btn primary" id="cl-common-del">고른 이미지 지우기</button></div>${autoHtml}`;
+    bindAuto();
     $$("[data-all-img]", box).forEach((b) => b.addEventListener("click", () => $$("[data-grp]", box).forEach((c) => { c.checked = b.dataset.allImg === "1"; })));
     $("#cl-common-del").addEventListener("click", async () => {
-      const keys = $$("[data-grp]:checked", box).flatMap((c) => this._groups.get(c.dataset.grp)?.keys || []);
+      const groups = $$("[data-grp]:checked", box).map((c) => this._groups.get(c.dataset.grp)?.keys || []).filter((g) => g.length);
+      const keys = groups.flat();
       const n = $$("[data-grp]:checked", box).length;
       if (!keys.length) return App.toast("지울 이미지를 골라 주세요.", true);
       if (!await App.yes("공통 이미지 지우기", `고른 이미지 ${num(n)}묶음(주소 ${num(keys.length)}개)을 정리함 상품 상세에서 지웁니다.` + ($("#cl-remember").checked ? "\n다음에도 자동으로 뺍니다(수집 상품 넣기·등록할 때도)." : ""), { label: "지우기", danger: true })) return;
       try {
-        const r = await App.api(`/api/clean/${this.bid}/common/remove`, { json: { keys, remember: $("#cl-remember").checked } });
+        const r = await App.api(`/api/clean/${this.bid}/common/remove`, { json: { keys, groups, remember: $("#cl-remember").checked } });
         App.toast(`상품 ${num(r.items)}개에서 이미지 ${num(r.images)}장을 지웠습니다` + (r.remembered ? ` · ${num(r.remembered)}종은 다음에도 자동으로 뺌` : "") + (r.template_skipped ? ` · 내 템플릿 이미지 ${num(r.template_skipped)}종은 뺐음` : ""));
         this.refresh(); this.findCommon(); this.loadRules();
       } catch (e) { App.toast(e.message, true); }
     });
+  },
+
+  /* 이미 지우기로 한 이미지: 이 묶음을 넣을 때 기억한 배너를 자동으로 뺀 기록 — 연하게, 보기만 (고르기 없음) */
+  autoImages(list) {
+    if (!list.length) return "";
+    const tip = (x) => `넣을 때 상품 ${num(x.count)}개에서 이미지 ${num(x.imgs)}장을 뺐습니다` + ((x.urls || []).length > 1 ? "\n" + x.urls.map((u) => `${u[0]} (${num(u[1])}장)`).join("\n") : "");
+    return `<details class="cl-auto" id="cl-auto" open><summary>이미 지우기로 한 이미지 ${num(list.length)}묶음</summary>
+      <p class="small muted" style="margin:4px 0 0">이 묶음을 넣을 때 기억한 배너를 자동으로 뺀 것입니다 — 확인만 하세요 (고를 필요 없음).
+        <a href="#" id="cl-auto-rules">기억한 이미지 보기·그만 빼기 ›</a></p>
+      <div class="cl-imgs">${list.map((x) => `<div class="cl-img auto" title="${esc(tip(x))}">
+        <img src="${esc(x.src)}" loading="lazy" referrerpolicy="no-referrer" onerror="onImgError(this)"><span><b>${num(x.count)}개</b> 상품 · ${esc(x.pos)}
+        ${x.n_urls > 1 ? `<span class="flag" title="주소가 다른 같은 그림 ${x.n_urls}개">주소 ${num(x.n_urls)}개</span>` : ""}
+        <span class="cl-auto-why">${x.still ? "이미 지우기로 한 이미지 — 넣을 때 자동으로 뺐어요 (올릴 때도 빠짐)" : "넣을 때 자동으로 뺐어요 — 지금은 기억에서 지워 다음부터는 안 뺌"}</span></span></div>`).join("")}</div></details>`;
   },
 
   /* 상하단 자리 모아 보기: 상품마다 맨 위 3장·맨 아래 3장 — 눌러서 고르고 지우기 */

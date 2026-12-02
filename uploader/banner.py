@@ -53,6 +53,8 @@ def ensure(db):
                 c.execute("ALTER TABLE clean_rule ADD COLUMN key TEXT NOT NULL DEFAULT ''")
             if "hash" not in have:
                 c.execute("ALTER TABLE clean_rule ADD COLUMN hash TEXT NOT NULL DEFAULT ''")
+            if "grp" not in have:   # 같이 지운 같은 그림 묶음 (주소가 달라도 한 배너로 보여 줌)
+                c.execute("ALTER TABLE clean_rule ADD COLUMN grp TEXT NOT NULL DEFAULT ''")
             for r in c.execute("SELECT id, value FROM clean_rule WHERE key=''").fetchall():
                 c.execute("UPDATE clean_rule SET key=? WHERE id=?", (url_key(r[1]), r[0]))
 
@@ -363,18 +365,67 @@ def is_template(key, h, marks):
 
 class Remover:
     """기억한 배너를 상세에서 빼는 함수 묶음. 주소 열쇠는 늘, 그림 해시는 캐시에 있는 것만(fetch=False면 새로 안 받음).
-    내 템플릿 이미지는 절대 빼지 않는다."""
+    내 템플릿 이미지는 절대 빼지 않는다.
+    기억 규칙은 같은 그림끼리(같이 지운 묶음 grp·그림 해시) 한 배너 묶음으로 본다. track()을 부르면 넣는 동안
+    배너 묶음마다 뺀 상품 수·이미지 수·자리·주소 변형을 센다 (report())."""
 
     def __init__(self, db, fetch=False):
         self.db = db
         self.fetch = fetch
-        rs = db.q("SELECT key, hash, value FROM clean_rule WHERE kind='image'")
+        rs = db.q("SELECT * FROM clean_rule WHERE kind='image'")
         self.marks = template_marks(db)
-        self.keys = {r["key"] or url_key(r["value"]) for r in rs}
-        self.hashes = [r["hash"] for r in rs if r["hash"]]
-        self.keys = {k for k in self.keys if k and k not in self.marks[0]}
-        self.hashes = [h for h in self.hashes if not any(ham(h, t) <= HAM_MAX for t in self.marks[1])]
+        rs = [dict(r, key=r["key"] or url_key(r["value"])) for r in rs]
+        rs = [r for r in rs if r["key"] and r["key"] not in self.marks[0]]
+        for r in rs:   # 내 템플릿과 같은 그림인 해시는 쓰지 않음 (주소 열쇠로만)
+            if r["hash"] and any(ham(r["hash"], t) <= HAM_MAX for t in self.marks[1]):
+                r["hash"] = ""
+        # 배너 묶음: 같이 지운 묶음(grp) 또는 그림 해시가 같은 규칙끼리
+        keys = [r["key"] for r in rs]
+        rep = group_keys(keys, {r["key"]: r["hash"] for r in rs if r["hash"]}) if keys else {}
+        parent = {}
+
+        def find(x):
+            while parent.get(x, x) != x:
+                x = parent[x]
+            return x
+        first = {}
+        for r in rs:
+            g = r.get("grp") or ""
+            if g:
+                a, b = find(rep[r["key"]]), find(first.setdefault(g, rep[r["key"]]))
+                if a != b:
+                    parent[max(a, b)] = min(a, b)
+
+        def gid(k):
+            return find(rep[k])
+        self.key_grp = {r["key"]: gid(r["key"]) for r in rs}
+        self.hash_grp = [(r["hash"], self.key_grp[r["key"]]) for r in rs if r["hash"]]
+        self.groups = {}
+        for r in sorted(rs, key=lambda r: r["id"]):
+            g = self.groups.setdefault(self.key_grp[r["key"]], {"rule_keys": [], "value": r["value"], "hash": r["hash"]})
+            g["rule_keys"].append(r["key"])
+            g["hash"] = g["hash"] or r["hash"]
+        self.keys = set(self.key_grp)
+        self.hashes = [h for h, _ in self.hash_grp]
         self.active = bool(self.keys or self.hashes)
+        self.tally = None
+
+    def track(self):
+        """이제부터 배너 묶음마다 뺀 것을 센다."""
+        self.tally = {}
+        return self
+
+    def _match(self, k, h):
+        if is_template(k, h, self.marks):
+            return None
+        g = self.key_grp.get(k)
+        if g:
+            return g
+        if h:
+            for rh, g in self.hash_grp:
+                if ham(h, rh) <= HAM_MAX:
+                    return g
+        return None
 
     def __call__(self, html):
         if not self.active or not html:
@@ -388,16 +439,48 @@ class Remover:
             if self.fetch:
                 fetch_hashes(self.db, srcs)
             hs = cached(self.db, ks.values())
+        hit = {}
+        for s, k in ks.items():
+            g = self._match(k, hs.get(k))
+            if g:
+                hit[s] = g
+        if not hit:
+            return str(html), 0
+        out, n = remove_where(html, lambda s: s in hit)
+        if n and self.tally is not None:
+            self._count(srcs, ks, hit)
+        return out, n
 
-        def pred(src):
-            k = ks.get(src) or url_key(src)
-            h = hs.get(k)
-            if is_template(k, h, self.marks):
-                return False
-            if k in self.keys:
-                return True
-            return bool(h) and any(ham(h, r) <= HAM_MAX for r in self.hashes)
-        return remove_where(html, pred)
+    def _count(self, srcs, ks, hit):
+        last = len(srcs) - EDGE_N
+        seen = set()
+        for j, s in enumerate(srcs):
+            g = hit.get(s)
+            if not g:
+                continue
+            t = self.tally.get(g)
+            if t is None:
+                t = self.tally[g] = {"items": 0, "imgs": 0, "top": 0, "bottom": 0, "mid": 0, "urls": {}, "src": s}
+            t["imgs"] += 1
+            t["urls"][ks[s]] = t["urls"].get(ks[s], 0) + 1
+            if g not in seen:
+                seen.add(g)
+                t["items"] += 1
+                t["top" if j < EDGE_N else "bottom" if j >= last else "mid"] += 1
+
+    def report(self):
+        """배너 묶음마다 [{id, label, pos, items, imgs, n_urls, urls:[[열쇠, 수]], src 이 파일 주소, value 기억한 주소, rule_keys, hash}] (상품 많은 순)."""
+        out = []
+        for g, t in (self.tally or {}).items():
+            meta = self.groups.get(g, {})
+            pos = "상단" if t["top"] >= t["bottom"] and t["top"] >= t["mid"] else "하단" if t["bottom"] >= t["mid"] else "가운데"
+            urls = sorted(t["urls"].items(), key=lambda x: -x[1])
+            out.append({"id": g, "label": pos + (" 배너" if pos != "가운데" else " 이미지"), "pos": pos,
+                        "items": t["items"], "imgs": t["imgs"], "n_urls": len(urls), "urls": [list(u) for u in urls[:20]],
+                        "src": t["src"], "value": meta.get("value", ""), "rule_keys": meta.get("rule_keys", [])[:50],
+                        "hash": meta.get("hash", "")})
+        out.sort(key=lambda x: -x["items"])
+        return out
 
     def strip_row(self, row):
         """row의 상세설명에서 뺀 새 row와 뺀 수 (원본 row는 안 바꿈)."""
@@ -409,21 +492,37 @@ class Remover:
         return {**row, "상세설명": html}, n
 
 
+def hits_brief(report):
+    """작업 기록용 짧은 요약 [{label, items, imgs, n_urls}]."""
+    return [{"label": x["label"], "items": x["items"], "imgs": x["imgs"], "n_urls": x["n_urls"]} for x in report or []][:20]
+
+
+def hits_text(report):
+    """'상단 배너 9,858개 상품 · 하단 배너 9,813개 상품'"""
+    return " · ".join(f"{x['label']} {x['items']:,}개 상품" + (f"(주소 {x['n_urls']}개)" if x.get("n_urls", 1) > 1 else "")
+                      for x in report or [])
+
+
 def remember(db, items):
-    """기억 규칙 더하기: [(대표 주소, 열쇠)] — 템플릿 이미지는 넣지 않음. 넣은 수."""
+    """기억 규칙 더하기: [(대표 주소, 열쇠)] 또는 [(대표 주소, 열쇠, 묶음)] — 같이 지운 같은 그림 묶음은 묶음 값이 같음
+    (다음 엑셀에서 '이미 지우기로 한 이미지' 한 묶음으로 보여 줌). 템플릿 이미지는 넣지 않음. 넣은 수."""
     marks = template_marks(db)
-    hs = cached(db, [k for _, k in items])
+    hs = cached(db, [it[1] for it in items])
     n = 0
     now = time.time()
     with db.tx() as c:
-        for src, k in items:
+        for it in items:
+            src, k = it[0], it[1]
+            g = it[2] if len(it) > 2 else ""
             k = k or url_key(src)
             if not k or is_template(k, hs.get(k), marks):
                 continue
             if c.execute("SELECT 1 FROM clean_rule WHERE kind='image' AND key=?", (k,)).fetchone():
+                if g:
+                    c.execute("UPDATE clean_rule SET grp=? WHERE kind='image' AND key=? AND grp=''", (g, k))
                 continue
-            c.execute("INSERT OR IGNORE INTO clean_rule(kind, value, created_at, key, hash) VALUES('image', ?, ?, ?, ?)",
-                      (src, now, k, hs.get(k, "")))
+            c.execute("INSERT OR IGNORE INTO clean_rule(kind, value, created_at, key, hash, grp) VALUES('image', ?, ?, ?, ?, ?)",
+                      (src, now, k, hs.get(k, ""), g or ""))
             n += 1
     return n
 

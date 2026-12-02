@@ -211,7 +211,7 @@ def import_rows(db, rows, file_name, total_hint=0, progress=None, should_stop=No
                (file_name, now, method, file if file is not None else file_name, store_name or "", via or ""))
     stats = {"total": 0, "added": 0, "invalid": 0, "dup": 0, "dup_rows": [], "img_skipped": 0, "rule_imgs": 0}
     from . import banner
-    rm = banner.Remover(db)   # 기억한 배너(다른 스토어 상하단) — 넣을 때 원본 상세에서 뺌, 내 템플릿 이미지는 안 뺌
+    rm = banner.Remover(db).track()   # 기억한 배너(다른 스토어 상하단) — 넣을 때 원본 상세에서 뺌(배너마다 셈), 내 템플릿 이미지는 안 뺌
     refs = {}
     touched = []
     batch = []
@@ -285,10 +285,12 @@ def import_rows(db, rows, file_name, total_hint=0, progress=None, should_stop=No
     if batch:
         flush()
     db.recount_sources(touched)
+    hits = rm.report()
+    stats["rule_hits"] = banner.hits_brief(hits)
     db.x("UPDATE imports SET total=?, added=?, updated=0, skipped=?, note=? WHERE id=?",
          (stats["total"], stats["added"], stats["invalid"],
           f"상품명 중복이라 안 넣음 {stats['dup']}개" + (f" · 대표 이미지 겹쳐서 버림 {stats['img_skipped']}개" if stats["img_skipped"] else "")
-          + (f" · 기억한 배너 뺌 {stats['rule_imgs']}장" if stats["rule_imgs"] else ""), iid))
+          + (f" · 기억한 배너 뺌: {banner.hits_text(hits)} (이미지 {stats['rule_imgs']:,}장)" if stats["rule_imgs"] else ""), iid))
     stats["import_id"] = iid
     stats["refs"] = refs
     return stats

@@ -67,7 +67,9 @@ NEW_COLUMNS = {"clean_batch": [("tags", "TEXT NOT NULL DEFAULT ''"), ("store_tag
                                # 원본에서 가져온 묶음: [원본에 반영] 때 원본 출처 태그에서 뺄 태그 (tags = 더할 태그)
                                ("tags_rm", "TEXT NOT NULL DEFAULT ''"),
                                # 수집 상품 넣기 → 상세 정리: 검수 완료로 넣기 · 넣은 방법(ready = 이름 완성 상품 넣기)
-                               ("eye", "INTEGER NOT NULL DEFAULT 0"), ("mode", "TEXT NOT NULL DEFAULT ''")],
+                               ("eye", "INTEGER NOT NULL DEFAULT 0"), ("mode", "TEXT NOT NULL DEFAULT ''"),
+                               # 넣을 때 기억한 배너를 자동으로 뺀 기록 (배너 묶음마다 상품 수·이미지 수·주소 변형, JSON) — ② 흐린 카드로
+                               ("auto_imgs", "TEXT NOT NULL DEFAULT ''")],
                # 원본에서 가져온 항목: 가져올 때 그 원본의 출처 태그 (원본마다 그대로 남음)
                "clean_item": [("src_tags", "TEXT NOT NULL DEFAULT ''")]}
 
@@ -194,7 +196,7 @@ def import_excel(db, path, filename, opts=None, progress=None, should_stop=None)
     """셀업 엑셀 → 정리함 새 묶음. 원본 상품에는 아직 안 들어감."""
     opts = opts or {}
     total_hint = excel.count_rows(path, filename)
-    rule_srcs = banner.Remover(db)   # 기억한 배너 (주소 열쇠 + 받아 둔 그림 해시, 내 템플릿 이미지는 절대 안 뺌)
+    rule_srcs = banner.Remover(db).track()   # 기억한 배너 (주소 열쇠 + 받아 둔 그림 해시, 내 템플릿 이미지는 절대 안 뺌) — 배너마다 셈
     now = time.time()
     bid = db.x("INSERT INTO clean_batch(created_at, file_name, tags, store_tag, eye, mode) VALUES(?,?,?,?,?,?)",
                (now, filename, srctags.join(srctags.parse(opts.get("tags"))), int(opts.get("store_tag", True)),
@@ -247,9 +249,13 @@ def import_excel(db, path, filename, opts=None, progress=None, should_stop=None)
     if st["rule_imgs"]:
         db.x("UPDATE clean_rule SET hits=hits+1")
     note = f"가격 한 칸으로 {st['price']:,} · 상품코드 비움 {st['code']:,}" + (f" · 기억한 공통 이미지 뺌 {st['rule_imgs']:,}장" if st["rule_imgs"] else "") + (f" · 추적 그림 뺌 {st['trackers']:,}개" if st["trackers"] else "")
-    db.x("UPDATE clean_batch SET columns=?, total=?, note=? WHERE id=?", (json.dumps(cols, ensure_ascii=False), st["total"], note, bid))
+    hits = rule_srcs.report()
+    if hits:
+        note += f" ({banner.hits_text(hits)})"
+    db.x("UPDATE clean_batch SET columns=?, total=?, note=?, auto_imgs=? WHERE id=?",
+         (json.dumps(cols, ensure_ascii=False), st["total"], note, json.dumps(hits, ensure_ascii=False) if hits else "", bid))
     _prefetch_batch(db, bid)
-    return {**st, "batch_id": bid, "file": filename}
+    return {**st, "batch_id": bid, "file": filename, "rule_hits": banner.hits_brief(hits)}
 
 
 def _prefetch_batch(db, bid, htmls=None):
@@ -548,7 +554,28 @@ def common_images(db, bid, min_count=2, limit=150, scope="edge"):
                     "count": n, "pos": pos, "rows": x["rows"], "remembered": remembered, "template": tpl, "by_hash": len(x["keys"]) > 1})
     out.sort(key=lambda x: (x["template"], -x["count"]))
     hr = hashed_ratio(db, bid, scope)
-    return {"total": len(data), "images": out[:limit], "more": max(0, len(out) - limit), "hashed": hr, "scope": scope}
+    return {"total": len(data), "images": out[:limit], "more": max(0, len(out) - limit), "hashed": hr, "scope": scope,
+            "auto": auto_images(db, bid, min_count)}
+
+
+def auto_images(db, bid, min_count=2):
+    """넣을 때 기억한 배너를 자동으로 뺀 기록 (보기만) — min_count개 이상 상품에서 뺀 배너 묶음, 상품 많은 순.
+    [{id, src 이 파일 주소, value 기억한 주소, label, pos, count 상품 수, imgs, n_urls, urls, still 아직 기억 중}]. 예전 묶음은 []."""
+    b = db.one("SELECT auto_imgs FROM clean_batch WHERE id=?", (bid,)) or {}
+    try:
+        hits = json.loads(b.get("auto_imgs") or "[]") or []
+    except (TypeError, ValueError):
+        return []
+    have = {r["key"] for r in db.q("SELECT key FROM clean_rule WHERE kind='image'")}
+    out = []
+    for h in hits:
+        if not isinstance(h, dict) or int(h.get("items") or 0) < max(1, int(min_count or 2)):
+            continue
+        out.append({"id": str(h.get("id") or ""), "src": h.get("src") or h.get("value") or "", "value": h.get("value") or "",
+                    "label": h.get("label") or "", "pos": h.get("pos") or "", "count": int(h.get("items") or 0),
+                    "imgs": int(h.get("imgs") or 0), "n_urls": int(h.get("n_urls") or 1), "urls": h.get("urls") or [],
+                    "still": bool(set(h.get("rule_keys") or []) & have) if h.get("rule_keys") else True})
+    return out
 
 
 def _expand_keys(db, bid, keys, scope="all"):
@@ -562,8 +589,9 @@ def _expand_keys(db, bid, keys, scope="all"):
     return {k for k in all_keys if grp[k] in want}
 
 
-def remove_common(db, bid, srcs=None, remember=False, keys=None, expand=False):
-    """고른 이미지(주소들 또는 열쇠들)를 묶음 상세에서 뺀다. expand: 같은 그림 묶음까지. 내 템플릿 이미지는 빼지 않음."""
+def remove_common(db, bid, srcs=None, remember=False, keys=None, expand=False, groups=None):
+    """고른 이미지(주소들 또는 열쇠들)를 묶음 상세에서 뺀다. expand: 같은 그림 묶음까지. 내 템플릿 이미지는 빼지 않음.
+    groups: 화면에서 고른 묶음마다 열쇠 목록 — 기억할 때 같은 묶음은 한 배너로 (다음 엑셀에서 한 카드로 보여 줌)."""
     keys = {k for k in (keys or []) if k} | {banner.url_key(s) for s in (srcs or []) if s}
     keys.discard("")
     if not keys:
@@ -589,7 +617,18 @@ def remove_common(db, bid, srcs=None, remember=False, keys=None, expand=False):
             n_img += n
             changed.append((r["id"], {**row, "상세설명": html}, old))
     _save_rows(db, changed)
-    remembered = banner.remember(db, [(rep.get(k, k), k) for k in keys]) if remember else 0
+    remembered = 0
+    if remember:
+        grp = {}
+        for g in groups or []:   # 화면 묶음 그대로
+            g = sorted({str(k) for k in (g or []) if k} & keys)
+            for k in g:
+                grp.setdefault(k, g[0])
+        rest = [k for k in keys if k not in grp]   # 나머지는 받아 둔 그림 해시로 같은 그림끼리
+        if rest:
+            same = banner.group_keys(rest, banner.cached(db, rest))
+            grp.update({k: same[k] for k in rest})
+        remembered = banner.remember(db, [(rep.get(k, k), k, grp.get(k, k)) for k in keys])
     return {"items": len(changed), "images": n_img, "remembered": remembered, "keys": len(keys), "template_skipped": len(tpl)}
 
 
@@ -877,7 +916,7 @@ def from_sources(db, sids, progress=None, should_stop=None):
     sids = sorted({int(s) for s in sids})
     if not sids:
         raise ValueError("고른 원본이 없습니다.")
-    rule_srcs = banner.Remover(db)
+    rule_srcs = banner.Remover(db).track()
     now = time.time()
     total = len(sids)
     if progress:
@@ -928,10 +967,11 @@ def from_sources(db, sids, progress=None, should_stop=None):
         for r in db.q("SELECT id FROM clean_batch WHERE kind='sources' AND done_at=0 AND id!=?", (bid,)):
             finish_if_empty(db, r["id"])
     note = "원본 상세만 정리 → [원본에 반영]" + (f" · 기억한 공통 이미지 뺌 {n_rule:,}장" if n_rule else "") + (f" · 다른 진행 중 묶음에서 옮겨 옴 {moved:,}개" if moved else "")
-    db.x("UPDATE clean_batch SET columns=?, total=?, note=?, file_name=? WHERE id=?",
-         (json.dumps(cols, ensure_ascii=False), k, note, f"업스타 원본에서 가져옴 · {k:,}개", bid))
+    hits = rule_srcs.report()
+    db.x("UPDATE clean_batch SET columns=?, total=?, note=?, file_name=?, auto_imgs=? WHERE id=?",
+         (json.dumps(cols, ensure_ascii=False), k, note, f"업스타 원본에서 가져옴 · {k:,}개", json.dumps(hits, ensure_ascii=False) if hits else "", bid))
     _prefetch_batch(db, bid, htmls)
-    return {"batch_id": bid, "total": k, "rule_imgs": n_rule, "moved": moved}
+    return {"batch_id": bid, "total": k, "rule_imgs": n_rule, "moved": moved, "rule_hits": banner.hits_brief(hits)}
 
 
 def _apply_targets(db, bid, ids=None):
