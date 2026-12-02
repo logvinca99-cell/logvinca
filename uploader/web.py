@@ -18,7 +18,7 @@ from .tasks import Tasks
 
 STATIC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
 FILTER_KEYS = ("q", "status", "stop_at", "category", "ai", "chem", "src_tag", "eye", "adopted", "store_missing", "store_has", "import_id", "max_listings", "price_min", "price_max", "copies",
-               "min_names", "store_id", "plan_id", "op", "age_days", "sold", "locked", "nv", "next_name", "wait", "tag")
+               "min_names", "store_id", "plan_id", "op", "age_days", "sold", "locked", "nv", "next_name", "wait", "len_min", "len_max", "sort")
 STORE_FIELDS = ("name", "code", "client_id", "client_secret", "store_url", "as_phone", "capacity", "enabled", "memo", "wm_text", "importer",
                 "business_id", "chrome_profile")
 

@@ -424,6 +424,10 @@ def source_where(f):
     if f.get("price_max") not in (None, ""):
         w.append("price<=?")
         a.append(int(f["price_max"]))
+    for k, op in (("len_min", ">="), ("len_max", "<=")):   # 상품명 길이(글자 수, 띄어쓰기 포함)
+        if str(f.get(k) or "").strip().isdigit():
+            w.append(f"length(name){op}?")
+            a.append(int(f[k]))
     cp = COPY_TILE_OLD.get(str(f.get("copies") or ""), f.get("copies") or "")
     if cp in COPY_TILE_SQL:   # 복사·업로드 칸: 복사 안 함 / 복사만 됨 / 1곳 올라감 / 2곳 올라감 (원본마다 딱 하나)
         w.append(COPY_TILE_SQL[cp])
@@ -492,10 +496,18 @@ LIST_COLS = ("id, source_key, seller_code, name, price, category, thumb, option_
              "warnings, valid, n_listings, n_success, n_free_names, updated_at, chem_judge, chem_reason, drop_pending, src_tags, eye_at, adopted")
 
 
+# 목록 정렬: 기본(넣은 순) · 기준 가격 높은/낮은 순 · 상품명 긴/짧은 순 (같으면 넣은 순)
+SORT_SQL = {"price_desc": "price DESC, id", "price_asc": "price, id",
+            "len_desc": "length(name) DESC, id", "len_asc": "length(name), id"}
+LISTING_SORT_SQL = {"price_desc": "s.price DESC, l.id", "price_asc": "s.price, l.id",
+                    "len_desc": "length(l.name) DESC, l.id", "len_asc": "length(l.name), l.id"}
+
+
 def query_sources(db, f, page=0, size=100):
     where, args = source_where(f)
     total = db.one(f"SELECT COUNT(*) AS n FROM sources{where}", args)["n"]
-    rows = db.q(f"SELECT {LIST_COLS} FROM sources{where} ORDER BY id LIMIT ? OFFSET ?", (*args, size, page * size))
+    rows = db.q(f"SELECT {LIST_COLS} FROM sources{where} ORDER BY {SORT_SQL.get(f.get('sort') or '', 'id')} LIMIT ? OFFSET ?",
+                (*args, size, page * size))
     for r in rows:
         r["errors"], r["warnings"] = json.loads(r["errors"]), json.loads(r["warnings"])
         r["src_tags"] = srctags.split(r["src_tags"])
@@ -1784,6 +1796,10 @@ def listing_where(f):
     if f.get("age_days") not in (None, ""):
         w.append("l.origin_no!='' AND l.registered_at<=?")
         a.append(time.time() - float(f["age_days"]) * 86400)
+    for k, op in (("len_min", ">="), ("len_max", "<=")):   # 복사본 상품명 길이(글자 수, 띄어쓰기 포함)
+        if str(f.get(k) or "").strip().isdigit():
+            w.append(f"length(l.name){op}?")
+            a.append(int(f[k]))
     q = (f.get("q") or "").strip()
     tg = str(f.get("src_tag") or "").strip()
     if tg == "__none__":   # 출처 태그 없는 원본의 복사본
@@ -1815,7 +1831,7 @@ def query_listings(db, f, page=0, size=100):
         COALESCE(NULLIF(t.code,''), 'S'||printf('%02d', t.id)) AS store_code,
         n.origin AS name_origin, n.id AS name_no, k.words AS ctx_words, pn.name AS push_name
         {base} LEFT JOIN names n ON n.id=l.name_id LEFT JOIN ctx_kw k ON k.source_id=l.source_id LEFT JOIN names pn ON pn.id=l.name_push
-        {where} ORDER BY l.id LIMIT ? OFFSET ?""", (*args, size, page * size))
+        {where} ORDER BY {LISTING_SORT_SQL.get(f.get("sort") or "", "l.id")} LIMIT ? OFFSET ?""", (*args, size, page * size))
     # 같은 원본의 다른 스토어 복사본 (바로 가기 버튼용)
     sids = sorted({r["source_id"] for r in rows})
     sib = {}

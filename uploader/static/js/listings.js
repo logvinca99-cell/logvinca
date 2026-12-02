@@ -98,6 +98,9 @@ App.page("listings", {
         <select id="l-srctag" class="sel" title="출처 태그 (어디서·언제 가져온 원본) — 다른 거르기와 함께 씀"><option value="">출처 태그 전체</option></select>
         <select id="l-age" class="sel"><option value="">올린 날 전체</option><option value="7">올린 지 7일 넘음</option>
           <option value="30">30일 넘음</option><option value="60">60일 넘음</option><option value="90">90일 넘음</option></select>
+        <span class="price-range" title="복사본 상품명(등록 상품명) 글자 수 (띄어쓰기 포함)">상품명 길이 <input id="l-lmin" type="number" min="0" step="1" placeholder="최소">자 ~
+          <input id="l-lmax" type="number" min="0" step="1" placeholder="최대">자</span>
+        <select id="l-sort" class="sel" title="목록 순서 (기준 가격 = 원본의 기준 가격)"><option value="">정렬: 기본</option><option value="price_desc">기준 가격 높은 순</option><option value="price_asc">기준 가격 낮은 순</option><option value="len_desc">상품명 긴 순</option><option value="len_asc">상품명 짧은 순</option></select>
       </div>
       <div id="l-custom" hidden></div>
       <div class="listbar" id="l-bar"></div>
@@ -114,6 +117,7 @@ App.page("listings", {
     $("#l-bulk").addEventListener("click", () => this.bulkEdit(store));
     if (!store) App.toast("스토어를 찾지 못했습니다.", true);
     $("#l-age").value = this.f.age_days || "";
+    $("#l-lmin").value = this.f.len_min || ""; $("#l-lmax").value = this.f.len_max || ""; $("#l-sort").value = this.f.sort || "";
     this.bind();
     this.onRun = (r) => this.renderRun(r);
     this.onDone = () => { this.estKey = ""; this.load(); };
@@ -1437,6 +1441,10 @@ App.page("listings", {
     });
     onTyped($("#l-q"), (v) => { if (v.trim() === (this.f.q || "")) return; this.f.q = v.trim(); this.page = 0; this.clearSel(); this.load(); });
     $("#l-age").addEventListener("change", (e) => { this.f.age_days = e.target.value; this.page = 0; this.clearSel(); this.load(); });
+    { let lt; const lenSet = (k, v) => { clearTimeout(lt); lt = setTimeout(() => { this.f[k] = v.trim(); this.page = 0; this.clearSel(); this.load(); }, 350); };
+      $("#l-lmin").addEventListener("input", (e) => lenSet("len_min", e.target.value));
+      $("#l-lmax").addEventListener("input", (e) => lenSet("len_max", e.target.value)); }
+    $("#l-sort").addEventListener("change", (e) => { this.f.sort = e.target.value; this.page = 0; this.load(); });
     $("#l-srctag").addEventListener("change", (e) => { this.f.src_tag = e.target.value; this.page = 0; this.clearSel(); this.load(); });
     this.loadSrcTags();
     $("#l-rows").addEventListener("click", (e) => {

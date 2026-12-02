@@ -108,6 +108,9 @@ App.page("inventory", {
           <input id="i-q" placeholder="상품명·판매자코드·카테고리·태그 검색"></div>
         <span class="price-range" title="기준 가격 구간">기준 가격 <input id="i-pmin" type="number" min="0" step="1000" placeholder="최소">원 ~
           <input id="i-pmax" type="number" min="0" step="1000" placeholder="최대">원</span>
+        <span class="price-range" title="업스타 기준상품명 글자 수 (띄어쓰기 포함)">상품명 길이 <input id="i-lmin" type="number" min="0" step="1" placeholder="최소">자 ~
+          <input id="i-lmax" type="number" min="0" step="1" placeholder="최대">자</span>
+        <select id="i-sort" class="sel" title="목록 순서"><option value="">정렬: 넣은 순</option><option value="price_desc">기준 가격 높은 순</option><option value="price_asc">기준 가격 낮은 순</option><option value="len_desc">상품명 긴 순</option><option value="len_asc">상품명 짧은 순</option></select>
         <select id="i-missing" class="sel"><option value="">스토어 조건 없음</option></select>
         <select id="i-next" class="sel" title="칸이 남은 원본 중 다음 스토어에 쓸 후보상품명이 있는지 (없으면 AI 키워드를 받거나 직접 바꿔야 함)">
           <option value="">다음 스토어용 상품명 전체</option><option value="yes">다음 스토어용 상품명 있음</option><option value="no">다음 스토어용 상품명 없음</option></select>
@@ -306,6 +309,9 @@ App.page("inventory", {
     onTyped($("#i-q"), (v) => this.setFilter({ q: v.trim() }), 350);
     $("#i-pmin").addEventListener("input", (e) => later({ price_min: e.target.value }));
     $("#i-pmax").addEventListener("input", (e) => later({ price_max: e.target.value }));
+    $("#i-lmin").addEventListener("input", (e) => later({ len_min: e.target.value }));
+    $("#i-lmax").addEventListener("input", (e) => later({ len_max: e.target.value }));
+    $("#i-sort").addEventListener("change", (e) => this.setFilter({ sort: e.target.value }));
     $("#i-missing").addEventListener("change", (e) => this.setFilter({ store_missing: e.target.value }));
     $("#i-ai").addEventListener("change", (e) => this.setFilter({ ai: e.target.value }));
     $("#i-chem").addEventListener("change", (e) => this.setFilter({ chem: e.target.value }));
@@ -314,9 +320,9 @@ App.page("inventory", {
     $("#i-tagman").addEventListener("click", () => this.tagManager());
     $("#i-eye").addEventListener("click", () => Eye.open({ kind: "source", storeName: "원본 상품", filter: this.query(), after: () => this.load() }));
     $("#i-reset").addEventListener("click", () => {
-      $("#i-q").value = $("#i-pmin").value = $("#i-pmax").value = ""; $("#i-missing").value = ""; $("#i-ai").value = ""; $("#i-next").value = ""; $("#i-chem").value = ""; $("#i-tag").value = "";
+      $("#i-q").value = $("#i-pmin").value = $("#i-pmax").value = $("#i-lmin").value = $("#i-lmax").value = $("#i-sort").value = ""; $("#i-missing").value = ""; $("#i-ai").value = ""; $("#i-next").value = ""; $("#i-chem").value = ""; $("#i-tag").value = "";
       this.tile = "all";
-      this.setFilter({ status: "", copies: "", q: "", price_min: "", price_max: "", store_missing: "", ai: "", next_name: "", chem: "", src_tag: "", eye: "", adopted: "" });
+      this.setFilter({ status: "", copies: "", q: "", price_min: "", price_max: "", len_min: "", len_max: "", sort: "", store_missing: "", ai: "", next_name: "", chem: "", src_tag: "", eye: "", adopted: "" });
     });
     $("#i-rows").addEventListener("click", (e) => {
       const cr = e.target.closest("tr[data-copy]");
