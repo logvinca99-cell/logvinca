@@ -652,16 +652,44 @@ span.kw-chip { cursor: default; }
 .cap .eq .in.warn { color: var(--err); font-weight: 700; white-space: normal; line-height: 14px; font-size: 11.5px; }
 .cap .eq .in.warn .t { overflow: visible; }
 .stbadge.over { background: #334155; }
-/* 맨 위 알림: 한도보다 상품이 많은 스토어 (빨강 없이 차분한 회색) */
-.st-alert { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 16px; border-radius: 12px; background: #eef1f5; border: 1px solid #c9d1db;
-  border-left: 5px solid #334155; color: var(--text); }
-.st-alert > b { color: #1f2937; font-size: 15px; }
-.st-al { display: inline-flex; align-items: center; gap: 7px; border: 1px solid #c9d1db; background: #fff; color: var(--text); border-radius: 99px; padding: 3px 12px 3px 4px;
-  cursor: pointer; font-size: 13.5px; }
-.st-al:hover { border-color: #334155; }
-.st-al .code { background: #334155; color: #fff; border-color: #334155; border-radius: 99px; padding: 1px 8px; font-size: 12px; font-weight: 700; }
-.st-al .d { color: var(--muted); font-variant-numeric: tabular-nums; }
-.st-alert .sm { font-size: 13px; color: var(--text-2); flex-basis: 100%; }
+/* 맨 위 스토어 한눈에 보기: 사업자별 스토어 코드·이름·네이버 판매 중 수 (누르면 그 카드로) */
+.st-over { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px 12px; }
+.st-over .ov-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; font-size: 13px; }
+.st-over .ov-head > b { font-size: 15px; }
+.st-over .ov-total { margin-left: auto; color: var(--text-2); }
+.st-over .ov-total b { color: var(--text); font-size: 15px; font-variant-numeric: tabular-nums; }
+.st-over .ov-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px 12px; margin-top: 8px; }
+.st-over .ov-b { min-width: 0; }
+.st-over .ov-bn { font-size: 12px; font-weight: 700; color: var(--muted); margin: 0 2px 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ov-it { display: flex; align-items: center; gap: 6px; width: 100%; height: 26px; padding: 0 8px 0 6px; margin-top: 2px; border: 1px solid var(--line-2); border-left: 3px solid #cfd5db;
+  border-radius: 6px; background: var(--panel-2); color: var(--text); cursor: pointer; font-size: 13px; text-align: left; }
+.ov-it.r-o { border-left-color: #3b7be0; } .ov-it.r-d { border-left-color: #1f9d55; }
+.ov-it.off { opacity: .55; }
+.ov-it:hover { border-color: var(--accent); background: var(--accent-soft); }
+.ov-it:focus-visible { outline: 2px solid var(--info); outline-offset: 1px; }
+.ov-it .code { font-size: 11px; padding: 0 5px; flex: none; }
+.ov-it .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.ov-it .n { flex: none; font-variant-numeric: tabular-nums; font-size: 13.5px; }
+.ov-it .n.pre { font-size: 11.5px; color: var(--muted); font-weight: 600; }
+.ov-it .ov-full { font-style: normal; font-size: 9px; color: #334155; flex: none; }
+/* 이름을 눌러 온 카드: 잠깐 반짝 */
+.sc.flash { animation: sc-flash 2.4s ease-out; }
+@keyframes sc-flash { 0%, 55% { box-shadow: 0 0 0 4px var(--accent), var(--shadow); } 100% { box-shadow: 0 0 0 0 transparent, var(--shadow); } }
+@media (prefers-reduced-motion: reduce) { .sc.flash { animation: none; outline: 3px solid var(--accent); } }
+/* 맨 위로 (내려가면 위 막대 안에 보임) */
+.head-actions .btn.st-totop:not(.primary) { background: var(--text); border-color: var(--text); color: var(--panel); font-weight: 700; }
+/* 휴대폰: 스토어 설정만 위 막대를 붙여 두되, 내려가면 제목과 '맨 위로'만 남겨 얇게 (카드를 가리는 떠 있는 버튼 없이) */
+@media (max-width: 700px) {
+  .st-page > .page-head { position: sticky; max-width: none; margin: -16px -16px 0; padding-left: 16px; padding-right: 16px; }
+  .st-page > .page-head.stuck { padding-top: 8px; padding-bottom: 8px; }
+  .st-page > .page-head.stuck .head-actions > :not(.st-totop) { display: none; }
+}
+@media (max-width: 760px) {
+  .st-over .ov-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 8px; }
+  .st-over .ov-head .muted { display: none; }
+  .ov-it { padding: 0 6px 0 4px; gap: 4px; font-size: 12.5px; }
+  .ov-it .code { display: none; }
+}
 /* 상품 한도 고르기 (색 목록) */
 .capop { position: absolute; left: 0; top: 66px; width: min(300px, 100%); z-index: 30; background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
   box-shadow: 0 12px 32px rgba(16, 24, 40, .2); padding: 6px 8px 4px; }
@@ -744,7 +772,6 @@ textarea.memo-big { width: 100%; min-height: 55vh; resize: vertical; padding: 12
   .sc.r-o { background: rgba(59, 123, 224, .16); } .sc.r-d { background: rgba(31, 157, 85, .16); }
   .cap { background: color-mix(in srgb, var(--lc) 16%, var(--panel)); }
   .cap .eq, .capbar, .stbadge.ok { background: var(--panel); }
-  .st-alert, .st-al { background: var(--panel-2); border-color: var(--line); } .st-alert > b { color: var(--text); }
   .sc-memo textarea { background: var(--panel-2); border-color: var(--line); }
 }
 /* 화면 폭: 3개 (1200px 이상, 메뉴 칸 빼고) → 2개 → 1개 (휴대폰) */

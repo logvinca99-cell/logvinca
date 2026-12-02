@@ -39,10 +39,12 @@ App.page("stores", {
     this._focus = +params.store_id || null;
     try { this.closed = new Set(JSON.parse(localStorage.getItem("biz-closed") || "[]")); } catch (e) { this.closed = new Set(); }
     try { this.filter = localStorage.getItem("st-filter") || "all"; } catch (e) { this.filter = "all"; }
+    try { this.overClosed = !!localStorage.getItem("st-over-closed"); } catch (e) { this.overClosed = false; }
     if (this._focus) this.filter = "all";
     el.innerHTML = `<div class="page st-page">
       <header class="page-head"><h1>스토어 설정</h1>
         <div class="head-actions">
+          <button class="btn st-totop" id="s-totop" hidden title="맨 위로 (스토어 한눈에 보기)">▲ 맨 위로</button>
           <button class="btn" id="s-test-all">모두 연결 확인</button>
           <button class="btn" id="s-bulk">여러 개 한 번에 추가</button>
           <button class="btn" id="s-biz-add">사업자 추가</button>
@@ -50,12 +52,25 @@ App.page("stores", {
         </div></header>
       <div class="st-top"><div class="st-chips" id="s-chips" role="toolbar" aria-label="스토어 거르기"></div>
         <span class="st-legend"><span><i class="lg-o"></i>해외</span><span><i class="lg-d"></i>국내</span></span></div>
+      <section class="st-over" id="s-over" aria-label="스토어 한눈에 보기 (이름을 누르면 그 스토어로)"></section>
       <div class="st-statekey">남은 자리 표시: <span class="stbadge ok">남은 77%</span> 여유 · <span class="stbadge near">⚠ 거의 참 · 남은 6%</span> 10% 미만 ·
         <span class="stbadge over">한도보다 n개 많음 · 새로 올리기 불가</span> 올라간 상품은 그대로 유지</div>
-      <div id="s-alert"></div>
       <div id="s-groups" class="st-groups"></div>
     </div>`;
     $("#s-add").addEventListener("click", () => this.edit({ capacity: 10000, enabled: 1 }));
+    // 맨 위로: 내려가면 위 막대에 보임 (카드 버튼을 가리지 않게 떠 있는 버튼 대신 위 막대 안)
+    $("#s-totop").addEventListener("click", () => window.scrollTo({ top: 0, behavior: "smooth" }));
+    this._onScroll = () => { const b = $("#s-totop"); if (b) b.hidden = window.scrollY < 300; };
+    window.addEventListener("scroll", this._onScroll, { passive: true });
+    $("#s-over").addEventListener("click", (e) => {
+      const it = e.target.closest("[data-goto]");
+      if (it) return this.goto(+it.dataset.goto);
+      if (e.target.closest("[data-over-toggle]")) {
+        this.overClosed = !this.overClosed;
+        try { localStorage.setItem("st-over-closed", this.overClosed ? "1" : ""); } catch (e2) { /* 무시 */ }
+        this.renderOverview();
+      }
+    });
     $("#s-biz-add").addEventListener("click", () => this.editBiz({}));
     $("#s-bulk").addEventListener("click", () => this.bulk());
     $("#s-test-all").addEventListener("click", (e) => this.testAll(e.currentTarget));
@@ -86,6 +101,7 @@ App.page("stores", {
     App.off("task-done", this._onDone);
     document.removeEventListener("click", this._docClick);
     document.removeEventListener("keydown", this._docKey);
+    window.removeEventListener("scroll", this._onScroll);
   },
 
   saveClosed() { try { localStorage.setItem("biz-closed", JSON.stringify([...this.closed])); } catch (e) { /* 무시 */ } },
@@ -125,21 +141,64 @@ App.page("stores", {
     }).join("") : filtered ? `<div class="st-empty">이 조건에 맞는 스토어가 없습니다.</div>`
       : `<div class="st-empty">아직 사업자·스토어가 없습니다. <b>사업자 추가</b>로 사업자를 만들고 그 안에 스토어를 추가하세요.</div>`;
     $$("#s-groups textarea[data-memo]").forEach((ta) => this.bindMemo(ta, $(`[data-memo-st="${ta.dataset.memo}"]`)));
-    this.renderAlert();
+    this.renderOverview();
   },
 
-  /* 맨 위 알림 (차분한 회색): 한도보다 상품이 많은 스토어 (누르면 그 카드로) */
-  renderAlert() {
-    const over = this.rows.filter((s) => capState(s).k === "over");
-    $("#s-alert").innerHTML = over.length ? `<div class="st-alert" role="alert"><b>새로 올릴 수 없는 스토어 ${over.length}곳</b>
-      ${over.map((s) => `<button type="button" class="st-al" data-goto="${s.id}" title="누르면 그 스토어 카드로"><span class="code">${esc(s.code)}</span>${esc(s.name)} · 한도보다 ${num(s.used - s.capacity)}개 많음
-        <span class="d">(올라간 상품 ${num(s.on_naver)} / 한도 ${num(s.capacity)})</span></button>`).join("")}
-      <span class="sm">네이버가 한도를 낮춰도 지금 올라간 상품은 그대로 유지돼요. 한도 아래로 내려갈 때까지 새로 올리기·내리고 다시 올리기만 안 됩니다.</span></div>` : "";
-    $$("#s-alert [data-goto]").forEach((b) => b.addEventListener("click", () => {
-      let c = $(`.sc[data-store="${b.dataset.goto}"]`);
-      if (!c) { this.filter = "all"; this.closed.clear(); this.saveClosed(); this.render(); c = $(`.sc[data-store="${b.dataset.goto}"]`); }
-      if (c) { c.scrollIntoView({ block: "center", behavior: "smooth" }); c.classList.add("focus"); setTimeout(() => c.classList.remove("focus"), 1800); }
-    }));
+  /* 맨 위 한눈에 보기: 사업자별 모든 스토어 (거르기와 상관없이 전부) — 코드·이름·네이버 판매 중 수. 누르면 그 카드로 */
+  renderOverview() {
+    const box = $("#s-over");
+    if (!box) return;
+    const checked = this.rows.filter((s) => s.naver_count_at);
+    const total = checked.reduce((a, s) => a + (s.cnt?.sale || 0), 0);
+    const head = `<div class="ov-head"><b>스토어 한눈에 보기</b><span class="muted">숫자 = 네이버 <b>판매 중</b> (마지막 연결 확인 ± 그 뒤 올리고 지운 수) · 이름을 누르면 그 스토어로</span>
+      <span class="ov-total">전체 판매 중 <b>${num(total)}</b>${checked.length < this.rows.length ? ` <span class="muted">(연결 확인한 ${num(checked.length)}곳 / ${num(this.rows.length)}곳)</span>` : ""}</span>
+      <button type="button" class="lk" data-over-toggle aria-expanded="${!this.overClosed}">${this.overClosed ? "펼치기 ▾" : "접기 ▴"}</button></div>`;
+    if (this.overClosed || !this.rows.length) { box.innerHTML = head; return; }
+    box.innerHTML = head + `<div class="ov-grid">${this.groups.filter((g) => g.stores.length).map((g) => `<div class="ov-b"><div class="ov-bn" title="${esc(g.name)}">${esc(g.name)}</div>
+      ${g.stores.map((s) => {
+        const reg = s.ship_region === "overseas" ? "r-o" : s.ship_region === "domestic" ? "r-d" : "r-n";
+        const st = capState(s).k;
+        return `<button type="button" class="ov-it ${reg} ${s.enabled ? "" : "off"}" data-goto="${s.id}" title="${esc(s.name)} — 누르면 이 스토어 카드로${st === "over" ? " · 한도보다 많음 (새로 올리기 불가)" : ""}">
+          <span class="code">${esc(s.code)}</span><span class="nm">${esc(s.name)}</span>${st === "over" ? '<i class="ov-full" title="한도보다 많음 · 새로 올리기 불가">●</i>' : ""}
+          ${s.naver_count_at ? `<b class="n">${num(s.cnt?.sale || 0)}</b>` : '<span class="n pre">확인 전</span>'}</button>`;
+      }).join("")}</div>`).join("")}</div>`;
+  },
+
+  /* 그 스토어 카드로 부드럽게 이동 (거르기·접힌 사업자는 풀고, 위 막대에 가리지 않게) + 잠깐 반짝 */
+  goto(id) {
+    let c = $(`.sc[data-store="${id}"]`);
+    if (!c) {
+      const s = this.rows.find((x) => x.id === id);
+      const g = this.groups.find((x) => x.stores.includes(s));
+      if (g) { this.closed.delete(String(g.id)); this.saveClosed(); }
+      if (s && !ST_FILTERS.find(([k]) => k === this.filter)[3](s)) {
+        this.filter = "all";
+        try { localStorage.setItem("st-filter", "all"); } catch (e) { /* 무시 */ }
+      }
+      this.render();
+      c = $(`.sc[data-store="${id}"]`);
+    }
+    if (!c) return;
+    const head = $(".page-head");
+    const want = () => {   // 카드 위가 붙은 위 막대 바로 아래에 오는 스크롤 위치 (휴대폰은 막대가 붙으면 얇아져 높이가 바뀜)
+      let hh = 0;
+      if (head) {
+        const was = head.classList.contains("stuck");
+        head.classList.add("stuck");
+        hh = head.getBoundingClientRect().height;
+        if (!was) head.classList.remove("stuck");
+      }
+      return Math.max(0, c.getBoundingClientRect().top + window.scrollY - hh - 12);
+    };
+    window.scrollTo({ top: want(), behavior: "smooth" });
+    // 다 내려간 뒤 막대 높이가 바뀌었으면 한 번 더 맞춤
+    clearTimeout(this._gotoFix);
+    this._gotoFix = setTimeout(() => { const t = want(); if (Math.abs(t - window.scrollY) > 4) window.scrollTo({ top: t, behavior: "smooth" }); }, 900);
+    $$(".sc.flash").forEach((x) => x.classList.remove("flash"));
+    void c.offsetWidth;   // 다시 누르면 다시 반짝
+    c.classList.add("flash");
+    clearTimeout(this._flashT);
+    this._flashT = setTimeout(() => c.classList.remove("flash"), 2600);
   },
 
   /* 메모: 적는 대로 저장 (칸 높이 고정 · 안에서 스크롤) */
