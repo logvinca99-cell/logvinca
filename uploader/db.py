@@ -361,6 +361,8 @@ class DB:
         self.c.execute("UPDATE runs SET ended_at=started_at WHERE ended_at IS NULL")
         # 복사본 집계(스토어별 상태 수)를 빠르게 하는 색인
         self.c.execute("CREATE INDEX IF NOT EXISTS listings_store_stat ON listings(store_id, status, origin_no)")
+        # 원본 상품 화면 '복사·업로드' 칸(원본마다 올라간 복사본 수)을 복사본 표만 읽어 빠르게 세는 색인
+        self.c.execute("CREATE INDEX IF NOT EXISTS listings_src_stat ON listings(source_id, status, origin_no)")
         self.c.commit()
         self._optimize()
 

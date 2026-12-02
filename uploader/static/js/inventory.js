@@ -9,16 +9,42 @@ function impLine(m) {
   return `<b>${how}</b> · <span title="올린 파일 이름">${esc(m.file || m.file_name || "")}</span> <span class="muted small">${ymd(m.created_at)} ${when(m.created_at).split(" ")[1] || ""}</span>`;
 }
 
-const INV_TILES = [
-  { key: "all", label: "전체", dot: "var(--text-2)", count: "all_" },
-  { key: "c0", label: "올라간 곳 0곳", dot: "var(--info)" },
-  { key: "c1", label: "올라간 곳 1곳", dot: "var(--ok)" },
-  { key: "c2", label: "올라간 곳 2곳", dot: "var(--dup)" },
-  { key: "warn", label: "경고 있음", dot: "var(--warn)" },
-  { key: "invalid", label: "오류 (고쳐야 함)", dot: "var(--err)" },
-  { key: "eye_done", label: "검수 완료", dot: "var(--ok)" },
-  { key: "eye_todo", label: "미검수 (새로 못 올림)", dot: "var(--muted)" },
-];
+/* 복사본 한 줄의 칸 모양 (원본 줄 칸·①② 줄·복사본 줄·상세 복사본 탭에서 같은 글자)
+   up 올라감 = 네이버에 상품번호 있음(최신화·내리기 대기도) / copy 복사만 됨 = 업스타에만 / fail 실패 = 올리다 실패, 네이버에 없음 / del 내림 = 칸 비움 */
+const KIND = {
+  up: { tag: "● 올라감", slot: "올라감", name: "올라감", tip: "네이버에 올라가 있음 (상품번호 있음)" },
+  copy: { tag: "◌ 복사만 됨", slot: "복사만 됨", name: "복사만 됨", tip: "업스타에만 있음 · 아직 네이버에 안 올림" },
+  fail: { tag: "✕ 실패", slot: "실패", name: "실패 · 안 올라감", tip: "올리다 실패 · 네이버에 없음" },
+  del: { tag: "— 내림", slot: "내림", name: "내림", tip: "네이버에서 내림 (칸 비움)" },
+};
+const kindTag = (k) => `<span class="ktag ${k}" title="${KIND[k].tip}">${KIND[k].tag}</span>`;
+const COPY_TILE_OLD = { 0: "none", 1: "one", 2: "two" };   // 예전 주소(copies=0/1/2)
+
+/* 위 숫자 칸: 전체 / 복사·업로드(원본마다 딱 한 칸 — 네 칸을 더하면 전체) / 검수·문제(따로 셈, 겹칠 수 있음) */
+function invTiles(c, active) {
+  const mp = (k, t) => `<span class="it-mp ${k}">${t}</span>`;
+  const tl = (key, col, nm, mps, ds, sub) => `<button class="it-tile ${active === key ? "on" : ""}" data-filter="${key}" style="--c:${col}">
+    <span class="t1"><span class="nm">${nm}</span></span><span class="t1"><span class="num">${num(c[key] || 0)}</span><span class="it-mps">${mps}</span></span>
+    <span class="ds">${ds}</span><span class="sub">${sub || "&nbsp;"}</span></button>`;
+  const qc = (key, col, nm) => `<button class="it-chip ${active === key ? "on" : ""}" data-filter="${key}"><i style="background:${col}"></i>${nm} <b>${num(c[key] || 0)}</b></button>`;
+  const parts = ["cp_none", "cp_copied", "cp_one", "cp_two"].map((k) => c[k] || 0);
+  const same = parts.reduce((a, b) => a + b, 0) === (c.all_ || 0);
+  return `<button class="it-all ${active === "all" ? "on" : ""}" data-filter="all"><span class="l">전체</span><span class="v">${num(c.all_ || 0)}</span><span class="s">원본 상품 수</span></button>
+    <div class="it-grp"><div class="it-grp-h"><span><b>복사·업로드</b> — 원본마다 딱 한 칸에 들어감</span>
+      <span class="it-sum ${same ? "" : "bad"}" title="네 칸을 더하면 전체와 같아야 합니다">${parts.map(num).join(" + ")} = 전체 ${num(c.all_ || 0)} ${same ? "✓" : "✕"}</span></div>
+      <div class="it-row">
+        ${tl("cp_none", "var(--muted)", "복사 안 함", mp("empty", "빈 칸") + mp("empty", "빈 칸"), "복사본이 하나도 없음")}
+        ${tl("cp_copied", "var(--info)", "복사만 됨", mp("copy", "◌ 복사만") + mp("fail", "✕ 실패"), "복사본은 있지만 네이버엔 0곳",
+          `그중 실패만 있는 것 <b>${num(c.cp_failonly || 0)}</b>`)}
+        ${tl("cp_one", "color-mix(in srgb, var(--ok) 55%, var(--panel))", "1곳 올라감", mp("up", "● 올라감") + mp("copy", "◌") + '<span class="or">/</span>' + mp("empty", "·"), "네이버에 1곳 올라가 있음",
+          `남은 칸: 복사만 됨 <b>${num(c.cp_one_copy || 0)}</b> · 빈 칸 <b>${num(c.cp_one_empty || 0)}</b>`)}
+        ${tl("cp_two", "var(--ok)", "2곳 올라감", mp("up", "● 올라감") + mp("up", "● 올라감"), "네이버에 2곳 모두 올라감")}
+      </div></div>
+    <div class="it-chips"><b>검수·문제</b>
+      ${qc("eye_done", "var(--ok)", "검수 완료")}${qc("eye_todo", "var(--muted)", "미검수 (새로 못 올림)")}
+      ${qc("warn", "var(--warn)", "경고 있음")}${qc("invalid", "var(--err)", "오류 (고쳐야 함)")}
+      <span class="it-note">위 분류와 따로 셈 (겹칠 수 있음)</span></div>`;
+}
 
 /* 원본 줄 아래: 후보상품명 ①·②번 칸 — 칸마다 이름(출처)과 올라간 스토어·상태, 또는 비어 있음 */
 const SLOT_NO = ["①", "②", "③", "④", "⑤"];
@@ -30,7 +56,7 @@ function aiNamesLine(p) {
   return `<div class="ai-names">${slots.map((n) => `<div class="ai-name ${n.code ? "used" : n.name ? "free" : "none"}" title="${esc(n.name || "비어 있음")}">
     <b>${SLOT_NO[n.no - 1] || n.no}</b>${n.name ? `<span class="an-org">${esc(n.origin)}</span><span class="an-text">${esc(n.name)}</span>`
       : `<span class="an-text muted">${n.code ? "상품명 변경 필요" : "비어 있음 — 다음 스토어에 올릴 때 AI 키워드로 만듦"}</span>`}
-    <span class="an-st">${n.code ? `${esc(n.code)} ${esc(n.status)}` : n.name ? "남음" : ""}</span></div>`).join("")}
+    <span class="an-st ${n.kind || ""}" title="${n.code ? esc(`${n.store} · ${n.status}`) : ""}">${n.code ? `${esc(n.code)} ${KIND[n.kind].name}` : n.name ? "아직 안 씀" : ""}</span></div>`).join("")}
     ${kw}${p.ai_retired ? `<div class="muted small" title="상품명을 다시 바꿔 버린 상품명 — 다시 쓰지 않음">바꿔서 안 쓰는 상품명 ${num(p.ai_retired)}개</div>` : ""}</div>`;
 }
 
@@ -51,7 +77,8 @@ const NAME_GUIDE = `<details class="name-guide card"><summary><b>상품명 분�
 App.page("inventory", {
   async mount(el, params) {
     this.f = { status: "", copies: "", q: "", price_min: "", price_max: "", store_missing: "", ...params };
-    this.tile = this.f.eye ? `eye_${this.f.eye}` : this.f.copies !== "" ? "c" + this.f.copies : this.f.status || "all";
+    this.f.copies = COPY_TILE_OLD[this.f.copies] || this.f.copies;
+    this.tile = this.f.eye ? `eye_${this.f.eye}` : this.f.copies ? "cp_" + this.f.copies : this.f.status || "all";
     this.page = 0;
     this.size = App.pageSize("inventory");
     this.sel = new Set();
@@ -75,7 +102,7 @@ App.page("inventory", {
         <a class="btn" href="#adopt" title="이미 내 스토어에 올라가 있는 상품 — 업로드했던 엑셀과 스토어 상품을 판매자코드로 맞춰 원본 + 판매 중 복사본으로 연결">판매 중 상품 연결</a>
       </div>
       ${NAME_GUIDE}
-      <div class="tiles" id="i-tiles"></div>
+      <div class="inv-tiles" id="i-tiles"></div>
       <div class="filters-row">
         <div class="search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></svg>
           <input id="i-q" placeholder="상품명·판매자코드·카테고리·태그 검색"></div>
@@ -95,11 +122,16 @@ App.page("inventory", {
       </div>
       <div class="listbar" id="i-bar"></div>
       <div class="card table-card">
-        <table class="grid"><thead><tr>
+        <div class="cs-legend"><b>복사 칸 보는 법</b>
+          <span><span class="cs up"><b>S01</b>올라감</span> 네이버에 올라가 있음</span>
+          <span><span class="cs copy"><b>S02</b>복사만 됨</span> 업스타에만 있음 (아직 안 올림)</span>
+          <span><span class="cs fail"><b>S03</b>실패</span> 올리다 실패 · 네이버에 없음</span>
+          <span class="delnote">내림 = 네이버에서 내려 칸이 빔</span></div>
+        <table class="grid inv-grid"><thead><tr>
           <th class="w-check"></th>
           <th class="w-thumb"></th><th>원본 상품</th><th class="w-links">바로 가기</th><th class="w-cat">카테고리</th>
           <th class="w-num">기준 가격</th>
-          <th class="w-copies" title="이 원본을 복사한 스토어 (원본당 최대 ${App.state.settings.max_copies}곳). 복사본은 원본 바로 아래 줄에 보입니다">복사</th>
+          <th class="w-slots" title="이 원본을 복사한 스토어 칸 (원본당 최대 ${App.state.settings.max_copies}곳). 내린 복사본은 칸 아래에 작게 보입니다. 복사본은 원본 바로 아래 줄에 보입니다">복사 (최대 ${App.state.settings.max_copies}곳)</th>
         </tr></thead><tbody id="i-rows"></tbody></table>
         <div class="pg-foot"><div class="pg" id="i-pager"></div></div>
       </div>
@@ -147,7 +179,7 @@ App.page("inventory", {
     this.rows = res.rows;
     this.total = res.total;
     const c = res.counts || {};
-    $("#i-tiles").innerHTML = tilesHtml(INV_TILES, { ...c, all: c.all_ }, this.tile);
+    $("#i-tiles").innerHTML = invTiles(c, this.tile);
     $("#i-rows").innerHTML = res.rows.length ? res.rows.map((p) => this.rowHtml(p)).join("")
       : `<tr class="empty-row"><td colspan="7">${c.all_ ? "조건에 맞는 상품이 없습니다." :
         "아직 원본 상품이 없습니다. 위의 <b>수집 상품 넣기</b>·<b>상품명 완성 상품 넣기</b>를 누르거나 엑셀을 끌어다 놓으세요(수집 상품으로 넣음)."}</td></tr>`;
@@ -208,11 +240,12 @@ App.page("inventory", {
     const mx = App.state.settings.max_copies || 2;
     let slots;
     if (!p.valid) slots = `<span class="badge s-fail">오류</span><div class="s-msg err" title="${esc(p.errors[0] || "")}">${esc(p.errors[0] || "")}</div>`;
-    else {
-      const cells = p.copies.map((c) => `<span class="slot s-${c.status === "planned" && c.op !== "create" ? c.op : c.status}"
-        title="${esc(c.store)} · ${esc(statusLabel(c.status, c.op))} · ${c.round}회차">${esc(c.code)}</span>`);
-      for (let i = p.copies.length; i < mx; i++) cells.push(`<span class="slot empty" title="빈 칸">·</span>`);
-      slots = `<div class="slots">${cells.join("")}</div>`;
+    else {   // 칸 = 내림 아닌 복사본 (올라감·복사만 됨·실패) + 빈 칸, 내림은 칸 밖에 작게
+      const act = p.copies.filter((c) => c.kind !== "del"), gone = p.copies.filter((c) => c.kind === "del");
+      const cells = act.map((c) => `<span class="cs ${c.kind}" title="${esc(c.store)} · ${KIND[c.kind].tip} · ${esc(statusLabel(c.status, c.op))} · ${c.round}회차"><b>${esc(c.code)}</b>${KIND[c.kind].slot}</span>`);
+      const tip = gone.length ? `빈 칸 — 내린 스토어(${gone.map((c) => c.code).join("·")})로 다시 복사하면 그 줄을 되살림 (새 스토어로 복사할 때는 내림도 원본당 ${mx}곳에 셈)` : "빈 칸 — 다른 스토어로 복사할 수 있음";
+      for (let i = act.length; i < mx; i++) cells.push(`<span class="cs empty" title="${esc(tip)}">빈 칸</span>`);
+      slots = `<div class="cslots">${cells.join("")}</div>` + (gone.length ? `<div class="delnote" title="네이버에서 내린 복사본 — 칸을 차지하지 않음">내림 ${gone.length} · <s>${gone.map((c) => esc(c.code)).join(" ")}</s> (칸 비움)</div>` : "");
     }
     const rep = p.warnings.filter((w) => w.startsWith("반복:"));   // 같은 단어 3번 이상
     const warn = p.warnings.filter((w) => !w.startsWith("반복:"));   // 금지 키워드·상표 등
@@ -232,19 +265,21 @@ App.page("inventory", {
       <td class="w-links">${goLinks({ sourceId: p.id })}</td>
       <td class="cat-td"><div class="cat">${cat.length > 2 ? `<div class="cat-top">${esc(cat.slice(0, -2).join(" › "))}</div>` : ""}${esc(cat.slice(-2).join(" › "))}</div></td>
       <td class="num">${num(p.price)}원</td>
-      <td>${slots}${p.deleted_copies ? `<div class="p-sub">내림 ${p.deleted_copies}</div>` : ""}</td></tr>`
+      <td class="w-slots">${slots}</td></tr>`
       + p.copies.map((c) => this.copyRowHtml(c, p)).join("");
   },
 
   /* 원본 바로 아래에 붙는 복사본 한 줄 (누르면 그 스토어 복사본으로) */
   copyRowHtml(c, p) {
     const msg = c.status === "fail" || (c.status === "success" && c.message) ? c.message : "";
-    return `<tr class="copy-row" data-copy="${c.id}" title="이 스토어의 복사본으로 가기">
+    const when = c.kind === "del" ? (c.deleted_at ? ` · ${ymd(c.deleted_at)} 내림 (네이버에서 지움)` : "")
+      : c.kind !== "up" ? " · 아직 네이버에 없음" : c.registered_at && c.channel_no ? ` · ${ymd(c.registered_at)} 올림 (${age(c.registered_at)})` : "";
+    return `<tr class="copy-row k-${c.kind}" data-copy="${c.id}" title="이 스토어의 복사본으로 가기">
       <td></td><td class="copy-arrow">↳</td>
       <td colspan="3"><div class="copy-name"><span class="code">${esc(c.code)}</span> <span class="muted">${esc(c.store)}</span> ${esc(c.name)}</div>
-        <div class="p-sub">${esc(c.seller_code || "관리코드는 등록할 때 붙음")} · ${c.round}회차${c.registered_at && c.channel_no ? ` · ${ymd(c.registered_at)} 올림 (${age(c.registered_at)})` : ""}</div></td>
+        <div class="p-sub">${esc(c.seller_code || "관리코드는 등록할 때 붙음")} · ${c.round}회차${when}</div></td>
       ${priceCell(c, p.price)}
-      <td>${statusBadge(c.status, c.op)}${lockFlag(c)}${msg ? `<div class="s-msg ${c.status === "fail" ? "err" : ""}" title="${esc(msg)}">${esc(msg)}</div>` : ""}</td></tr>`;
+      <td><div class="stcell">${kindTag(c.kind)}${c.kind === "del" ? "" : statusBadge(c.status, c.op)}${lockFlag(c)}</div>${msg ? `<div class="s-msg ${c.status === "fail" ? "err" : ""}" title="${esc(msg)}">${esc(msg)}</div>` : ""}</td></tr>`;
   },
 
   target() { return this.selAll ? this.query() : { ids: [...this.sel] }; },
@@ -264,7 +299,7 @@ App.page("inventory", {
       if (!t) return;
       this.tile = t.dataset.filter;
       const k = this.tile;
-      this.setFilter({ copies: /^c\d$/.test(k) ? k.slice(1) : "", status: ["warn", "invalid"].includes(k) ? k : "", eye: k.startsWith("eye_") ? k.slice(4) : "" });
+      this.setFilter({ copies: k.startsWith("cp_") ? k.slice(3) : "", status: ["warn", "invalid"].includes(k) ? k : "", eye: k.startsWith("eye_") ? k.slice(4) : "" });
     });
     let timer;
     const later = (patch) => { clearTimeout(timer); timer = setTimeout(() => this.setFilter(patch), 350); };
@@ -622,15 +657,16 @@ App.page("inventory", {
   },
 
   renderListings(b, d) {
-    const live = d.listings.filter((l) => l.status !== "deleted").length;
-    b.innerHTML = `<p class="muted small" style="margin:0">이 원본은 <b>${live}/${d.max_copies}곳</b>에 있습니다. 줄을 누르면 그 스토어 복사본으로 갑니다.</p>` +
+    const up = d.listings.filter((l) => l.kind === "up").length, only = d.listings.filter((l) => l.kind === "copy" || l.kind === "fail").length;
+    b.innerHTML = `<p class="small cs-head">이 원본은 네이버에 <span class="ktag up">● ${up}곳 올라감</span> · 업스타에 <span class="ktag copy">◌ ${only}곳 복사만 됨</span> (최대 ${d.max_copies}곳)</p>
+      <p class="muted small" style="margin:0">줄을 누르면 그 스토어 복사본으로 갑니다. “복사만 됨”은 아직 네이버에 없어서 손님에게 안 보입니다.</p>` +
       (d.listings.length ? `<table class="opt-table"><tr><th>스토어</th><th>등록 상품명</th><th>관리코드·회차</th><th>올린 날</th><th>상태</th></tr>
       ${d.listings.map((l) => `<tr class="${l.status === "deleted" ? "off" : "clickable"}" data-go="${l.id}"><td>${esc(l.store_name)}</td>
         <td>${nameDiff(l.nd)}<div class="p-sub">${num(l.price)}원</div>${l.origin_no && l.status !== "deleted" ? `${l.push_name ? pushWait(l.push_name) : ""}
           <button class="btn sm" data-live-rename="${l.id}" title="지우지 않고 네이버 상품명만 바꿈 (상품번호·리뷰 그대로)">상품명 바꾸기</button>` : ""}</td>
         <td>${esc(l.seller_code || "-")}<div class="p-sub">${l.round}회차</div></td>
-        <td>${l.status === "deleted" ? `내림 ${ymd(l.deleted_at)}` : l.registered_at ? `${ymd(l.registered_at)}<div class="p-sub">${age(l.registered_at)}</div>` : "-"}</td>
-        <td>${statusBadge(l.status, l.op)}</td></tr>`).join("")}</table>${ND_LEGEND}`
+        <td>${l.status === "deleted" ? `내림 ${ymd(l.deleted_at)}` : l.registered_at ? `${ymd(l.registered_at)}<div class="p-sub">${age(l.registered_at)}</div>` : `-<div class="p-sub">아직 안 올림</div>`}</td>
+        <td><div class="stcell">${kindTag(l.kind)}${l.kind === "del" ? "" : statusBadge(l.status, l.op)}</div></td></tr>`).join("")}</table>${ND_LEGEND}`
         : `<p class="muted">아직 어느 스토어에도 복사하지 않았습니다.</p>`) +
       (d.history.length ? `<h3 class="sec-title">지난 회차 (지운 기록)</h3><table class="opt-table"><tr><th>스토어</th><th>관리코드</th><th>상품명</th><th>올린 날</th><th>지운 날</th><th>이유</th></tr>
         ${d.history.map((h) => `<tr><td>${esc(h.store_name)}</td><td>${esc(h.seller_code)}</td><td>${esc(h.name)}</td>

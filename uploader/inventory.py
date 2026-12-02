@@ -363,6 +363,29 @@ def revalidate(db, progress=None, should_stop=None):
 
 # ───────────────────────── 원본 찾기 (화면 목록, 계획 대상)
 
+# 복사·업로드 칸 — 네이버에 올라간(상품번호 있음·내림 아님) 복사본 수로 원본을 나눔. 내림은 칸을 비움(세지 않음).
+#   복사 안 함: 내림 아닌 복사본 0 / 복사만 됨: 복사본은 있지만 올라간 것 0 / 1곳 올라감: 1 / 2곳 올라감: 2 이상
+_UP_SQL = "SELECT source_id FROM listings WHERE origin_no!='' AND status!='deleted'"
+_ACT_SQL = "SELECT source_id FROM listings WHERE status!='deleted'"
+COPY_TILE_SQL = {
+    "none": f"id NOT IN ({_ACT_SQL})",
+    "copied": f"id IN ({_ACT_SQL}) AND id NOT IN ({_UP_SQL})",
+    "one": f"id IN ({_UP_SQL} GROUP BY source_id HAVING COUNT(*)=1)",
+    "two": f"id IN ({_UP_SQL} GROUP BY source_id HAVING COUNT(*)>=2)",
+}
+COPY_TILE_OLD = {"0": "none", "1": "one", "2": "two"}   # 예전 주소(copies=0/1/2 — 자리 찬 스토어 수)
+
+
+def copy_kind(status, origin_no):
+    """복사본 한 줄이 칸에서 어떤 모양인지: up 올라감(네이버에 상품번호 있음 — 최신화·내리기 대기도) /
+    copy 복사만 됨(업스타에만: 대기·처리 중) / fail 실패(올리다 실패, 네이버에 없음) / del 내림(칸 비움)."""
+    if status == "deleted":
+        return "del"
+    if origin_no:
+        return "up"
+    return "fail" if status == "fail" else "copy"
+
+
 def source_where(f):
     """화면의 거르기 조건 → SQL WHERE."""
     w, a = [], []
@@ -399,10 +422,9 @@ def source_where(f):
     if f.get("price_max") not in (None, ""):
         w.append("price<=?")
         a.append(int(f["price_max"]))
-    if f.get("copies") not in (None, ""):   # 올라간 곳(자리 찬 스토어 수 — 올릴 대기·내림도 자리로 셈): 0곳 / 1곳 / 2곳 이상
-        c = int(f["copies"])
-        w.append("n_listings>=?" if c >= 2 else "n_listings=?")
-        a.append(c)
+    cp = COPY_TILE_OLD.get(str(f.get("copies") or ""), f.get("copies") or "")
+    if cp in COPY_TILE_SQL:   # 복사·업로드 칸: 복사 안 함 / 복사만 됨 / 1곳 올라감 / 2곳 올라감 (원본마다 딱 하나)
+        w.append(COPY_TILE_SQL[cp])
     nx = f.get("next_name") or ""
     if nx in ("yes", "no"):   # 다음 스토어용 이름: 칸이 남은 원본 중 안 쓴 후보상품명이 있음 / 없음 (없으면 AI 키워드를 받거나 직접 바꿔야 함)
         w.append("n_listings<? AND n_free_names" + (">0" if nx == "yes" else "=0"))
@@ -475,20 +497,19 @@ def query_sources(db, f, page=0, size=100):
     for r in rows:
         r["errors"], r["warnings"] = json.loads(r["errors"]), json.loads(r["warnings"])
         r["src_tags"] = srctags.split(r["src_tags"])
-        r["copies"], r["deleted_copies"] = [], 0
+        r["copies"] = []
     # 이 쪽에 보이는 원본들의 복사본을 한 번에 가져와 원본 아래에 붙인다.
     by_id = {r["id"]: r for r in rows}
     if by_id:
         pv = price_viewer(db)
         for c in db.q(f"""SELECT l.id, l.source_id, l.store_id, l.name, l.price, l.sale_shown, l.status, l.op, l.round, l.seller_code,
-                l.channel_no, l.registered_at, l.deleted_at, l.sold_count, l.cancel_count, l.locked, l.lock_note,
+                l.channel_no, l.origin_no, l.registered_at, l.deleted_at, l.sold_count, l.cancel_count, l.locked, l.lock_note,
                 l.message, t.name AS store,
                 t.store_url, COALESCE(NULLIF(t.code,''), 'S'||printf('%02d', t.id)) AS code
                 FROM listings l JOIN stores t ON t.id=l.store_id
                 WHERE l.source_id IN ({','.join('?' * len(by_id))}) ORDER BY l.status='deleted', l.id""", list(by_id)):
             c.update(pv(c["price"], c["store_id"], bool(c["channel_no"]), c.get("sale_shown")))
-            if c["status"] == "deleted":   # 내림도 원본당 자리를 차지하므로 칸에 같이 보인다
-                by_id[c["source_id"]]["deleted_copies"] += 1
+            c["kind"] = copy_kind(c["status"], c.pop("origin_no"))
             by_id[c["source_id"]]["copies"].append(c)
         attach_ai_names(db, by_id)
     return {"rows": rows, "total": total}
@@ -532,7 +553,8 @@ def attach_ai_names(db, by_id):
         n = names.get(l["name_id"])
         r["slots"].append({"no": len(r["slots"]) + 1, "name": n["name"] if n else "", "origin": tag(n) if n else "",
                            "store": l["store"], "code": l["code"], "status": STATUS_LABEL.get(l["status"], l["status"]),
-                           "live": bool(l["origin_no"]) and l["status"] != "deleted", "empty": not n})
+                           "live": bool(l["origin_no"]) and l["status"] != "deleted", "kind": copy_kind(l["status"], l["origin_no"]),
+                           "empty": not n})
     for sid, r in by_id.items():
         pool = sorted(free.get(sid, []), key=lambda n: (NAME_ORIGIN_ORDER.get(n["origin"], 9), n["variant"] == "B", n["id"]))
         for n in pool:
@@ -572,11 +594,20 @@ def source_ids(db, f):
 
 
 def source_counts(db):
+    """원본 상품 화면 위 숫자. 복사·업로드 칸(cp_*)은 복사본 표에서 원본마다 한 번에 묶어 셈 (원본 16만·복사본 14만에서 0.2초 안팎, 잠깐 기억)."""
     mc = config.MAX_COPIES
-    return db.one(f"""SELECT COUNT(*) AS all_, SUM(valid=1) AS valid, SUM(valid=0) AS invalid,
-        SUM(n_listings=0) AS c0, SUM(n_listings=1) AS c1, SUM(n_listings>=2) AS c2,
-        SUM(n_listings<{mc} AND n_free_names>0) AS next_yes, SUM(n_listings<{mc} AND n_free_names=0) AS next_no,
-        SUM(valid=1 AND warnings!='[]') AS warn, SUM(eye_at IS NOT NULL) AS eye_done, SUM(eye_at IS NULL) AS eye_todo FROM sources""")
+
+    def calc():
+        out = db.one(f"""SELECT COUNT(*) AS all_, SUM(valid=1) AS valid, SUM(valid=0) AS invalid,
+            SUM(n_listings<{mc} AND n_free_names>0) AS next_yes, SUM(n_listings<{mc} AND n_free_names=0) AS next_no,
+            SUM(valid=1 AND warnings!='[]') AS warn, SUM(eye_at IS NOT NULL) AS eye_done, SUM(eye_at IS NULL) AS eye_todo FROM sources""")
+        cp = db.one(f"""WITH a AS (SELECT source_id, SUM(origin_no!='' AND status!='deleted') AS up, SUM(status!='deleted') AS act,
+                SUM(status='fail' AND origin_no='') AS fl FROM listings GROUP BY source_id)
+            SELECT SUM(COALESCE(a.act, 0)=0) AS cp_none, SUM(a.up=0 AND a.act>0) AS cp_copied, SUM(a.up=0 AND a.act>0 AND a.fl=a.act) AS cp_failonly,
+                SUM(a.up=1) AS cp_one, SUM(a.up=1 AND a.act>1) AS cp_one_copy, SUM(a.up=1 AND a.act<{mc}) AS cp_one_empty, SUM(a.up>=2) AS cp_two
+            FROM sources s LEFT JOIN a ON a.source_id=s.id""")
+        return {**{k: v or 0 for k, v in out.items()}, **{k: v or 0 for k, v in cp.items()}}
+    return db.cached("source_counts", calc)
 
 
 # ───────────────────────── 2. 상품명 후보
@@ -750,6 +781,7 @@ def source_detail(db, sid):
     kw = ctxkw.kw_of(k["words"]) if k and k["words"] else {}
     for l in s["listings"]:
         l["nd"] = ctxkw.name_parts(l["name"], s["name"], kw, l["name_origin"])
+        l["kind"] = copy_kind(l["status"], l["origin_no"])
     s["history"] = db.q("""SELECT h.*, st.name AS store_name FROM listing_history h
         JOIN listings l ON l.id=h.listing_id JOIN stores st ON st.id=l.store_id
         WHERE l.source_id=? ORDER BY h.deleted_at DESC""", (sid,))
