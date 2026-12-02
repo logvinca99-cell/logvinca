@@ -18,6 +18,7 @@ const jobs = [
   { file: 'top.html',    out: 'onnuri_top',    width: 860, scale: SCALE, split: true },
   { file: 'bottom.html', out: 'onnuri_bottom', width: 860, scale: SCALE, split: true },
   { file: 'bottom_kr.html', out: 'onnuri_kr_bottom', width: 860, scale: SCALE, split: true },
+  { file: 'bottom_kr2.html', out: 'onnuri_kr2_bottom', width: 860, scale: SCALE, split: true },
   { file: 'watermark.html', out: 'onnuri_watermark',       width: 250, scale: 2, element: '#wm', transparent: true, vars: { __VARIANT__: '', __LOGO__: 'logo.svg' } },
   { file: 'watermark.html', out: 'onnuri_watermark_white', width: 250, scale: 2, element: '#wm', transparent: true, vars: { __VARIANT__: 'white', __LOGO__: 'logo-white.svg' } },
   { file: 'store_profile.html', out: 'store_profile_1300', width: 1000, height: 1000, scale: 1.3 },

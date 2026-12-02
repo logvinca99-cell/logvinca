@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><title>온누리하우스 하단 (국내)</title>
+<link rel="stylesheet" href="style.css">
+<style>
+  .head { padding: 44px 40px 40px; text-align: center; }
+  .head .brand { justify-content: center; }
+  .head .brand .name { font-size: var(--l); }
+  .head .m { margin-top: 14px; color: var(--gray); }
+
+  /* 섹션 머리: 상단과 같은 차콜 띠 */
+  .opt { background: var(--dark); color: #fff; text-align: center; padding: 46px 40px 44px; }
+  .opt .no { display: inline-block; color: var(--gold); font-size: var(--s); font-weight: 800; letter-spacing: .12em; }
+  .opt .s { margin-top: 6px; color: rgba(255,255,255,.82); font-weight: 700; }
+  .opt .l { margin-top: 8px; }
+  .opt .l span { background: var(--gold); color: var(--ink); border-radius: 10px; padding: 0 10px; }
+
+  .body { padding: 44px 40px 64px; }
+  .gap { height: 2px; background: #fff; }
+
+  .bul { list-style: none; }
+  .bul li { position: relative; padding-left: 26px; }
+  .bul li + li { margin-top: 20px; }
+  .bul li::before { content: ""; position: absolute; left: 2px; top: 18px; width: 10px; height: 10px; border-radius: 50%; background: var(--gold); }
+  .bul li b { color: var(--gold-deep); }
+  .bul li .s { display: block; margin-top: 4px; }
+  .bul.mt { margin-top: 36px; }
+
+  /* 배송 단계 */
+  .steps { display: grid; grid-template-columns: repeat(6, 1fr); margin: 0 -24px; }
+  .step { text-align: center; position: relative; }
+  .step:not(:last-child)::after { content: ""; position: absolute; top: 44px; right: -10px; width: 20px; border-top: 3px dotted var(--line); }
+  .step .ico { width: 88px; height: 88px; font-size: 44px; margin: 0 auto; border-radius: 50%; background: var(--gold-soft); color: var(--gold-deep); display: grid; place-items: center; }
+  .step.last .ico { background: var(--dark); color: var(--gold); }
+  .step .s { margin-top: 12px; color: var(--ink); font-weight: 700; }
+
+  /* 착불 4칸 */
+  .cod { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+  .cod > div { background: var(--bg-2); border-radius: 20px; padding: 24px 8px; text-align: center; }
+  .cod .lab { color: var(--gold-deep); font-size: var(--m); font-weight: 900; white-space: nowrap; }
+  .cod .s { margin-top: 6px; line-height: 1.4; }
+
+  /* 교환·반품 2칸 */
+  .rcard { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .rcard > div { border-radius: 24px; padding: 26px 24px; }
+  .rcard .free { border: 3px solid var(--gold); }
+  .rcard .paid { background: var(--bg-2); }
+  .tag2 { display: inline-block; border-radius: 8px; padding: 0 12px; font-size: var(--s); font-weight: 800; }
+  .tag2.me { background: var(--gold); color: var(--ink); }
+  .tag2.you { background: var(--dark); color: #fff; }
+  .rcard .m { font-weight: 800; margin-top: 12px; }
+  .rcard .s { margin-top: 8px; line-height: 1.5; }
+
+  /* 취소 3단계 */
+  .flow { display: grid; grid-template-columns: 1fr 28px 1fr 28px 1fr; align-items: center; }
+  .flow > div:not(.ar) { border-radius: 20px; padding: 22px 8px; text-align: center; }
+  .flow .ar { text-align: center; color: var(--gray); font-size: var(--m); font-weight: 800; }
+  .flow .f1 { background: var(--dark); color: #fff; }
+  .flow .f1 .s { color: rgba(255,255,255,.85); }
+  .flow .f1 .m { color: var(--gold); }
+  .flow .f2, .flow .f3 { background: var(--bg-2); }
+  .flow .m { font-weight: 800; margin-top: 4px; }
+
+  /* 개인정보 표 */
+  .pt { margin-top: 28px; border-top: 3px solid var(--ink); }
+  .pt > div { display: grid; grid-template-columns: 200px 1fr; border-bottom: 2px solid var(--line); }
+  .pt b { background: var(--bg-2); padding: 18px; font-size: var(--s); }
+  .pt span { padding: 18px 20px; font-size: var(--s); color: var(--ink); font-weight: 500; line-height: 1.5; }
+
+  /* 고객센터 */
+  .cs { background: var(--gold); text-align: center; padding: 64px 40px 70px; color: var(--ink); }
+  .cs .s { font-weight: 700; }
+  .cs .tel { margin-top: 12px; display: inline-block; background: var(--dark); color: var(--gold); border-radius: 18px; padding: 10px 34px; font-size: var(--xl); font-weight: 900; line-height: 1.2; }
+  .cs .m { margin-top: 20px; font-weight: 800; }
+  .cs .sm { margin-top: 6px; font-size: var(--s); font-weight: 600; }
+
+  .legal { padding: 48px 40px 60px; text-align: center; background: var(--bg-2); }
+</style></head>
+<body>
+
+<div class="head">
+  <div class="brand"><img src="logo.svg" width="56" height="56" alt=""><div class="name">온누리하우스</div></div>
+  <div class="m">주문 전, 아래 안내를 꼭 확인해 주세요</div>
+</div>
+
+<!-- 01 배송 -->
+<div class="opt"><div class="no">01 배송 안내</div><div class="s">언제쯤 받을 수 있나요?</div><div class="l">주문 후 <span>약 2주</span> 정도 소요됩니다</div></div>
+<div class="body">
+  <div class="steps">
+    <div class="step"><div class="ico"><svg class="ic" viewBox="0 0 24 24"><circle cx="9" cy="20" r="1.4"/><circle cx="19" cy="20" r="1.4"/><path d="M2 3h3l2.7 12.4a2 2 0 0 0 2 1.6h8.6a2 2 0 0 0 2-1.6L22 7H6"/></svg></div><div class="s">주문·결제</div></div>
+    <div class="step"><div class="ico"><svg class="ic" viewBox="0 0 24 24"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg></div><div class="s">발주</div></div>
+    <div class="step"><div class="ico"><svg class="ic" viewBox="0 0 24 24"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="m9 14 2 2 4-4"/></svg></div><div class="s">상품 확인</div></div>
+    <div class="step"><div class="ico"><svg class="ic" viewBox="0 0 24 24"><path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/></svg></div><div class="s">포장</div></div>
+    <div class="step"><div class="ico"><svg class="ic" viewBox="0 0 24 24"><path d="M1 4h14v12H1z"/><path d="M15 8h4l4 4v4h-8z"/><circle cx="5.5" cy="18.5" r="2"/><circle cx="18.5" cy="18.5" r="2"/></svg></div><div class="s">출고</div></div>
+    <div class="step last"><div class="ico"><svg class="ic" viewBox="0 0 24 24"><path d="M3 10 12 3l9 7v11H3z"/><path d="M9 21v-7h6v7"/></svg></div><div class="s">도착</div></div>
+  </div>
+  <ul class="bul m mt">
+    <li>영업일 기준 <b>7~15일</b> 정도 소요되며, 주말과 공휴일은 포함되지 않습니다.</li>
+    <li>송장번호는 상품이 출고된 후 등록되며, <b>그때부터 배송 조회가 가능</b>합니다.</li>
+    <li>명절 등 택배 물량이 많은 시기에는 배송이 다소 늦어질 수 있습니다.</li>
+    <li>여러 상품을 함께 주문하신 경우, 상품별로 따로 도착할 수 있습니다.</li>
+    <li>출고 전 상품 확인 과정에서 포장이 개봉될 수 있으며, 반품 사유에는 해당하지 않습니다.</li>
+  </ul>
+</div>
+<div class="gap"></div>
+
+<!-- 02 착불 -->
+<div class="opt"><div class="no">02 착불 배송비 안내</div><div class="s">부피가 큰 상품이라면 확인해 주세요</div><div class="l">아래 상품은 <span>착불</span>로 발송됩니다</div></div>
+<div class="body">
+  <div class="cod">
+    <div><div class="lab">1m ↑</div><div class="s">박스 한 변이<br>1m 이상</div></div>
+    <div><div class="lab">150cm ↑</div><div class="s">박스 세 변의<br>합이 150cm 이상</div></div>
+    <div><div class="lab">20kg ↑</div><div class="s">상품 무게가<br>20kg 초과</div></div>
+    <div><div class="lab">이형</div><div class="s">모양이 일정하지<br>않은 상품</div></div>
+  </div>
+  <ul class="bul m mt">
+    <li>착불 배송비는 <b>고객님 부담</b>이며, 상품을 받으실 때 택배 기사님께 결제해 주시면 됩니다.</li>
+    <li>금액은 기사님이 실제 크기와 무게를 확인한 뒤 정해지므로, 미리 안내해 드리기 어려운 점 양해 부탁드립니다.</li>
+  </ul>
+</div>
+<div class="gap"></div>
+
+<!-- 03 상품 -->
+<div class="opt"><div class="no">03 상품 안내</div><div class="s">주문 전 한 번만 더 확인해 주세요</div><div class="l">상품은 <span>옵션명·옵션 이미지</span> 기준으로<br>발송됩니다</div></div>
+<div class="body">
+  <ul class="bul m">
+    <li>대표 사진은 연출 이미지로, 실제 구성과 다를 수 있습니다.</li>
+    <li>제조사 사정에 따라 <b>디자인·사이즈가 일부 변경</b>되거나 리뉴얼 상품으로 발송될 수 있습니다.</li>
+    <li>모니터·휴대폰 화면에 따라 색상이 조금 다르게 보일 수 있습니다.</li>
+    <li>실측 사이즈는 재는 방법에 따라 <b>1~3cm 정도 차이</b>가 날 수 있으며, 불량에 해당하지 않습니다.</li>
+    <li>전자·전기제품은 <b>사용 전압(110V/220V)과 플러그 모양</b>을 꼭 확인해 주세요.<span class="s">어댑터가 필요할 수 있으며, 한글 설명서가 동봉되지 않을 수 있습니다.</span></li>
+    <li>의류·잡화는 상세페이지의 사이즈표를 확인해 주세요.<span class="s">착용하시거나 세탁하신 상품은 반품이 어렵습니다.</span></li>
+  </ul>
+</div>
+<div class="gap"></div>
+
+<!-- 04 교환·반품 -->
+<div class="opt"><div class="no">04 교환·반품 안내</div><div class="s">상품에 문제가 있나요?</div><div class="l">수령 후 <span>7일 이내</span> 문자로 접수해 주세요</div></div>
+<div class="body">
+  <div class="rcard">
+    <div class="free"><span class="tag2 me">배송비 무료</span><div class="m">파손 · 오배송 · 불량</div><div class="s">교환 또는 환불해 드립니다.<br>상품 사진이나 영상을 함께 보내주세요.</div></div>
+    <div class="paid"><span class="tag2 you">고객님 부담</span><div class="m">단순 변심</div><div class="s">반품 배송비는 고객님 부담이며, 상품 크기와 무게에 따라 달라져 접수 시 안내해 드립니다.</div></div>
+  </div>
+  <ul class="bul m mt">
+    <li>반품하실 때는 <b>먼저 문자로 접수</b>해 주세요. 연락 없이 보내주신 상품은 처리가 늦어지거나 받기 어려울 수 있습니다.</li>
+    <li>반품 상품은 저희가 회수해 드립니다. 다른 택배사로 직접 보내셨다가 분실된 경우에는 환불이 어렵습니다.</li>
+    <li>배송 중 생길 수 있는 작은 스크래치, 찍힘, 마감 자국, 박스 눌림은 교환·환불 대상이 아닙니다.</li>
+    <li>사용하셨거나 택·박스가 훼손된 상품, 개봉한 위생용품, 사용에 지장 없는 가벼운 하자는 반품이 어렵습니다.</li>
+    <li>전자·전기제품은 개봉 후 교환·반품이 어려우며, <b>제조사 A/S는 제공되지 않습니다.</b></li>
+  </ul>
+</div>
+<div class="gap"></div>
+
+<!-- 05 취소 -->
+<div class="opt"><div class="no">05 주문 취소 안내</div><div class="s">취소하고 싶으신가요?</div><div class="l"><span>발주 전</span>까지 취소 가능합니다</div></div>
+<div class="body">
+  <div class="flow">
+    <div class="f1"><div class="s">발주 전</div><div class="m">전액 취소</div></div>
+    <div class="ar">›</div>
+    <div class="f2"><div class="s">발주 후</div><div class="m">취소 불가</div></div>
+    <div class="ar">›</div>
+    <div class="f3"><div class="s">출고 후</div><div class="m">반품으로 진행</div></div>
+  </div>
+  <ul class="bul m mt">
+    <li>발주가 들어간 뒤에는 상품 준비가 시작되어 취소가 어렵습니다.</li>
+    <li>품절된 경우에는 바로 연락드리고 <b>결제 금액 전액을 환불</b>해 드립니다.</li>
+    <li>단종이나 제조사 사정으로 주문하신 상품을 보내드리기 어려운 경우, 먼저 안내드린 뒤 취소 및 전액 환불해 드립니다.<span class="s">결제 금액 외 별도 보상은 어려운 점 양해 부탁드립니다.</span></li>
+    <li>리뉴얼된 상품은 가격이 달라질 수 있어 새 상품으로 따로 등록됩니다.</li>
+  </ul>
+</div>
+<div class="gap"></div>
+
+<!-- 06 개인정보 -->
+<div class="opt"><div class="no">06 개인정보 제3자 제공 안내</div><div class="s">배송을 위해 필요한 정보입니다</div><div class="l">주문 시 아래 내용에 <span>동의</span>하신 것으로 봅니다</div></div>
+<div class="body">
+  <div class="pt" style="margin-top:0">
+    <div><b>제공받는 자</b><span>물류대행사, 택배사</span></div>
+    <div><b>제공 목적</b><span>상품 발주 및 배송</span></div>
+    <div><b>제공 항목</b><span>수취인 성명, 연락처, 배송지 주소</span></div>
+    <div><b>보유·이용 기간</b><span>배송 완료 시까지 (관계 법령에 따라 보관이 필요한 경우 해당 기간까지)</span></div>
+  </div>
+  <ul class="bul m mt"><li>동의하지 않으실 수 있으나, 배송에 꼭 필요한 정보라 주문 진행이 어렵습니다.</li></ul>
+</div>
+
+<!-- 고객센터 -->
+<div class="cs">
+  <div class="s">상품 문의 · 교환/반품 접수</div>
+  <div class="tel">010-5934-5488</div>
+  <div class="m">문자로 남겨주시면 확인 후 답변드리겠습니다</div>
+  <div class="sm">전화 상담은 운영하지 않습니다</div>
+</div>
+<div class="legal s">본 상품페이지는 제조 업체의 이미지를 사용하여 제작되었습니다.<br>권리침해 등의 문제가 있는 경우 연락 주시면 즉시 시정하겠습니다.</div>
+</body></html>
