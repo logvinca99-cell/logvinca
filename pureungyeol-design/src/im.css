@@ -1,0 +1,57 @@
+@font-face{font-family:"PT";font-weight:400;src:url("../fonts/Pretendard-Medium.otf")}
+@font-face{font-family:"PT";font-weight:600;src:url("../fonts/Pretendard-SemiBold.otf")}
+@font-face{font-family:"PT";font-weight:700;src:url("../fonts/Pretendard-Bold.otf")}
+@font-face{font-family:"PT";font-weight:800;src:url("../fonts/Pretendard-ExtraBold.otf")}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{overflow:visible}
+body{width:860px;background:#fff;font-family:"PT",sans-serif;color:#0B0B0D;word-break:keep-all;-webkit-font-smoothing:antialiased;letter-spacing:-.02em}
+:root{--blue:#1F7BFF;--gray:#E9E9EB}
+.sec{position:relative;padding:0 40px}
+/* 연락처 머리 */
+.head{padding:40px 0 30px;text-align:center;background:linear-gradient(180deg,#F6F6F8,#fff);border-bottom:1px solid #EDEDF0}
+.av{width:136px;height:136px;border-radius:50%;margin:0 auto;background:url(img/avatar.jpg) center/cover;box-shadow:0 6px 18px rgba(30,40,80,.18)}
+.nm{margin-top:14px;font-size:30px;font-weight:700;display:inline-flex;align-items:center;gap:6px}
+.nm i{font-style:normal;color:#9A9AA2;font-size:26px}
+.sub{margin-top:4px;font-size:20px;color:#8A8A92;font-weight:600}
+/* 시간 구분 */
+.time{text-align:center;font-size:19px;color:#8E8E93;font-weight:600;padding:44px 0 16px}
+.time b{font-weight:800;color:#6E6E73}
+/* 말풍선 */
+.row{display:flex;margin-top:10px}
+.row.me{justify-content:flex-end}
+.b{position:relative;max-width:620px;padding:16px 24px;border-radius:34px;font-size:27px;line-height:1.45;font-weight:400}
+.you .b{background:var(--gray);color:#0B0B0D}
+.me .b{background:var(--blue);color:#fff}
+.me .b b{font-weight:800}
+.me .b em{font-style:normal;font-weight:800;background:rgba(255,255,255,.22);border-radius:8px;padding:0 6px}
+.you .b b{font-weight:700}
+.row.tail .b::before{content:"";position:absolute;bottom:0;height:28px;width:22px}
+.row.tail .b::after{content:"";position:absolute;bottom:0;height:28px;width:26px;background:#fff}
+.you.tail .b::before{left:-8px;background:var(--gray);border-bottom-right-radius:18px}
+.you.tail .b::after{left:-26px;border-bottom-right-radius:14px}
+.me.tail .b::before{right:-8px;background:var(--blue);border-bottom-left-radius:18px}
+.me.tail .b::after{right:-26px;border-bottom-left-radius:14px}
+.big{font-size:40px;font-weight:800;line-height:1.2}
+.small{font-size:22px;opacity:.9}
+/* 반응 */
+.re{position:absolute;top:-24px;width:52px;height:52px;border-radius:50%;display:grid;place-items:center;border:4px solid #fff;font-size:24px;font-weight:900}
+.me .re{left:-26px;background:#E9E9EB;color:#1F7BFF}
+.you .re{right:-26px;background:var(--blue);color:#fff}
+.re.heart{background:var(--blue)}
+.re.heart svg{width:24px;height:24px}
+.read{text-align:right;font-size:18px;color:#8E8E93;font-weight:600;margin-top:6px;padding-right:6px}
+/* 카드형 말풍선 안 목록 */
+.list{margin-top:10px;display:grid;gap:8px}
+.list div{background:rgba(255,255,255,.16);border-radius:16px;padding:10px 16px;font-size:23px;line-height:1.45}
+.grid4{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.grid4 div{background:rgba(255,255,255,.18);border-radius:16px;padding:10px;text-align:center}
+.grid4 b{display:block;font-size:30px;font-weight:800}.grid4 span{font-size:19px}
+/* 입력창 */
+.bar{margin:56px 0 0;padding:22px 40px 40px;border-top:1px solid #EDEDF0;background:#F9F9FB;display:flex;align-items:center;gap:16px}
+.bar .plus{width:56px;height:56px;border-radius:50%;background:#E9E9EB;display:grid;place-items:center;font-size:36px;color:#6E6E73;flex:none}
+.bar .in{flex:1;border:1.5px solid #D6D6DB;border-radius:999px;padding:14px 24px;font-size:24px;color:#8E8E93;display:flex;justify-content:space-between;align-items:center;background:#fff}
+.bar .send{width:48px;height:48px;border-radius:50%;background:var(--blue);display:grid;place-items:center;flex:none}
+.typing{display:inline-flex;gap:8px;background:var(--gray);border-radius:30px;padding:20px 24px}
+.typing i{width:12px;height:12px;border-radius:50%;background:#A3A3AA}
+.typing i:nth-child(2){opacity:.7}.typing i:nth-child(3){opacity:.45}
+.legal{padding:30px 40px 50px;text-align:center;font-size:18px;color:#9A9AA2;background:#F9F9FB}

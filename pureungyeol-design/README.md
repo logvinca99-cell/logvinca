@@ -12,3 +12,7 @@
 - 상단 `src/top.html`, 하단 `src/bottom.html` (고래 사장님 Q&A, 구매 흐름 순) → `node render_page.js`
 - 스토어 꾸미기·워터마크 `src/s.html` → `node render_store.js` → `output/store/`
 - 업로드 묶음 `pureungyeol_final.zip`
+
+## 상세페이지 아이메시지 형식 (`src/im_top.html`, `src/im_bottom.html`, `src/im.css`, `node render_im.js`)
+- 요즘 iOS 메시지 화면: 손님 회색 왼쪽 / 가게 파랑 오른쪽, 중요한 답엔 하트·!! 반응, 읽음 표시, 입력창
+- 대화 상대 사진은 사용자 제공 고래 이미지(`src/img/avatar.jpg`)
