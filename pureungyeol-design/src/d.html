@@ -1,0 +1,57 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><style>
+@import url("../fonts/geist/500.css");@import url("../fonts/geist/600.css");
+@font-face{font-family:"PT";font-weight:500;src:url("../fonts/Pretendard-Medium.otf")}
+@font-face{font-family:"PT";font-weight:600;src:url("../fonts/Pretendard-SemiBold.otf")}
+@font-face{font-family:"PT";font-weight:700;src:url("../fonts/Pretendard-Bold.otf")}
+*{box-sizing:border-box;margin:0;padding:0}html,body{overflow:hidden}
+body{position:relative;font-family:"PT",sans-serif;word-break:keep-all;-webkit-font-smoothing:antialiased;color:#fff}
+.layer{position:absolute;inset:0}
+.en{font-family:"Geist";font-weight:500;letter-spacing:.42em;padding-left:.42em}
+.ko{letter-spacing:-.03em}
+.grain{position:absolute;inset:0;pointer-events:none;opacity:.10;mix-blend-mode:overlay;background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='240' height='240'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 .6 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>")}
+.glass{background:rgba(52,50,92,.32);border:1px solid rgba(255,255,255,.55);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-radius:999px}
+</style></head><body><script>
+const q=new URLSearchParams(location.search),V=q.get('v'),P=q.get('p');
+const [W,H]={top:[860,560],ban:[1920,400],prof:[640,640]}[P];document.body.style.width=W+'px';document.body.style.height=H+'px';
+const SKY={A:'linear-gradient(180deg,#3E5675 0%,#6E7FA0 32%,#B59AB8 62%,#E9B9C6 82%,#F3D2C8 100%)',
+           B:'linear-gradient(180deg,#5E92C2 0%,#8FB3D6 35%,#D9C3D6 70%,#F1CFDB 100%)',
+           C:'linear-gradient(180deg,#9AA3B5 0%,#B9B4C4 40%,#D9C2CC 75%,#E8D6DA 100%)'}[V];
+let s=11;const R=()=>(s=(s*9301+49297)%233280)/233280;
+// 별
+let stars='';if(V==='A'){for(let i=0;i<(W*H)/2600;i++){const x=R()*W,y=R()*H*.55,r=R()*1.3+.3;stars+=`<circle cx="${x}" cy="${y}" r="${r}" fill="#fff" opacity="${(.35+R()*.6).toFixed(2)}"/>`}}
+// 솜구름: 둥근 덩어리를 여러 줄 겹침 (위쪽 밝게, 아래 라벤더 그림자)
+const CT={A:['#F7E1E8','#DDB3C6','#9A93B4'],B:['#FFE4EC','#EDB6CB','#B79CBC'],C:['#F2E8EC','#D9C6CF','#A39FB4']}[V];
+const clouds=(top,rows,scale,op,seed)=>{s=seed;let g='';const rowGap=(H-top)/rows;
+ for(let r=0;r<rows;r++){const y0=top+r*rowGap,rad=(14+r*9)*scale;let x=-rad;
+  while(x<W+rad){const rr=rad*(.55+R()*.9),cy=y0+(R()-.5)*rad*.9;g+=`<circle cx="${x.toFixed(0)}" cy="${cy.toFixed(0)}" r="${rr.toFixed(0)}" fill="url(#pf${seed})"/>`;x+=rr*(.55+R()*.5)}}
+ return `<svg class="layer" viewBox="0 0 ${W} ${H}" style="opacity:${op}"><defs><radialGradient id="pf${seed}" cx=".42" cy=".3" r=".75"><stop offset="0" stop-color="${CT[0]}"/><stop offset=".55" stop-color="${CT[1]}"/><stop offset="1" stop-color="${CT[2]}"/></radialGradient><filter id="sf${seed}"><feGaussianBlur stdDeviation="${(3.2*scale).toFixed(1)}"/></filter></defs><g filter="url(#sf${seed})">${g}</g><defs><linearGradient id="mist${seed}" x1="0" y1="0" x2="0" y2="1"><stop offset="${(top/H-.08).toFixed(2)}" stop-color="${CT[0]}" stop-opacity="0"/><stop offset="${(top/H+.04).toFixed(2)}" stop-color="${CT[0]}" stop-opacity=".55"/><stop offset="${Math.min(1,top/H+.2).toFixed(2)}" stop-color="${CT[0]}" stop-opacity="0"/></linearGradient></defs><rect width="${W}" height="${H}" fill="url(#mist${seed})"/></svg>`};
+const cloudTop={A:.66,B:.62,C:.64}[V], ct=cloudTop*H;
+// 혹등고래: 직접 그린 실루엣 (긴 가슴지느러미, 배 주름)
+const whale=(w)=>{
+ const bump=(x0,y0,x1,y1,n,amp)=>{let d='';for(let i=1;i<=n;i++){const t=i/n,x=x0+(x1-x0)*t,y=y0+(y1-y0)*t,mx=x0+(x1-x0)*(t-.5/n),my=y0+(y1-y0)*(t-.5/n)-amp;d+=` Q${mx.toFixed(1)},${my.toFixed(1)} ${x.toFixed(1)},${y.toFixed(1)}`}return d};
+ const fin=`M236,152 C200,128 150,112 104,106`+bump(104,106,48,104,4,7)+` C40,108 44,120 58,122 C110,128 180,156 264,186 Z`;
+ const body=`M362,72 C334,58 292,70 256,94 C214,122 186,150 170,176 C162,168 154,172 152,186 C140,222 132,280 130,400 L214,400 C214,330 224,268 246,226 C266,186 300,148 350,112 C370,98 374,80 362,72 Z`;
+ let gr='';for(let j=0;j<7;j++){gr+=`<path d="M${352-j*4},${104+j*5} C${312-j*6},${134+j*4} ${268-j*6},${176+j*2} ${246-j*5},${232}" fill="none" stroke="#D9D0E6" stroke-opacity=".22" stroke-width="1.4"/>`}
+ let drops='';for(let i=0;i<70;i++){const t=R(),x=50+t*200+(R()-.5)*10,y=112+t*60+R()*150;drops+=`<circle cx="${x.toFixed(0)}" cy="${y.toFixed(0)}" r="${(R()*1.6+.4).toFixed(1)}" fill="#fff" opacity="${(.25+R()*.6).toFixed(2)}"/>`}
+ for(let i=0;i<40;i++){const x=150+R()*80,y=300+R()*100;drops+=`<circle cx="${x.toFixed(0)}" cy="${y.toFixed(0)}" r="${(R()*1.8+.5).toFixed(1)}" fill="#fff" opacity="${(.3+R()*.6).toFixed(2)}"/>`}
+ return `<svg viewBox="30 50 360 350" style="width:${w}px;display:block;overflow:visible;filter:drop-shadow(0 16px 22px rgba(50,40,80,.28))"><defs>
+ <linearGradient id="wb" x1="0" y1="1" x2=".8" y2="0"><stop offset="0" stop-color="#262940"/><stop offset=".55" stop-color="#3F4462"/><stop offset="1" stop-color="#666A8A"/></linearGradient>
+ <linearGradient id="wf" x1="1" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#363A58"/><stop offset=".45" stop-color="#8A86AA"/><stop offset="1" stop-color="#EDE2EC"/></linearGradient>
+ <linearGradient id="rim" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#F7CCDA" stop-opacity="0"/><stop offset="1" stop-color="#FFE0D4" stop-opacity=".8"/></linearGradient></defs>
+ <path d="${body}" fill="url(#wb)"/><path d="M214,400 C214,330 224,268 246,226 C266,186 300,148 350,112" fill="none" stroke="url(#rim)" stroke-width="3"/>${gr}
+ <path d="${fin}" fill="url(#wf)"/><path d="M362,74 C350,90 336,100 318,106" fill="none" stroke="#1B1D30" stroke-width="2" stroke-opacity=".6"/>
+ <circle cx="318" cy="96" r="2.8" fill="#15172A"/>${drops}</svg>`};
+const moon=(x,y,r)=>V!=='A'?'':`<svg class="layer" viewBox="0 0 ${W} ${H}"><defs><mask id="mm"><rect width="${W}" height="${H}" fill="#fff"/><circle cx="${x-r*.38}" cy="${y-r*.12}" r="${r*.92}" fill="#000"/></mask><filter id="gl"><feGaussianBlur stdDeviation="6"/></filter></defs><circle cx="${x}" cy="${y}" r="${r}" fill="#FFF6EA" mask="url(#mm)" filter="url(#gl)" opacity=".6"/><circle cx="${x}" cy="${y}" r="${r}" fill="#FFF8EE" mask="url(#mm)"/></svg>`;
+const ship={A:'배송기간 약 2주',B:'도착까지 평균 2주',C:'2주 뒤, 문 앞에서'}[V];
+let h=`<div class="layer" style="background:${SKY}"></div><svg class="layer" viewBox="0 0 ${W} ${H}">${stars}</svg>`;
+if(P==='top'){
+ h+=moon(W*.70,H*.17,24)+clouds(ct-30,4,.8,.7,3)+`<div style="position:absolute;left:${W*.5-150}px;top:${ct-200}px">${whale(300)}</div>`+clouds(ct+14,6,1.15,1,8);
+ h+=`<div style="position:absolute;left:0;right:0;top:${V==='B'?56:62}px;text-align:center;z-index:5"><div class="en" style="font-size:13px;opacity:.9">PUREUN GYEOL</div><div class="ko" style="font-weight:600;font-size:64px;margin-top:12px;text-shadow:0 2px 20px rgba(60,50,100,.35)">푸른결상회</div></div>
+ <div style="position:absolute;left:0;right:0;bottom:46px;text-align:center;z-index:5"><span class="glass" style="display:inline-block;padding:13px 34px;font-size:26px;font-weight:700;color:#fff;text-shadow:0 1px 8px rgba(60,40,90,.3)">${ship}</span></div>`;}
+if(P==='ban'){
+ h+=moon(W*.56,H*.22,20)+clouds(ct-24,3,.7,.7,4)+`<div style="position:absolute;left:260px;top:${ct-200}px">${whale(250)}</div>`+clouds(ct+8,4,.95,1,9);
+ h+=`<div style="position:absolute;right:220px;top:50%;transform:translateY(-55%);text-align:right;z-index:5;text-shadow:0 2px 18px rgba(60,50,100,.35)"><div class="en" style="font-size:13px;opacity:.9">STORE BENEFIT</div><div style="font-size:26px;font-weight:600;margin-top:14px">알림받기 + 리뷰 적립으로</div><div class="ko" style="font-weight:700;font-size:96px;line-height:1.05;margin-top:4px">최대 3,000원</div><div style="font-size:21px;font-weight:500;margin-top:10px;opacity:.95">알림받기 1,000원 · 리뷰 적립 최대 2,000원</div></div>`;}
+if(P==='prof'){
+ h+=moon(W*.72,H*.18,24)+clouds(H*.58,4,.9,.7,5)+`<div style="position:absolute;left:${W*.5-200}px;top:${H*.12}px">${whale(400)}</div>`+clouds(H*.66,6,1.25,1,7);}
+document.body.innerHTML=h+'<div class="grain"></div>';
+</script></body></html>
