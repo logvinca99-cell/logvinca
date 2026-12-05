@@ -1,0 +1,66 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><style>
+@font-face{font-family:"PT";font-weight:500;src:url("../fonts/Pretendard-Medium.otf")}
+@font-face{font-family:"PT";font-weight:600;src:url("../fonts/Pretendard-SemiBold.otf")}
+@font-face{font-family:"PT";font-weight:700;src:url("../fonts/Pretendard-Bold.otf")}
+@font-face{font-family:"PT";font-weight:800;src:url("../fonts/Pretendard-ExtraBold.otf")}
+*{box-sizing:border-box;margin:0;padding:0}html,body{overflow:hidden}
+body{font-family:"PT",sans-serif;-webkit-font-smoothing:antialiased;letter-spacing:-.02em;color:#0B0B0D;background:#fff;position:relative}
+.bg-g{background:#F2F2F7}.bg-b{background:linear-gradient(160deg,#3B8BFF,#1F7BFF 55%,#1667E8)}
+.c{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.bb{position:relative;display:inline-block}
+.bb svg{position:absolute;left:0;top:0;overflow:visible}
+.bb .t{position:relative;display:block;white-space:pre;line-height:1.25;text-align:left}
+.bb .t b{font-weight:800}
+.re{position:absolute;top:-0.55em;width:1.5em;height:1.5em;border-radius:50%;display:grid;place-items:center;border:.14em solid #fff;font-weight:900;z-index:3}
+.time{color:#8E8E93;font-weight:600;text-align:center}
+.read{color:#8E8E93;font-weight:600;text-align:right}
+.noti{background:rgba(255,255,255,.82);backdrop-filter:blur(20px);border-radius:28px;box-shadow:0 18px 40px rgba(10,40,120,.25);display:flex;gap:18px;align-items:flex-start}
+.noti .ic{flex:none;border-radius:22%;background:#34C759;display:grid;place-items:center}
+.bar{display:flex;align-items:center;gap:14px}
+.bar .in{flex:1;border:2px solid #D6D6DB;border-radius:999px;background:#fff;display:flex;align-items:center;justify-content:space-between;color:#0B0B0D;font-weight:700}
+.bar .send{border-radius:50%;background:#1F7BFF;display:grid;place-items:center;flex:none}
+.typing{display:inline-flex;gap:.35em;background:#E9E9EB;border-radius:999px;padding:.7em .9em}
+.typing i{width:.5em;height:.5em;border-radius:50%;background:#A3A3AA}
+</style></head><body><script>
+const q=new URLSearchParams(location.search),K=q.get('k'),S=q.get('s'),W=+q.get('w'),H=+q.get('h'),pc=S==='pc';
+document.body.style.width=W+'px';document.body.style.height=H+'px';
+const HEART='<svg viewBox="0 0 24 24" style="width:60%;height:60%"><path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 3 4.5 6.7 4.5c2.1 0 3.6 1.2 4.3 2.4.7-1.2 2.2-2.4 4.3-2.4 3.7 0 5.8 3.9 4.3 7.3C19.5 16.4 12 21 12 21z" fill="#FF7AA8"/></svg>';
+// 말풍선 (me=파랑 오른쪽 꼬리 / you=회색 왼쪽 꼬리)
+function B(fs,html,me=true,re=''){const el=document.createElement('div');el.className='bb';
+ el.innerHTML=`<span class="t" style="font-size:${fs}px;font-weight:${me?600:500};color:${me?'#fff':'#0B0B0D'};padding:${fs*.5}px ${fs*.8}px ${fs*.54}px">${html}</span>`;return {el,me,fs,re}}
+function draw(o){const {el,me,fs,re}=o,t=el.firstChild,w=t.offsetWidth,h=t.offsetHeight,k=Math.min(h,fs*2.1)/100,r=Math.min(h/2,fs*1.05),col=me?'#1F7BFF':'#E9E9EB';
+ const tail=me?`M${w-34*k},${h-36*k} C${w-26*k},${h-8*k} ${w-8*k},${h+2*k} ${w+13*k},${h+4*k} C${w+3*k},${h-3*k} ${w-1*k},${h-16*k} ${w-1*k},${h-46*k}Z`
+  :`M${34*k},${h-36*k} C${26*k},${h-8*k} ${8*k},${h+2*k} ${-13*k},${h+4*k} C${-3*k},${h-3*k} ${1*k},${h-16*k} ${1*k},${h-46*k}Z`;
+ el.insertAdjacentHTML('afterbegin',`<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><rect width="${w}" height="${h}" rx="${r}" fill="${col}"/><path d="${tail}" fill="${col}"/></svg>`);
+ if(re){el.insertAdjacentHTML('beforeend',`<span class="re" style="font-size:${fs*.9}px;${me?'left:-0.75em;background:#E9E9EB;color:#1F7BFF':'right:-0.75em;background:#1F7BFF;color:#fff'}">${re==='h'?HEART:re}</span>`);}}
+const row=(o,al)=>{const d=document.createElement('div');d.style.cssText=`display:flex;justify-content:${al||(o.me?'flex-end':'flex-start')};width:100%`;d.appendChild(o.el);return d};
+const col=(w,gap,items)=>{const d=document.createElement('div');d.style.cssText=`width:${w}px;display:flex;flex-direction:column;gap:${gap}px`;items.forEach(i=>d.appendChild(i.nodeType?i:row(i)));return d};
+const C=document.createElement('div');C.className='c';document.body.appendChild(C);
+const all=[];const b=(...a)=>{const o=B(...a);all.push(o);return o};
+let cls='';
+const TXT={brand:'푸른결 상회'};
+if(K==='promo1'){cls='bg-g';
+ if(pc){C.style.flexDirection='row';C.style.gap='60px';const L=b(100,'푸른결 상회',true);
+  C.appendChild(L.el);const r=col(560,14,[b(30,'안녕하세요 🙂',false),b(30,'결이 고운 물건,<br>정직하게 골라 담았습니다',false)]);C.appendChild(r);}
+ else{C.appendChild(col(620,16,[b(30,'안녕하세요 🙂',false),b(30,'결이 고운 물건,<br>정직하게 골라 담았습니다',false),row(b(84,'푸른결 상회',true),'flex-end')]));}}
+if(K==='promo2'){cls='';const q1=b(pc?24:30,'혜택 있나요?',false),a1=b(pc?44:58,'알림받기 + 리뷰로<br><b style="font-size:1.55em">최대 3,000원</b>',true,'h'),a2=b(pc?22:26,'알림받기 1,000원 · 리뷰 적립 최대 2,000원',true);
+ C.appendChild(col(pc?900:640,pc?10:16,[q1,a1,a2]));}
+if(K==='promo3'){cls='bg-b';const items=[['2개 이상 구매 시','<b>500원</b> 할인'],['무이자 할부','<b>3개월</b>'],['리뷰 작성 시','최대 <b>2,000원</b>']];
+ const box=document.createElement('div');box.style.cssText=pc?'display:flex;gap:56px':'display:flex;flex-direction:column;gap:22px;width:620px';
+ items.forEach(([s,v])=>{const o=B(pc?58:46,`<span style="font-size:.6em;font-weight:600;opacity:.6">${s}</span><br>${v}`,false);all.push(o);o.el.querySelector('.t').style.color='#0B0B0D';box.appendChild(pc?o.el:row(o,'center'))});C.appendChild(box);}
+if(K==='promo4'){cls='bg-g';const q1=b(pc?24:30,'리뷰 쓰면 뭐가 있어요?',false),a1=b(pc?40:44,'매달 베스트 리뷰를 뽑아<br><b>네이버페이 포인트 10,000원</b>',true,'👑'),a2=b(pc?22:26,'이달의 리뷰왕에 도전해 보세요',true);
+ C.appendChild(col(pc?900:610,pc?12:18,[q1,a1,a2]));}
+if(K==='free'){cls='bg-g';const bar=document.createElement('div');bar.className='bar';bar.style.width=(pc?900:660)+'px';const f=pc?34:30;
+ bar.innerHTML=`<div class="in" style="font-size:${f}px;padding:${f*.45}px ${f*.45}px ${f*.45}px ${f*.9}px"><span>010-5934-5488 <span style="color:#8E8E93;font-weight:600">문자로 문의하기</span></span><span class="send" style="width:${f*1.5}px;height:${f*1.5}px"><svg width="${f*.7}" height="${f*.7}" viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div>`;
+ C.appendChild(bar);const n=document.createElement('div');n.className='time';n.style.cssText=`font-size:${pc?20:20}px;margin-top:14px`;n.textContent='전화 상담은 운영하지 않습니다 · 문자로 남겨주시면 순서대로 답변드립니다';C.appendChild(n);}
+if(K==='thumb'){cls='bg-b';const n=document.createElement('div');n.className='noti';n.style.cssText+=';width:1080px;padding:56px 54px;transform:scale(1.0)';
+ n.innerHTML=`<span class="ic" style="width:110px;height:110px"><svg width="64" height="64" viewBox="0 0 40 40"><path d="M7 9 H33 V27 H18 L11 33 V27 H7Z" fill="#fff"/></svg></span><div style="flex:1"><div style="display:flex;justify-content:space-between;font-size:30px;font-weight:700;color:#3A3A3C"><span>푸른결 상회</span><span style="color:#8E8E93;font-weight:600">지금</span></div><div style="font-size:72px;font-weight:800;margin-top:12px;line-height:1.15">알림받기 + 리뷰로<br><span style="color:#1F7BFF">최대 3,000원</span> 혜택</div><div style="font-size:34px;font-weight:600;margin-top:20px;color:#3A3A3C">전기제품 구매 시 220V 돼지코 어댑터를 함께 보내드립니다 🎁</div></div>`;
+ C.appendChild(n);}
+if(K==='main'){cls='bg-g';const f=pc?.82:1.05;
+ const it=[b(30*f,'혜택 정리해 주세요!',false),b(36*f,'① 스토어 알림받기 <b>1,000원 할인</b>',true),b(36*f,'② 리뷰 작성 시 <b>최대 2,000원 적립</b>',true),b(36*f,'③ 전기제품 구매 시 <b>돼지코 어댑터 증정</b>',true,'h')];
+ if(pc){const h=document.createElement('div');h.style.cssText='font-size:46px;font-weight:800;letter-spacing:-.04em;margin-bottom:18px';h.innerHTML='알림받기 + 리뷰로 <span style="color:#1F7BFF">최대 3,000원</span>';C.appendChild(h);C.appendChild(col(900,10,it));}
+ else{const h=document.createElement('div');h.style.cssText='font-size:62px;font-weight:800;letter-spacing:-.04em;text-align:center;line-height:1.2;margin-bottom:46px';h.innerHTML='알림받기 + 리뷰로<br><span style="color:#1F7BFF">최대 3,000원</span> 혜택';C.appendChild(h);C.appendChild(col(640,22,it));
+  const t=document.createElement('div');t.className='time';t.style.cssText='font-size:24px;margin-top:50px';t.textContent='문의는 문자로 · 010-5934-5488';C.appendChild(t);}}
+document.body.className=cls;
+document.fonts.ready.then(()=>{all.forEach(draw);document.body.dataset.done=1});
+</script></body></html>

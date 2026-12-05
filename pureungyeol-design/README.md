@@ -16,3 +16,8 @@
 ## 상세페이지 아이메시지 형식 (`src/im_top.html`, `src/im_bottom.html`, `src/im.css`, `node render_im.js`)
 - 요즘 iOS 메시지 화면: 손님 회색 왼쪽 / 가게 파랑 오른쪽, 중요한 답엔 하트·!! 반응, 읽음 표시, 입력창
 - 대화 상대 사진은 사용자 제공 고래 이미지(`src/img/avatar.jpg`)
+
+## 최종 정리 (아이메시지 브랜딩)
+- 로고: 파란 말풍선 "푸른결 상회" `src/logoA.html` (프로필·로고·워터마크)
+- 상세 상단: 문자 대화 `src/im_top.html` / 하단: iOS 설정 카드형 `src/ios_bottom.html` → `node render_im.js`
+- 스토어 꾸미기: `src/sk.html` → `node render_sk.js` (대화 말풍선 · 입력창 · 알림 카드)
