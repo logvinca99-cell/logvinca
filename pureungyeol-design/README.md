@@ -6,3 +6,9 @@
 - A 동네 상회 간판: 구기체 간판 로고 + 물결무늬 + 물결 캐릭터 "결이" / 청록 #0F8C86
 - B 청자 비색: 도장 낙관 로고 + 고딕A1 + Cormorant + 잔금 무늬 / 청자 #A9D3C6, 깊은 청자 #2E6B63
 - C 고래 상회: 고래 사장님 캐릭터 "푸른이" + 해바라기체 + 파도 / 바다 #36AFC4
+
+## 최종 = C 고래 상회
+- 캐릭터 "푸른이"(고래 사장님) `src/whale.js`: base · happy · crown, 파도 `.sea`
+- 상단 `src/top.html`, 하단 `src/bottom.html` (고래 사장님 Q&A, 구매 흐름 순) → `node render_page.js`
+- 스토어 꾸미기·워터마크 `src/s.html` → `node render_store.js` → `output/store/`
+- 업로드 묶음 `pureungyeol_final.zip`
