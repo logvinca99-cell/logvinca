@@ -1,0 +1,37 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><style>
+@import url("../fonts/geist/500.css");@import url("../fonts/geist/600.css");
+@font-face{font-family:"PT";font-weight:600;src:url("../fonts/Pretendard-SemiBold.otf")}
+@font-face{font-family:"PT";font-weight:700;src:url("../fonts/Pretendard-Bold.otf")}
+@font-face{font-family:"PT";font-weight:800;src:url("../fonts/Pretendard-ExtraBold.otf")}
+*{box-sizing:border-box;margin:0;padding:0}
+body{width:1600px;font-family:"PT",sans-serif;background:#ECECEF;padding:40px;-webkit-font-smoothing:antialiased;color:#1C1C1E}
+h2{font-size:36px;font-weight:800;margin:30px 0 6px}h2:first-child{margin-top:0}
+.d{font-size:21px;color:#6E6E73;font-weight:600;margin-bottom:18px}
+.r{display:grid;grid-template-columns:600px 600px 240px;gap:24px;align-items:stretch}
+.p{border-radius:26px;display:flex;align-items:center;justify-content:center;height:300px}
+.w{background:#fff}.k{background:#1D2336}
+.pf{width:240px;height:240px;border-radius:50%;overflow:hidden;align-self:center;box-shadow:0 0 0 1px #ddd}
+.gnb{display:flex;gap:20px;margin-top:14px}
+.gnb>div{background:#fff;border-radius:12px;height:80px;display:flex;align-items:center;justify-content:center;box-shadow:0 0 0 1px #ddd}
+.wm{display:inline-flex;align-items:center;line-height:1}
+.ko{font-weight:800;letter-spacing:-.045em}
+.en{font-family:"Geist";font-weight:600;letter-spacing:.32em;padding-left:.32em;font-size:13px;color:#8A8FA6}
+</style></head><body><script>
+const fluke=(c)=>`<path d="M42 90 C43.5 78 44.5 68 43 60 C30 58 14 50 5 33 C8 30.5 12.5 30.5 17 31.5 C27 34 36 38.5 44 43 C47 39 49 35.5 50 31 C51 35.5 53 39 56 43 C64 38.5 73 34 83 31.5 C87.5 30.5 92 30.5 95 33 C86 50 70 58 57 60 C55.5 68 56.5 78 58 90Z" fill="${c}"/>`;
+const G=`<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5E7BB3"/><stop offset=".55" stop-color="#A98FC0"/><stop offset="1" stop-color="#F0B2C6"/></linearGradient></defs>`;
+// A: 꼬리 + 워드마크
+const A=(s,dark)=>`<div class="wm" style="gap:${s*.28}px"><svg viewBox="0 0 100 100" style="width:${s}px;height:${s}px">${G}${fluke('url(#g)')}<path d="M14 92 Q32 86 50 92 T86 92" fill="none" stroke="url(#g)" stroke-width="4" stroke-linecap="round"/></svg><div><div class="ko" style="font-size:${s*.62}px;color:${dark?'#fff':'#1C1F2E'}">푸른결상회</div>${s>60?`<div class="en" style="margin-top:${s*.14}px">PUREUN GYEOL</div>`:''}</div></div>`;
+// B: 앱 아이콘(스퀘클) + 워드마크
+const icon=(s)=>`<svg viewBox="0 0 100 100" style="width:${s}px;height:${s}px;filter:drop-shadow(0 ${s*.06}px ${s*.12}px rgba(60,60,110,.25))">${G}<path d="M50 2 C88 2 98 12 98 50 C98 88 88 98 50 98 C12 98 2 88 2 50 C2 12 12 2 50 2Z" fill="url(#g)"/><g transform="translate(20 16) scale(.6)">${fluke('#fff')}</g><path d="M24 80 Q37 75 50 80 T76 80" fill="none" stroke="#fff" stroke-opacity=".85" stroke-width="3.2" stroke-linecap="round"/></svg>`;
+const B=(s,dark)=>`<div class="wm" style="gap:${s*.3}px">${icon(s)}<div class="ko" style="font-size:${s*.48}px;color:${dark?'#fff':'#1C1F2E'}">푸른결상회</div></div>`;
+// C: 글자 '결' 받침 자리에 꼬리
+const C=(s,dark)=>{const col=dark?'#fff':'#1C1F2E';return `<div class="wm" style="flex-direction:column;align-items:center"><div class="wm" style="align-items:flex-end;gap:${s*.04}px"><span class="ko" style="font-size:${s}px;color:${col}">푸른결</span><svg viewBox="0 0 100 100" style="width:${s*.9}px;height:${s*.9}px;margin-bottom:${s*.02}px">${G}${fluke('url(#g)')}</svg><span class="ko" style="font-size:${s}px;color:${col}">상회</span></div>${s>60?`<div style="margin-top:${s*.12}px;width:${s*3.2}px;height:${s*.06}px;border-radius:9px;background:linear-gradient(90deg,#5E7BB3,#A98FC0,#F0B2C6)"></div>`:''}</div>`};
+const prof={A:`<div class="pf" style="background:#fff;display:grid;place-items:center"><svg viewBox="0 0 100 100" style="width:150px">${G}${fluke('url(#g)')}<path d="M14 92 Q32 86 50 92 T86 92" fill="none" stroke="url(#g)" stroke-width="4" stroke-linecap="round"/></svg></div>`,
+ B:`<div class="pf" style="display:grid;place-items:center;background:linear-gradient(135deg,#5E7BB3,#A98FC0 55%,#F0B2C6)"><svg viewBox="0 0 100 100" style="width:150px">${fluke('#fff')}<path d="M14 92 Q32 86 50 92 T86 92" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"/></svg></div>`,
+ C:`<div class="pf" style="background:#1D2336;display:grid;place-items:center"><svg viewBox="0 0 100 100" style="width:150px">${G}${fluke('url(#g)')}</svg></div>`};
+const T={A:['A  고래 꼬리 + 글자','물 위로 올라온 고래 꼬리와 물결 한 줄 · 그레이블루→라벤더→핑크 그라데이션'],B:['B  앱 아이콘형','아이폰 앱 아이콘 모양 안에 흰 고래 꼬리 · 상세페이지 iOS 느낌과 통일'],C:['C  글자 속 꼬리','"푸른결 · 상회" 글자 사이에 꼬리를 끼워 넣은 워드마크 · 가장 독특']};
+const F={A,B,C};let h='';
+for(const v of 'ABC'){h+=`<h2>${T[v][0]}</h2><div class="d">${T[v][1]}</div><div class="r"><div class="p w">${F[v](v==='C'?78:96,false)}</div><div class="p k">${F[v](v==='C'?78:96,true)}</div>${prof[v]}</div>
+ <div class="gnb"><div style="width:260px">${F[v](v==='C'?26:34,false)}</div><div style="width:600px">${F[v](v==='C'?40:52,false)}</div><span style="align-self:center;font-size:18px;color:#8E8E93;font-weight:600">← 스토어 상단 로고 (PC 260×80 / 모바일 600×80)</span></div>`}
+document.body.innerHTML=h;
+</script></body></html>
