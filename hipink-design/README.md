@@ -5,3 +5,8 @@
 - B 퍼피 젤리: Rubik Black + 고운돋움 / 베이비핑크, 입체 로고, 은은한 빛 망울
 - C 모던 에디토리얼: Fraunces + Pretendard / 흰 바탕 + 핫핑크, 가는 이중 테두리
 - 상단 배송 문구도 시안마다 다르게: 도착까지 평균 2주 / 약 2주 후 도착 예정입니다 / 배송 소요 약 2주
+
+## 2차: 형광펜 시안 (`src/hlc.html` + `src/hl.css` + `src/hl.js`, `node render_hl.js`)
+- 흰 바탕 + 검정 글자 + 핑크 형광펜만. 폰트 Manrope(영문) + Pretendard
+- 형광펜: 매끈한 가장자리, 비스듬한 펜 끝, 결 줄무늬, 살짝 기울기 (multiply)
+- A 단어 전체 칠하기 / B 아래 절반 굵게 / C 가는 밑줄

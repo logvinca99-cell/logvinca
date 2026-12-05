@@ -1,0 +1,28 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><link rel="stylesheet" href="hl.css"><style>
+.sw{display:flex;gap:16px;justify-content:center;margin-top:40px}
+.sw div{text-align:center;font-size:14px;font-weight:800;color:#444}
+.sw i{display:block;width:64px;height:64px;border-radius:50%;margin:0 auto 8px;box-shadow:0 0 0 2px #EEE}
+.kr{font-weight:800;letter-spacing:.5em;padding-left:.5em;color:#161616}
+.big{font-weight:900;letter-spacing:-.05em;line-height:1.15}
+.sub{font-weight:700;color:#333}
+.rule{width:48px;height:3px;background:#161616}
+</style></head><body><script>
+const q=new URLSearchParams(location.search),V=q.get('v'),P=q.get('p');
+const S={board:[1200,640],prof:[640,640],top:[860,560],ban:[1920,400]}[P];document.body.style.width=S[0]+'px';document.body.style.height=S[1]+'px';
+const PK={A:'#FF8DC0',B:'#FF6FAE',C:'#FF9BC8'}[V];
+const M=(t,s)=>`<span class="mk" data-s="${s}" data-c="${PK}">${t}</span>`;
+// A 단어 전체 형광펜 / B 아랫부분 굵은 밑줄 / C 가는 펜 밑줄 + 한 단어만 칠하기
+const logo=(fs)=>({
+ A:`<div class="mr" style="font-size:${fs}px">Hi ${M('Pink','full')}</div>`,
+ B:`<div class="mr" style="font-size:${fs}px">${M('Hi Pink','low')}</div>`,
+ C:`<div class="mr" style="font-size:${fs}px">Hi ${M('Pink','line')}</div>`})[V];
+const kr=(fs)=>`<div class="kr" style="font-size:${fs}px;margin-top:${fs}px">하이핑크</div>`;
+const ship={A:`배송기간은 ${M('약 2주','full')}입니다`,B:`주문하신 상품은 ${M('약 2주','low')} 후 도착합니다`,C:`${M('약 2주','line')} 정도 소요되는 상품입니다`}[V];
+let h='';
+if(P==='board')h=`<div class="c">${logo(130)}${kr(24)}<div class="sw">${[[PK,'MARKER PINK'],['#161616','INK'],['#FFFFFF','WHITE'],['#F4F4F4','PAPER']].map(([c,n])=>`<div><i style="background:${c}"></i>${n}<br>${c}</div>`).join('')}</div></div>`;
+if(P==='prof')h=`<div class="c">${({A:`<div class="mr" style="font-size:150px;line-height:1.05">Hi<br>${M('Pink','full')}</div>`,B:`<div class="mr" style="font-size:150px;line-height:1.05">${M('Hi','low')}<br>${M('Pink','low')}</div>`,C:`<div class="mr" style="font-size:150px;line-height:1.05">Hi<br>${M('Pink','line')}</div>`})[V]}</div>`;
+if(P==='top')h=`<div class="c">${logo(120)}${kr(22)}<div class="rule" style="margin:44px 0 38px"></div><div class="sub" style="font-size:36px;font-weight:800">${ship}</div></div>`;
+if(P==='ban')h=`<div class="c"><div class="sub" style="font-size:32px">알림받기 + 리뷰 적립으로</div><div class="big" style="font-size:104px;margin-top:12px">최대 ${M('3,000원',V==='C'?'line':V==='B'?'low':'full')} 혜택</div><div class="sub" style="font-size:24px;margin-top:22px">알림받기 1,000원 할인 · 리뷰 적립 최대 2,000원</div></div>
+ <div class="mr" style="position:absolute;left:110px;top:50%;transform:translateY(-50%);font-size:40px;line-height:1.1;text-align:left">Hi<br>Pink</div><div class="mr" style="position:absolute;right:110px;top:50%;transform:translateY(-50%);font-size:40px;line-height:1.1;text-align:right">Store<br>Event</div>`;
+document.body.innerHTML=h;
+</script><script src="hl.js"></script></body></html>
