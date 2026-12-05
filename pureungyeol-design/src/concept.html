@@ -1,0 +1,29 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><link rel="stylesheet" href="pg.css"><style>
+.sw{display:flex;gap:14px;justify-content:center;margin-top:30px}
+.sw div{text-align:center;font-size:13px;font-weight:800}
+.sw i{display:block;width:62px;height:62px;border-radius:50%;margin:0 auto 6px;box-shadow:0 0 0 2px rgba(0,0,0,.08)}
+.kw{display:flex;gap:10px;justify-content:center;margin-top:20px}
+.kw span{font-size:16px;font-weight:800;padding:5px 14px;border-radius:999px}
+.A .kw span{background:#fff;color:#0F8C86}.B .kw span{background:rgba(255,255,255,.6);color:#2E6B63}.C .kw span{background:rgba(255,255,255,.25);color:#fff}
+</style><script src="pgx.js"></script></head><body><script>
+const q=new URLSearchParams(location.search),V=q.get('v'),P=q.get('p');document.body.className=V;
+const [W,H]={board:[1200,640],prof:[640,640],top:[860,560],ban:[1920,400]}[P];document.body.style.width=W+'px';document.body.style.height=H+'px';
+const PAL={A:[['#0F8C86','청록 간판'],['#7FD6CF','물빛'],['#E6F4F1','물안개'],['#16302D','먹색']],B:[['#A9D3C6','청자 비색'],['#2E6B63','깊은 청자'],['#F2FAF7','백자'],['#1E3F38','먹색']],C:[['#36AFC4','바다'],['#1C7F93','고래'],['#DFF6F8','물거품'],['#FF9EB0','볼터치']]}[V];
+const KW={A:['단골 동네 가게','정직한 장사','물결무늬'],B:['청자 빛깔','결이 고운 물건','도장 낙관'],C:['고래 사장님','잔잔한 파도','친근함']}[V];
+let bg='',logo='';
+if(V==='A'){bg=`<svg class="waves" style="bottom:0;height:${H*.28}px" viewBox="0 0 ${W} ${H*.28}" preserveAspectRatio="none">${PG.wave(W,H*.28,10,140,'#BFE6E1',1,0)}${PG.wave(W,H*.28,10,140,'#7FD6CF',.8,1.6).replace('M0,','M0,').replace(/H\*\.5/,'')}</svg>`;
+ logo=(s)=>`<div class="sign" style="padding:${s*.34}px ${s*.6}px ${s*.3}px"><div class="gg" style="font-size:${s}px">푸른결상회</div><div style="width:${s*2.2}px;height:${s*.16}px;margin-top:${s*.18}px">${`<svg viewBox="0 0 220 16" style="width:100%;height:100%">${PG.wave(220,16,4,36,'#0F8C86',1)}</svg>`}</div></div>`;}
+if(V==='B'){bg=PG.crackle(W,H);logo=(s)=>`<div style="display:flex;flex-direction:column;align-items:center"><div class="seal ga" style="width:${s*2}px;height:${s*2}px;font-size:${s*.5}px;line-height:1;letter-spacing:.02em;writing-mode:vertical-rl">푸른결</div><div class="ga" style="font-size:${s*.62}px;margin-top:${s*.42}px;letter-spacing:.3em;padding-left:.3em">푸른결상회</div><div class="en cg" style="font-size:${s*.34}px;margin-top:${s*.16}px">PUREUN GYEOL</div></div>`;}
+if(V==='C'){bg=`<svg class="foam" style="height:${H*.3}px" viewBox="0 0 ${W} ${H*.3}" preserveAspectRatio="none">${PG.wave(W,H*.3,12,180,'#7FD9E4',.6,0)}${PG.wave(W,H*.3,10,150,'#fff',.85,2)}</svg>`;logo=(s)=>`<div style="display:flex;flex-direction:column;align-items:center"><div style="width:${s*2.4}px">${PG.whale()}</div><div class="name" style="font-size:${s}px;margin-top:${s*.1}px">푸른결상회</div></div>`;}
+let h='<div style="position:absolute;inset:0;overflow:hidden">'+bg+'</div>';
+const ship={A:'주문일로부터 <b class="hl">2주 전후</b> 도착 예정입니다',B:'도착까지 <b class="hl">약 2주</b>가 소요됩니다',C:'넉넉히 <b class="hl">2주</b>만 기다려 주시기 바랍니다'}[V];
+if(P==='board')h+=`<div class="c">${logo(60)}${V==='A'?`<div style="position:absolute;right:120px;bottom:120px;width:150px">${PG.gyeol()}</div>`:''}<div class="kw">${KW.map(k=>`<span>${k}</span>`).join('')}</div><div class="sw">${PAL.map(([c,n])=>`<div style="color:${V==='C'?'#fff':'#333'}"><i style="background:${c}"></i>${n}<br>${c}</div>`).join('')}</div></div>`;
+if(P==='prof')h+=`<div class="c">${V==='A'?`<div style="width:340px">${PG.gyeol()}</div>`:V==='B'?`<div class="seal ga" style="width:330px;height:330px;font-size:86px;line-height:1;writing-mode:vertical-rl">푸른결</div>`:`<div style="width:420px;margin-top:-20px">${PG.whale()}</div>`}</div>`;
+if(P==='top')h+=`<div class="c" style="bottom:40px">${logo(V==='C'?62:56)}<div class="chip" style="margin-top:36px;font-size:26px;padding:12px 30px;border-radius:999px">${ship}</div></div>`;
+if(P==='ban'){const card=(cls)=>`<div class="${cls}" style="padding:28px 80px;display:flex;flex-direction:column;align-items:center;${V==='B'?'background:rgba(255,255,255,.72);border:1.5px solid #2E6B63;':''}${V==='A'?'background:#fff;border:4px solid #0F8C86;border-radius:20px;':''}"><div style="font-size:30px;font-weight:800">알림받기 + 리뷰로</div><div style="font-size:88px;font-weight:900;letter-spacing:-.05em;line-height:1.1;margin-top:6px">최대 <span class="hl">3,000원</span> 혜택</div><div style="font-size:22px;font-weight:700;margin-top:10px">알림받기 1,000원 할인 · 리뷰 적립 최대 2,000원</div></div>`;
+ h+=`<div class="c">${card(V==='C'?'card':'')}</div>`;
+ if(V==='A')h+=`<div style="position:absolute;left:130px;top:50%;transform:translateY(-50%);width:150px;z-index:6">${PG.gyeol()}</div><div style="position:absolute;right:130px;top:50%;transform:translateY(-50%) scaleX(-1);width:150px;z-index:6">${PG.gyeol()}</div>`;
+ if(V==='B')h+=`<div class="seal ga" style="position:absolute;left:150px;top:50%;transform:translateY(-50%);width:120px;height:120px;font-size:30px;line-height:1;writing-mode:vertical-rl;z-index:6">푸른결</div><div class="seal ga" style="position:absolute;right:150px;top:50%;transform:translateY(-50%);width:120px;height:120px;font-size:38px;line-height:1;writing-mode:vertical-rl;z-index:6">상회</div>`;
+ if(V==='C')h+=`<div style="position:absolute;left:110px;top:50%;transform:translateY(-55%);width:220px;z-index:6">${PG.whale()}</div><div style="position:absolute;right:110px;top:50%;transform:translateY(-55%) scaleX(-1);width:220px;z-index:6">${PG.whale()}</div>`;}
+document.body.innerHTML=h+'<div class="grain"></div>';
+</script></body></html>

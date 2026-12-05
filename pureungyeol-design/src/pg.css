@@ -1,0 +1,30 @@
+@import url("../fonts/gugi/400.css");@import url("../fonts/sunflower/700.css");@import url("../fonts/gothic-a1/800.css");@import url("../fonts/cormorant-garamond/600.css");
+@font-face{font-family:"PT";font-weight:700;src:url("../fonts/Pretendard-Bold.otf")}
+@font-face{font-family:"PT";font-weight:800;src:url("../fonts/Pretendard-ExtraBold.otf")}
+@font-face{font-family:"PT";font-weight:900;src:url("../fonts/Pretendard-Black.otf")}
+*{box-sizing:border-box;margin:0;padding:0}html,body{overflow:hidden}
+body{position:relative;font-family:"PT",sans-serif;word-break:keep-all;-webkit-font-smoothing:antialiased}
+.c{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;z-index:5}
+.grain{position:absolute;inset:0;z-index:20;pointer-events:none;opacity:.12;mix-blend-mode:multiply;background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='240' height='240'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 .5 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>")}
+.gg{font-family:"Gugi"}.sf{font-family:"Sunflower";font-weight:700}.ga{font-family:"Gothic A1";font-weight:800}.cg{font-family:"Cormorant Garamond";font-weight:600}
+/* A 간판 */
+.A{background:#E6F4F1;color:#16302D}
+.A .sign{background:#fff;border:6px solid #0F8C86;border-radius:22px;box-shadow:0 0 0 6px #fff,0 0 0 9px #0F8C86,0 18px 30px rgba(15,80,76,.2);display:flex;flex-direction:column;align-items:center}
+.A .sign .gg{color:#0F8C86;line-height:1}
+.A .waves{position:absolute;left:0;right:0}
+.A .chip{background:#0F8C86;color:#fff;border-radius:999px;font-weight:800}.A .chip .hl{color:#BFF3EC}
+.A .hl{color:#0F8C86}
+/* B 청자 */
+.B{background:radial-gradient(80% 110% at 50% 20%,#D3ECE4,#A9D3C6 60%,#8DC2B2);color:#1E3F38}
+
+.B .seal{background:#2E6B63;color:#F2FAF7;display:flex;align-items:center;justify-content:center;border-radius:6px;box-shadow:inset 0 0 0 4px #2E6B63,inset 0 0 0 7px rgba(242,250,247,.7)}
+.B .en{color:#2E6B63;letter-spacing:.36em;padding-left:.36em}
+.B .chip{background:rgba(255,255,255,.7);color:#2E6B63;border:1.5px solid #2E6B63;font-weight:800}
+.B .hl{color:#2E6B63}
+/* C 고래 */
+.C{background:linear-gradient(180deg,#62CBD6,#36AFC4 60%,#2A9DB5);color:#fff}
+.C .foam{position:absolute;left:0;right:0;bottom:0}
+.C .name{font-family:"Sunflower";font-weight:700;color:#fff;text-shadow:0 4px 0 #1C7F93}
+.C .chip{background:#fff;color:#1C7F93;border-radius:999px;font-weight:800}.C .chip .hl{color:#0E6A7C}
+.C .card{background:#fff;color:#123F49;border-radius:30px;box-shadow:0 16px 30px rgba(10,70,90,.25)}
+.C .hl{color:#1C9CB4}
