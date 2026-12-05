@@ -1,0 +1,5 @@
+@import url("hl.css");
+html,body{overflow:visible}
+:root{--pk:#FF8DC0}
+.m2{background:linear-gradient(100deg,transparent .12em,rgba(255,141,192,.85) .3em,rgba(255,141,192,.85) calc(100% - .3em),transparent calc(100% - .12em));-webkit-box-decoration-break:clone;box-decoration-break:clone;padding:0 .18em;margin:0 -.04em;border-radius:.12em}
+.m2low{background:linear-gradient(100deg,transparent .1em,rgba(255,141,192,.42) .25em,rgba(255,141,192,.42) calc(100% - .25em),transparent calc(100% - .1em));font-weight:700;-webkit-box-decoration-break:clone;box-decoration-break:clone;padding:0 .08em}

@@ -10,3 +10,8 @@
 - 흰 바탕 + 검정 글자 + 핑크 형광펜만. 폰트 Manrope(영문) + Pretendard
 - 형광펜: 매끈한 가장자리, 비스듬한 펜 끝, 결 줄무늬, 살짝 기울기 (multiply)
 - A 단어 전체 칠하기 / B 아래 절반 굵게 / C 가는 밑줄
+
+## 최종 = 형광펜 A (단어 형광펜)
+- 상단 `src/top.html`, 하단 `src/bottom.html`(주문 전 체크 노트 NOTE 01~06) + `src/hp2.css` → `node render_page.js`
+- 스토어 꾸미기·워터마크 `src/sk.html` → `node render_sk.js`
+- 업로드 묶음 `hipink_final.zip`
