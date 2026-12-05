@@ -1,0 +1,28 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><style>
+@font-face{font-family:"PT";font-weight:600;src:url("../fonts/Pretendard-SemiBold.otf")}
+@font-face{font-family:"PT";font-weight:700;src:url("../fonts/Pretendard-Bold.otf")}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{background:transparent}
+body{font-family:"PT",sans-serif;-webkit-font-smoothing:antialiased}
+.bb{position:relative;display:inline-block}
+.bb svg{position:absolute;left:0;top:0;overflow:visible}
+.bb span{position:relative;display:block;color:#fff;font-weight:600;letter-spacing:-.02em;line-height:1;white-space:nowrap}
+</style></head><body><script>
+// 실제 아이메시지 비율: 글씨 대비 높이 2.1배, 좌우 여백 0.9배
+const BLUE='#1F7BFF';
+function bubble(fs,txt){const padX=fs*.92,padY=fs*.56;
+ const el=document.createElement('div');el.className='bb';el.innerHTML=`<span style="font-size:${fs}px;padding:${padY}px ${padX}px ${padY*1.04}px">${txt}</span>`;
+ document.body.appendChild(el);const w=el.offsetWidth,h=el.offsetHeight,k=h/100,r=h/2;
+ el.insertAdjacentHTML('afterbegin',`<svg width="${w+16*k}" height="${h+6*k}" viewBox="0 0 ${w+16*k} ${h+6*k}"><rect width="${w}" height="${h}" rx="${r}" fill="${BLUE}"/><path d="M${w-34*k},${h-36*k} C${w-26*k},${h-8*k} ${w-8*k},${h+2*k} ${w+13*k},${h+4*k} C${w+3*k},${h-3*k} ${w-1*k},${h-16*k} ${w-1*k},${h-46*k}Z" fill="${BLUE}"/></svg>`);
+ el.style.width=(w+16*k)+'px';el.style.height=(h+6*k)+'px';return el;}
+const q=new URLSearchParams(location.search),M=q.get('m');
+if(M==='sheet'){document.body.style.cssText='width:1600px;background:#ECECEF;padding:40px;font-family:PT';
+ const box=(bg,w,h,fs,t,lab)=>{const d=document.createElement('div');d.style.cssText=`display:inline-flex;align-items:center;justify-content:center;width:${w}px;height:${h}px;background:${bg};border-radius:22px;margin:0 20px 20px 0;vertical-align:top;position:relative`;const b=bubble(fs,t);d.appendChild(b);document.body.appendChild(d);if(lab){const l=document.createElement('div');l.textContent=lab;l.style.cssText='position:absolute;left:16px;top:12px;font-size:16px;font-weight:600;color:#8E8E93';d.appendChild(l)}};
+ box('#fff',740,320,64,'푸른결상회','흰 바탕');box('#1D2336',740,320,64,'푸른결상회','어두운 바탕');
+ const pf=document.createElement('div');pf.style.cssText='display:inline-flex;align-items:center;justify-content:center;width:320px;height:320px;border-radius:50%;background:#F2F2F7;margin:0 20px 20px 0;vertical-align:top';pf.appendChild(bubble(52,'푸른결'));document.body.appendChild(pf);
+ box('#fff',260,80,17,'푸른결상회','');box('#fff',600,80,30,'푸른결상회','');
+ const n=document.createElement('div');n.textContent='↑ 프로필(원형) · 아래: 스토어 상단 로고 PC 260×80 / 모바일 600×80';n.style.cssText='font-size:18px;color:#6E6E73;font-weight:600';document.body.appendChild(n);}
+else{ // 단일 출력: m=logo&w=&h=&fs=&t=
+ const W=+q.get('w'),H=+q.get('h');document.body.style.cssText=`width:${W}px;height:${H}px;display:flex;align-items:center;justify-content:center;background:${q.get('bg')||'transparent'}`;
+ const b=bubble(+q.get('fs'),q.get('t'));b.id='w';}
+</script></body></html>
