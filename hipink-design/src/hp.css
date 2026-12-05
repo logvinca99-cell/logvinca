@@ -1,0 +1,40 @@
+@import url("../fonts/shrikhand/400.css");@import url("../fonts/do-hyeon/400.css");@import url("../fonts/fraunces/900.css");@import url("../fonts/fraunces/600-italic.css");
+@import url("../fonts/rubik/800.css");@import url("../fonts/rubik/900.css");@import url("../fonts/gowun-dodum/400.css");
+@font-face{font-family:"PT";font-weight:700;src:url("../fonts/Pretendard-Bold.otf")}
+@font-face{font-family:"PT";font-weight:800;src:url("../fonts/Pretendard-ExtraBold.otf")}
+@font-face{font-family:"PT";font-weight:900;src:url("../fonts/Pretendard-Black.otf")}
+*{box-sizing:border-box;margin:0;padding:0}html,body{overflow:hidden}
+body{position:relative;font-family:"PT",sans-serif;word-break:keep-all;-webkit-font-smoothing:antialiased}
+.c{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;z-index:5}
+.grain{position:absolute;inset:0;z-index:20;pointer-events:none;opacity:.12;mix-blend-mode:multiply;background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='240' height='240'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 .5 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>")}
+.dh{font-family:"Do Hyeon"}.gd{font-family:"Gowun Dodum"}
+/* A 레트로 사인 */
+.A{background:radial-gradient(70% 110% at 50% 30%,#FF5C9A,#FF2E7E 55%,#E21468)}
+.A .ht{position:absolute;inset:0;background-image:radial-gradient(circle,rgba(120,0,50,.28) 0 30%,transparent 32%);background-size:16px 16px;-webkit-mask:radial-gradient(70% 100% at 50% 50%,transparent 45%,#000 100%);mask:radial-gradient(70% 100% at 50% 50%,transparent 45%,#000 100%)}
+.A .logo{font-family:"Shrikhand";color:#fff;line-height:1;text-shadow:4px 4px 0 #4A0E25,8px 8px 0 #FFB3D1}
+.A .kr{font-family:"Do Hyeon";color:#4A0E25;letter-spacing:.3em;padding-left:.3em}
+.A .chipx{background:#4A0E25;color:#fff;border-radius:999px;font-family:"Do Hyeon"}
+.A .chipx em{font-style:normal;color:#FFB3D1}
+.A .card{background:#fff;border-radius:28px;box-shadow:8px 8px 0 #4A0E25;color:#4A0E25}
+.A .hl{color:#FF2E7E}
+/* B 퍼피 젤리 */
+.B{background:radial-gradient(60% 90% at 50% 20%,#FFF0F6,#FFD3E4 60%,#FFB8D2)}
+.B .bok{position:absolute;inset:0}
+.B .bok i{position:absolute;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff,rgba(255,255,255,.2) 55%,transparent 70%);opacity:.55;filter:blur(2px)}
+.B .logo{font-family:"Rubik";font-weight:900;color:#fff;line-height:.95;letter-spacing:.01em;
+ text-shadow:0 2px 0 #FFC2D9,0 4px 0 #FFAECB,0 6px 0 #FF99BE,0 8px 0 #FF86B2,0 10px 0 #FF74A6,0 22px 26px rgba(214,60,120,.35)}
+.B .kr{font-family:"Gowun Dodum";color:#C2336E;letter-spacing:.35em;padding-left:.35em}
+.B .chipx{background:#fff;color:#C2336E;border-radius:999px;font-weight:800;box-shadow:0 8px 20px rgba(214,60,120,.18)}
+.B .chipx em{font-style:normal;color:#FF3D8B}
+.B .card{background:rgba(255,255,255,.75);border:2px solid #fff;border-radius:34px;box-shadow:0 20px 40px rgba(214,60,120,.18);color:#5A1A38}
+.B .hl{color:#FF3D8B}
+/* C 모던 에디토리얼 */
+.C{background:#fff}
+.C .fr{position:absolute;border:2px solid #FF2E7E}
+.C .logo{font-family:"Fraunces";font-weight:900;color:#FF2E7E;line-height:.9;letter-spacing:-.03em}
+.C .logo i{font-style:italic;font-weight:600}
+.C .kr{font-weight:800;color:#1B1B1B;letter-spacing:.5em;padding-left:.5em}
+.C .chipx{background:#FF2E7E;color:#fff;font-weight:800}
+.C .chipx em{font-style:normal}
+.C .card{background:#fff;border:2px solid #FF2E7E;color:#1B1B1B}
+.C .hl{color:#FF2E7E}

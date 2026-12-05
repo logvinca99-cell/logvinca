@@ -1,0 +1,23 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><link rel="stylesheet" href="hp.css"><style>
+.sw{display:flex;gap:16px;justify-content:center;margin-top:34px}
+.sw div{text-align:center;font-size:14px;font-weight:800}
+.sw i{display:block;width:70px;height:70px;border-radius:50%;margin:0 auto 8px;box-shadow:0 0 0 3px rgba(0,0,0,.08)}
+.A .sw div{color:#fff}.B .sw div{color:#7A2A4E}.C .sw div{color:#333}
+</style></head><body><script>
+const q=new URLSearchParams(location.search),V=q.get('v'),P=q.get('p');document.body.className=V;
+const S={board:[1200,640],prof:[640,640],top:[860,560],ban:[1920,400]}[P];document.body.style.width=S[0]+'px';document.body.style.height=S[1]+'px';
+const PAL={A:[['#FF2E7E','HOT PINK'],['#FFB3D1','SOFT'],['#4A0E25','WINE'],['#FFFFFF','WHITE']],B:[['#FFD3E4','BABY'],['#FF74A6','JELLY'],['#C2336E','BERRY'],['#FFFFFF','WHITE']],C:[['#FF2E7E','HOT PINK'],['#1B1B1B','INK'],['#FFFFFF','WHITE'],['#FFE3EE','BLUSH']]};
+const fx={A:'<div class="ht"></div>',B:'<div class="bok"></div>',C:''}[V];
+const logoTxt={A:'Hi Pink',B:'HI PINK',C:'Hi, <i>Pink.</i>'}[V];
+const logo=(s,k)=>`<div class="logo" style="font-size:${s}px">${logoTxt}</div><div class="kr" style="font-size:${k}px;margin-top:${s*.22}px">하이핑크</div>`;
+const frame=(W,H,m)=>V==='C'?`<div class="fr" style="inset:${m}px"></div><div class="fr" style="inset:${m+8}px;border-width:1px"></div>`:'';
+const ship={A:'도착까지 평균 <em>2주</em>',B:'<em>약 2주</em> 후 도착 예정입니다',C:'배송 소요 <em>약 2주</em>'}[V];
+let h=fx;
+if(P==='board')h+=frame(1200,640,30)+`<div class="c">${logo(V==='C'?120:110,26)}<div class="sw">${PAL[V].map(([c,n])=>`<div><i style="background:${c}"></i>${n}<br>${c}</div>`).join('')}</div></div>`;
+if(P==='prof'){const t={A:'<div class="logo" style="font-size:150px;line-height:1.05">Hi<br>Pink</div>',B:'<div class="logo" style="font-size:150px">HI<br>PINK</div>',C:'<div class="logo" style="font-size:190px">H<i>p</i></div>'}[V];h+=frame(640,640,0).replace(/inset:\d+px/g,'inset:120px').replace('inset:128px','inset:128px')+`<div class="c">${t}</div>`;}
+if(P==='top')h+=frame(860,560,26)+`<div class="c" style="bottom:${V==='C'?0:0}px">${logo(V==='C'?130:112,24)}<div class="chipx" style="margin-top:40px;font-size:${V==='A'?30:26}px;padding:12px 34px">${ship}</div></div>`;
+if(P==='ban'){h+=frame(1920,400,22)+`<div class="c"><div class="card" style="padding:30px 90px 30px;display:flex;flex-direction:column;align-items:center"><div style="font-size:30px;font-weight:800">알림받기 + 리뷰로</div><div style="font-size:90px;font-weight:900;letter-spacing:-.05em;line-height:1.1;margin-top:6px">최대 <span class="hl">3,000원</span> 혜택</div><div style="font-size:22px;font-weight:700;margin-top:12px;opacity:.8">알림받기 1,000원 할인 · 리뷰 적립 최대 2,000원</div></div></div>`;
+ const side={A:'<div class="logo" style="position:absolute;left:120px;top:50%;transform:translateY(-50%) rotate(-6deg);font-size:84px;z-index:6">Hi</div><div class="logo" style="position:absolute;right:110px;top:50%;transform:translateY(-50%) rotate(-6deg);font-size:84px;z-index:6">Pink</div>',B:'',C:'<div class="logo" style="position:absolute;left:110px;top:50%;transform:translateY(-50%);font-size:96px;z-index:6">Hi,</div><div class="logo" style="position:absolute;right:100px;top:50%;transform:translateY(-50%);font-size:96px;z-index:6"><i>Pink.</i></div>'}[V];h+=side;}
+document.body.innerHTML=h+(V!=='C'?'<div class="grain"></div>':'');
+if(V==='B'){const el=document.querySelector('.bok');const W=S[0],H=S[1];let s=5;const R=()=>(s=(s*9301+49297)%233280)/233280;let t='';for(let k=0;k<3;k++){const x=(.03+R()*.22)*W,y=R()*H,d=30+R()*(H*.14);for(const cx of[x,W-x])t+=`<i style="left:${cx-d/2}px;top:${y-d/2}px;width:${d}px;height:${d}px"></i>`}el.innerHTML=t}
+</script></body></html>
