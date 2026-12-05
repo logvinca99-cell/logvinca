@@ -1,0 +1,55 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><style>
+@import url("../fonts/geist/600.css");@import url("../fonts/geist/700.css");@import url("../fonts/instrument-sans/600.css");
+@font-face{font-family:"PT";font-weight:500;src:url("../fonts/Pretendard-Medium.otf")}
+@font-face{font-family:"PT";font-weight:600;src:url("../fonts/Pretendard-SemiBold.otf")}
+@font-face{font-family:"PT";font-weight:700;src:url("../fonts/Pretendard-Bold.otf")}
+@font-face{font-family:"PT";font-weight:800;src:url("../fonts/Pretendard-ExtraBold.otf")}
+*{box-sizing:border-box;margin:0;padding:0}html,body{overflow:hidden}
+body{position:relative;font-family:"PT",sans-serif;word-break:keep-all;-webkit-font-smoothing:antialiased}
+.g{font-family:"Geist"}.ko{letter-spacing:-.055em}
+.grain{position:absolute;inset:0;pointer-events:none;opacity:.18;mix-blend-mode:multiply;background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='240' height='240'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 .45 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>")}
+/* A: 미니멀 라인 */
+.A{background:#F4F7F7;color:#0E2A2E}
+/* B: 딥블루 + 클레이 3D */
+.B{background:radial-gradient(90% 120% at 50% 110%,#2F7F95 0%,#0F3E4F 55%,#0A2B38 100%);color:#fff}
+/* C: 컬러 블록 */
+.C{background:#CFEFF2;color:#0B2830}
+</style></head><body><script>
+const q=new URLSearchParams(location.search),V=q.get('v'),P=q.get('p');document.body.className=V;
+const [W,H]={top:[860,560],ban:[1920,400],prof:[640,640]}[P];document.body.style.width=W+'px';document.body.style.height=H+'px';
+// A: 한 줄 선으로 그린 고래
+const lineWhale=(w,c='#0E2A2E')=>`<svg viewBox="0 0 230 140" style="width:${w}px;display:block;overflow:visible"><path d="M18 96 C18 62 54 44 100 44 C146 44 170 64 176 84 C184 70 190 52 192 40 C180 34 172 24 174 16 C186 20 196 28 200 36 C206 26 216 20 226 20 C226 30 216 40 204 44 C204 66 196 92 176 104 C162 118 136 126 100 126 C54 126 18 120 18 96 Z" fill="none" stroke="${c}" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/><circle cx="60" cy="84" r="4.5" fill="${c}"/><path d="M28 104 Q100 118 168 104" fill="none" stroke="${c}" stroke-width="5" stroke-linecap="round"/><path d="M92 34 V18 M92 22 C86 12 78 12 74 16 M92 22 C98 12 106 12 110 16" fill="none" stroke="${c}" stroke-width="4.5" stroke-linecap="round"/></svg>`;
+// B: 클레이 3D 고래 (부드러운 그라데이션, 외곽선 없음)
+const clayWhale=(w)=>`<svg viewBox="0 0 240 150" style="width:${w}px;display:block;filter:drop-shadow(0 24px 28px rgba(0,0,0,.35))"><defs><radialGradient id="b" cx=".38" cy=".3" r=".85"><stop offset="0" stop-color="#9FE3F0"/><stop offset=".45" stop-color="#4DB6CC"/><stop offset="1" stop-color="#1F7D96"/></radialGradient><radialGradient id="t" cx=".4" cy=".3" r=".9"><stop offset="0" stop-color="#7FD3E4"/><stop offset="1" stop-color="#1F7D96"/></radialGradient><linearGradient id="bl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#CFEFF4"/></linearGradient></defs>
+<path d="M180 92 C196 82 204 62 206 44 C196 40 186 30 188 20 C200 24 210 32 214 40 C220 30 230 24 238 26 C236 36 226 44 214 48 C214 70 204 96 186 108Z" fill="url(#t)"/>
+<ellipse cx="108" cy="84" rx="96" ry="60" fill="url(#b)"/><path d="M22 96 C40 132 176 134 196 98 C160 116 60 118 22 96Z" fill="url(#bl)"/>
+<ellipse cx="70" cy="76" rx="7" ry="8" fill="#0A2B38"/><circle cx="72" cy="73" r="2.4" fill="#fff"/></svg>`;
+// C: 평면 도형 고래
+const flatWhale=(w)=>`<svg viewBox="0 0 220 130" style="width:${w}px;display:block"><path d="M14 80 A90 62 0 0 1 194 80 Z" fill="#0B2830"/><path d="M14 80 H194 A90 40 0 0 1 14 80Z" fill="#fff"/><path d="M184 80 C196 70 202 54 202 40 L186 26 L206 32 L220 18 L218 40 C214 62 204 80 190 88Z" fill="#0B2830"/><circle cx="64" cy="58" r="6" fill="#CFEFF2"/></svg>`;
+let h='';
+const ship={A:'배송기간 약 2주',B:'도착까지 평균 2주',C:'2주 뒤, 문 앞에서'}[V];
+if(V==='A'){
+ if(P==='top')h=`<div style="position:absolute;left:64px;top:56px;font-family:Geist;font-weight:600;font-size:15px;letter-spacing:.14em">PUREUN GYEOL</div><div style="position:absolute;right:64px;top:56px;font-family:Geist;font-weight:600;font-size:15px;letter-spacing:.14em">EST. SEOUL</div>
+ <div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center">${lineWhale(150)}<div class="ko" style="font-weight:800;font-size:88px;margin-top:28px;line-height:1">푸른결상회</div>
+ <div style="margin-top:22px;width:40px;height:2px;background:#0E2A2E"></div><div style="margin-top:22px;font-size:26px;font-weight:600;letter-spacing:-.02em">${ship}</div></div>`;
+ if(P==='ban')h=`<div style="position:absolute;inset:0;display:grid;grid-template-columns:1fr 1.6fr 1fr;align-items:center;padding:0 140px"><div>${lineWhale(170)}</div>
+ <div style="text-align:center"><div style="font-size:26px;font-weight:600">알림받기 + 리뷰 적립</div><div class="ko" style="font-weight:800;font-size:110px;line-height:1.05;margin-top:8px">최대 3,000원</div></div>
+ <div style="text-align:right;font-size:27px;font-weight:700;line-height:1.6">알림받기 1,000원<br>리뷰 적립 최대 2,000원</div></div>`;
+ if(P==='prof')h=`<div style="position:absolute;inset:0;display:grid;place-items:center">${lineWhale(400)}</div>`;
+}
+if(V==='B'){
+ if(P==='top')h=`<div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center">${clayWhale(250)}<div class="ko" style="font-weight:800;font-size:84px;margin-top:22px;line-height:1">푸른결상회</div>
+ <div style="margin-top:26px;padding:12px 26px;border-radius:999px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.28);backdrop-filter:blur(8px);font-size:24px;font-weight:600">${ship}</div></div>`;
+ if(P==='ban')h=`<div style="position:absolute;left:200px;top:50%;transform:translateY(-50%)">${clayWhale(300)}</div><div style="position:absolute;right:200px;top:50%;transform:translateY(-50%);text-align:right"><div style="font-size:26px;font-weight:600;opacity:.8">알림받기 + 리뷰 적립으로</div><div class="ko" style="font-weight:800;font-size:116px;line-height:1.05;margin-top:6px">최대 3,000원</div><div style="font-size:22px;font-weight:600;opacity:.75;margin-top:10px">알림받기 1,000원 · 리뷰 적립 최대 2,000원</div></div>`;
+ if(P==='prof')h=`<div style="position:absolute;inset:0;display:grid;place-items:center">${clayWhale(440)}</div>`;
+}
+if(V==='C'){
+ if(P==='top')h=`<div style="position:absolute;left:0;right:0;bottom:0;height:220px;background:#0B2830"></div><div style="position:absolute;left:50%;bottom:184px;transform:translateX(-50%)">${flatWhale(260)}</div>
+ <div style="position:absolute;left:0;right:0;top:64px;text-align:center"><div class="ko" style="font-weight:800;font-size:92px;line-height:1">푸른결상회</div></div>
+ <div style="position:absolute;left:0;right:0;bottom:0;height:170px;display:flex;align-items:center;justify-content:center;color:#CFEFF2"><div class="ko" style="font-weight:700;font-size:40px">${ship}</div></div>`;
+ if(P==='ban')h=`<div style="position:absolute;left:0;top:0;bottom:0;width:560px;background:#0B2830;display:grid;place-items:center">${flatWhale(260).replace('fill="#fff"','fill="#CFEFF2"').replace('fill="#CFEFF2"/></svg>','fill="#0B2830"/></svg>').replace(/fill="#0B2830"/g,'fill="#CFEFF2"')}</div>
+ <div style="position:absolute;left:560px;right:0;top:0;bottom:0;display:flex;flex-direction:column;justify-content:center;padding-left:110px"><div style="font-size:28px;font-weight:600">알림받기 + 리뷰 적립으로</div><div class="ko" style="font-weight:800;font-size:124px;line-height:1.02;margin-top:6px">최대 3,000원</div><div style="font-size:22px;font-weight:600;margin-top:12px">알림받기 1,000원 · 리뷰 적립 최대 2,000원</div></div>`;
+ if(P==='prof')h=`<div style="position:absolute;inset:0;display:grid;place-items:center">${flatWhale(430)}</div>`;
+}
+document.body.innerHTML=h+'<div class="grain"></div>';
+</script></body></html>
