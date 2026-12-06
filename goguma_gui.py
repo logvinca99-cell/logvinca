@@ -13,6 +13,7 @@ import webbrowser
 from tkinter import filedialog, messagebox, simpledialog, ttk
 
 import goguma as g
+import goguma_excel as ge
 
 FONT = "맑은 고딕"
 COURIERS = {"CJ대한통운": "CJGLS", "우체국택배": "EPOST", "한진택배": "HANJIN", "롯데택배": "HYUNDAI",
@@ -86,10 +87,13 @@ class App:
         nb.pack(fill="both", expand=True)
         self.nb = nb
         self.tab_new, self.tab_jobs, self.tab_set = ttk.Frame(nb), ttk.Frame(nb), ttk.Frame(nb)
-        nb.add(self.tab_new, text="  새 등록  ")
+        self.tab_xl = ttk.Frame(nb)
+        nb.add(self.tab_xl, text="  엑셀 일괄등록 파일 만들기  ")
+        nb.add(self.tab_new, text="  새 등록(API)  ")
         nb.add(self.tab_jobs, text="  등록 작업 · 등록한 상품  ")
         nb.add(self.tab_set, text="  설정  ")
         self.build_new()
+        self.build_excel()
         self.build_jobs()
         self.build_settings()
         self.load_last()
@@ -579,6 +583,213 @@ class App:
         self.refresh_jobs(select=job.d["id"])
         self.run_job(job)
 
+    # ═════════════════════ 엑셀 일괄등록 ═════════════════════
+
+    def build_excel(self):
+        pan = ttk.PanedWindow(self.tab_xl, orient="horizontal")
+        pan.pack(fill="both", expand=True)
+        f = ttk.Frame(pan, padding=14)
+        right = ttk.Frame(pan, padding=8)
+        pan.add(f, weight=2)
+        pan.add(right, weight=3)
+        last = self.settings.get("last", {}).get("excel", {})
+        V = lambda k, d="": tk.StringVar(value=str(last.get(k, d)))
+
+        section(f, "① 네이버 일괄등록 양식 고르기")
+        ttk.Label(f, foreground="#666", wraplength=520, justify="left", text=(
+            "스마트스토어센터 → 상품 일괄등록에서 받은 양식에 상품을 한 줄씩 채운 파일입니다. "
+            "채운 한 줄이 상품 하나의 기준이 되고(카테고리·배송·A/S·이미지 파일명 그대로), "
+            "상품명과 판매가만 바꿔 여러 줄로 늘립니다.")).pack(anchor="w")
+        r = row(f)
+        self.xv_tpl = V("template")
+        ttk.Entry(r, textvariable=self.xv_tpl, width=48).pack(side="left")
+        ttk.Button(r, text="찾기", command=self.xl_pick).pack(side="left", padx=4)
+        self.xv_info = tk.StringVar()
+        ttk.Label(f, textvariable=self.xv_info, foreground="#0969da").pack(anchor="w")
+
+        section(f, "② 상품명")
+        r = row(f)
+        self.xv_count, self.xv_pre, self.xv_suf = V("count", "10"), V("pre"), V("suf")
+        field(r, "상품 한 줄당 만들 개수", self.xv_count, 8)
+        field(r, "앞 고정 단어", self.xv_pre, 14)
+        field(r, "뒤 고정 단어", self.xv_suf, 14)
+        self.xv_keep = tk.BooleanVar(value=last.get("keep_last", True))
+        ttk.Checkbutton(f, text="각 줄 상품명의 마지막 단어(예: 옵션001)는 섞지 않고 맨 뒤에 두기",
+                        variable=self.xv_keep).pack(anchor="w")
+        ttk.Label(f, text="추가 키워드 (쉼표·줄바꿈으로 여러 개, 모든 상품에 골고루 섞어 넣음)").pack(anchor="w", pady=(6, 0))
+        self.xkw = tk.Text(f, height=3, font=(FONT, 10), relief="solid", bd=1)
+        self.xkw.pack(fill="x")
+        self.xkw.insert("1.0", last.get("keywords", ""))
+        r = row(f)
+        self.xv_kmin, self.xv_kmax, self.xv_mode = V("kmin", "1"), V("kmax", "3"), V("mode", "exact")
+        field(r, "키워드 최소", self.xv_kmin, 6)
+        field(r, "키워드 최대", self.xv_kmax, 6)
+        mf = ttk.Frame(r)
+        mf.pack(side="left")
+        ttk.Label(mf, text="같은 이름 기준").pack(anchor="w")
+        ttk.Radiobutton(mf, text="글자 그대로", value="exact", variable=self.xv_mode).pack(side="left")
+        ttk.Radiobutton(mf, text="단어 구성(순서 무시)", value="wordset", variable=self.xv_mode).pack(side="left")
+
+        section(f, "③ 판매가")
+        self.xv_pmode = V("pmode", "row")
+        r = row(f)
+        ttk.Radiobutton(r, text="각 줄 판매가 기준", value="row", variable=self.xv_pmode).pack(side="left")
+        self.xv_down, self.xv_up = V("down", "5"), V("up", "10")
+        ttk.Label(r, text="  -").pack(side="left")
+        ttk.Entry(r, textvariable=self.xv_down, width=4).pack(side="left")
+        ttk.Label(r, text="% ~ +").pack(side="left")
+        ttk.Entry(r, textvariable=self.xv_up, width=4).pack(side="left")
+        ttk.Label(r, text="% (평균은 그 줄 판매가)").pack(side="left")
+        r = row(f)
+        ttk.Radiobutton(r, text="모든 상품 같은 범위", value="range", variable=self.xv_pmode).pack(side="left")
+        self.xv_min, self.xv_max, self.xv_avg = V("min"), V("max"), V("avg")
+        for lbl, v in (("최소", self.xv_min), ("최대", self.xv_max), ("평균", self.xv_avg)):
+            ttk.Label(r, text="  " + lbl).pack(side="left")
+            ttk.Entry(r, textvariable=v, width=8).pack(side="left")
+        r = row(f)
+        self.xv_unit = V("unit", "100")
+        ttk.Label(r, text="가격 단위").pack(side="left")
+        ttk.Combobox(r, textvariable=self.xv_unit, values=["10", "50", "100"], width=6,
+                     state="readonly").pack(side="left", padx=4)
+
+        section(f, "④ 파일")
+        self.xv_code = tk.BooleanVar(value=last.get("code", True))
+        self.xv_shuf = tk.BooleanVar(value=last.get("shuffle", False))
+        self.xv_used = tk.BooleanVar(value=last.get("used", True))
+        ttk.Checkbutton(f, text="판매자 상품코드 자동으로 넣기 (예: SKU-01-001, 나중에 찾기 쉬움)",
+                        variable=self.xv_code).pack(anchor="w")
+        ttk.Checkbutton(f, text="줄마다 추가이미지 순서 섞기", variable=self.xv_shuf).pack(anchor="w")
+        ttk.Checkbutton(f, text="만든 상품명은 기록해서 다음 파일에서 다시 만들지 않기",
+                        variable=self.xv_used).pack(anchor="w")
+        r = row(f)
+        self.xv_per = V("per", "500")
+        field(r, "파일 하나당 최대 상품 수 (넘으면 파일을 나눔)", self.xv_per, 8)
+
+        top = ttk.Frame(right)
+        top.pack(fill="x")
+        self.xv_head = tk.StringVar(value="미리보기")
+        ttk.Label(top, textvariable=self.xv_head, font=(FONT, 11, "bold")).pack(side="left")
+        ttk.Button(top, text="미리보기 / 다시 섞기", command=self.xl_preview).pack(side="right")
+        tv = ttk.Treeview(right, columns=("code", "name", "price"), show="headings")
+        for c, t, w in (("code", "판매자 상품코드", 110), ("name", "상품명", 300), ("price", "판매가", 80)):
+            tv.heading(c, text=t)
+            tv.column(c, width=w, minwidth=w, stretch=c == "name", anchor="e" if c == "price" else "w")
+        tv.pack(fill="both", expand=True, pady=6)
+        self.xl_tv = tv
+        ttk.Button(right, text="엑셀 파일 만들기", style="Big.TButton", command=self.xl_make).pack(fill="x")
+        self.xl_cols, self.xl_rows, self.xl_plan = None, [], []
+        if self.xv_tpl.get() and os.path.exists(self.xv_tpl.get()):
+            self.root.after(100, lambda: self.xl_load(self.xv_tpl.get()))
+
+    def xl_pick(self):
+        p = filedialog.askopenfilename(filetypes=[("엑셀", "*.xlsx")])
+        if p:
+            self.xv_tpl.set(p)
+            self.xl_load(p)
+
+    def xl_load(self, path):
+        try:
+            self.xl_cols, self.xl_rows = ge.read_template(path)
+        except Exception as e:
+            self.xl_cols, self.xl_rows = None, []
+            self.xv_info.set("")
+            messagebox.showerror("양식", str(e))
+            return
+        infos = [ge.row_info(self.xl_cols, r) for r in self.xl_rows]
+        self.xv_info.set(f"상품 {len(infos)}줄을 읽었습니다: " +
+                         ", ".join(f"{i['code']}({i['price']:,}원)" for i in infos[:5]) +
+                         (" …" if len(infos) > 5 else ""))
+        self.xl_preview()
+
+    def xl_preview(self):
+        if not self.xl_rows:
+            return False
+        mode = self.xv_mode.get()
+        pr = None
+        if self.xv_pmode.get() == "range":
+            pr = (to_int(self.xv_min.get()), to_int(self.xv_max.get()), to_int(self.xv_avg.get()))
+            if not pr[0] or not pr[1]:
+                messagebox.showwarning("판매가", "최소·최대 금액을 넣으세요.")
+                return False
+        try:
+            self.xl_plan = ge.plan(
+                self.xl_cols, self.xl_rows, to_int(self.xv_count.get(), 10), self.xkw.get("1.0", "end"),
+                self.xv_pre.get(), self.xv_suf.get(),
+                (to_int(self.xv_kmin.get(), 1), to_int(self.xv_kmax.get(), 3)), mode,
+                self.used.keys(mode) if self.xv_used.get() else (),
+                to_int(self.xv_down.get(), 5), to_int(self.xv_up.get(), 10), to_int(self.xv_unit.get(), 100),
+                pr, self.xv_keep.get())
+        except ValueError as e:
+            messagebox.showwarning("판매가", str(e))
+            return False
+        self.xl_tv.delete(*self.xl_tv.get_children())
+        total = 0
+        for p in self.xl_plan:
+            for it in p["items"]:
+                self.xl_tv.insert("", "end", values=(it["code"], it["name"], f"{it['price']:,}"))
+                total += 1
+        short = [f"{p['info']['code']} {p['short']}개" for p in self.xl_plan if p["short"]]
+        head = f"미리보기: 상품 {len(self.xl_plan)}줄 → 총 {total}개"
+        if short:
+            head += f"  (이름이 모자람: {', '.join(short)} → 추가 키워드를 늘리세요)"
+        self.xv_head.set(head)
+        return True
+
+    def xl_make(self):
+        if not self.xl_rows:
+            messagebox.showinfo("엑셀", "먼저 ① 양식 파일을 고르세요.")
+            return
+        if not self.xl_preview():
+            return
+        total = sum(len(p["items"]) for p in self.xl_plan)
+        if not total:
+            messagebox.showwarning("엑셀", "만들 상품이 없습니다.")
+            return
+        tpl = self.xv_tpl.get()
+        out = filedialog.asksaveasfilename(
+            defaultextension=".xlsx", filetypes=[("엑셀", "*.xlsx")],
+            initialdir=os.path.dirname(tpl),
+            initialfile=os.path.splitext(os.path.basename(tpl))[0] + f"_{total}개.xlsx")
+        if not out:
+            return
+        if os.path.abspath(out) == os.path.abspath(tpl):
+            messagebox.showwarning("엑셀", "양식 파일과 다른 이름으로 저장하세요.")
+            return
+        try:
+            files = ge.write(tpl, self.xl_cols, self.xl_plan, out, max(1, to_int(self.xv_per.get(), 500)),
+                             self.xv_code.get(), self.xv_shuf.get())
+        except PermissionError:
+            messagebox.showerror("엑셀", "파일이 엑셀에서 열려 있습니다. 닫고 다시 누르세요.")
+            return
+        except Exception as e:
+            messagebox.showerror("엑셀", str(e))
+            return
+        if self.xv_used.get():
+            for p in self.xl_plan:
+                for it in p["items"]:
+                    self.used.add(it["name"])
+        self.xl_remember()
+        imgs = sorted({p["info"]["image"] for p in self.xl_plan if p["info"]["image"]})
+        messagebox.showinfo("엑셀 파일을 만들었습니다", "\n".join(
+            [f"상품 {total}개, 파일 {len(files)}개:"] + [os.path.basename(x) for x in files] + [
+                "", "다음 순서:",
+                "1. 스마트스토어센터 → 상품관리 → 상품 일괄등록",
+                "2. 이미지 파일을 먼저 올리기: " + (", ".join(imgs[:5]) + (" …" if len(imgs) > 5 else "")),
+                "3. 이 엑셀 파일 올리기 → 결과에서 실패한 줄 확인"]))
+        if hasattr(os, "startfile"):
+            os.startfile(os.path.dirname(files[0]))
+
+    def xl_remember(self):
+        self.settings.setdefault("last", {})["excel"] = {
+            "template": self.xv_tpl.get(), "count": self.xv_count.get(), "pre": self.xv_pre.get(),
+            "suf": self.xv_suf.get(), "keep_last": self.xv_keep.get(), "keywords": self.xkw.get("1.0", "end").strip(),
+            "kmin": self.xv_kmin.get(), "kmax": self.xv_kmax.get(), "mode": self.xv_mode.get(),
+            "pmode": self.xv_pmode.get(), "down": self.xv_down.get(), "up": self.xv_up.get(),
+            "min": self.xv_min.get(), "max": self.xv_max.get(), "avg": self.xv_avg.get(), "unit": self.xv_unit.get(),
+            "code": self.xv_code.get(), "shuffle": self.xv_shuf.get(), "used": self.xv_used.get(),
+            "per": self.xv_per.get()}
+        g.save_settings(self.settings)
+
     # ═════════════════════ 등록 작업 ═════════════════════
 
     def build_jobs(self):
@@ -990,6 +1201,7 @@ class App:
             self.runner.stop()
         try:
             self.remember_last()
+            self.xl_remember()
         except Exception:
             pass
         self.root.destroy()
