@@ -1,0 +1,88 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><style>
+@import url("../fonts/space-mono/400.css");@import url("../fonts/space-mono/700.css");
+@import url("../../hipink-design/fonts/manrope/800.css");@import url("../../hipink-design/fonts/rubik/900.css");
+@font-face{font-family:"UB";font-weight:800;src:url("../../nextblack-design/fonts/Unbounded_800ExtraBold.ttf")}
+@font-face{font-family:"PT";font-weight:500;src:url("../fonts/Pretendard-Medium.otf")}
+@font-face{font-family:"PT";font-weight:600;src:url("../fonts/Pretendard-SemiBold.otf")}
+@font-face{font-family:"PT";font-weight:800;src:url("../fonts/Pretendard-ExtraBold.otf")}
+@font-face{font-family:"PT";font-weight:900;src:url("../fonts/Pretendard-Black.otf")}
+*{box-sizing:border-box;margin:0;padding:0}
+body{width:1700px;background:#E6E6E9;padding:34px;font-family:"PT",sans-serif;-webkit-font-smoothing:antialiased;letter-spacing:-.02em}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:28px}
+.card{background:#fff;border-radius:24px;overflow:hidden}
+.cap{padding:18px 26px 16px}
+.cap b{font-size:30px;font-weight:900}.cap p{margin-top:4px;font-size:19px;color:#555;font-weight:600}
+.cap em{font-style:normal;color:#E0245E}
+.art{position:relative;height:470px;overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+.mono{font-family:"Space Mono",monospace}
+/* 1 키캡 */
+.key{display:inline-grid;place-items:center;width:110px;height:110px;border-radius:18px;background:#F4F3EF;box-shadow:inset 0 -14px 0 #D8D5CC,0 6px 0 #B9B5AA,0 14px 22px rgba(0,0,0,.18);font-family:Manrope;font-weight:800;font-size:52px;color:#2A2A2A;padding-bottom:12px}
+.key.on{background:#FFC83D;box-shadow:inset 0 -14px 0 #E2A912,0 6px 0 #B98806,0 14px 22px rgba(0,0,0,.18);transform:translateY(4px)}
+/* 2 영수증 */
+.rc{width:430px;background:#fff;padding:26px 30px 36px;font-family:"Space Mono",monospace;color:#222;text-align:left;box-shadow:0 18px 30px rgba(0,0,0,.15);-webkit-mask:linear-gradient(#000,#000) top/100% calc(100% - 12px) no-repeat,conic-gradient(from -45deg at bottom,#0000,#000 1deg 89deg,#0000 90deg) bottom/24px 12px repeat-x}
+.rc .ln{display:flex;justify-content:space-between;font-size:17px;margin-top:6px}
+.rc .dash{border-top:2px dashed #999;margin:12px 0}
+.bar{height:46px;background:repeating-linear-gradient(90deg,#222 0 2px,transparent 2px 4px,#222 4px 7px,transparent 7px 9px,#222 9px 10px,transparent 10px 13px)}
+/* 3 송장 */
+.kraft{background:#C99A63;background-image:radial-gradient(rgba(90,55,20,.18) 1px,transparent 1px),linear-gradient(180deg,#D3A56F,#BE8D55);background-size:6px 6px,100% 100%}
+.label{width:520px;background:#fff;border-radius:6px;box-shadow:0 10px 24px rgba(60,30,0,.3);text-align:left;font-family:"Space Mono";color:#111}
+.label .row{display:grid;grid-template-columns:110px 1fr;border-top:2px solid #111}
+.label .row>*{padding:8px 12px}.label .row>*:first-child{border-right:2px solid #111;font-size:14px;font-weight:700}
+/* 4 노선도 */
+.line{position:relative;width:640px;height:14px;background:#00A0E9;border-radius:7px}
+.st{position:absolute;top:50%;width:34px;height:34px;margin:-17px 0 0 -17px;border-radius:50%;background:#fff;border:7px solid #00A0E9}
+.st.end{width:52px;height:52px;margin:-26px 0 0 -26px;background:#00A0E9;border-color:#fff;box-shadow:0 0 0 6px #00A0E9}
+.stn{position:absolute;top:34px;transform:translateX(-50%);font-size:20px;font-weight:800;white-space:nowrap}
+.badge{display:inline-flex;align-items:center;gap:12px}
+.badge i{width:66px;height:66px;border-radius:50%;background:#00A0E9;color:#fff;display:grid;place-items:center;font-style:normal;font-family:Manrope;font-weight:800;font-size:28px}
+/* 5 라벨 테이프 */
+.tape{display:inline-block;padding:14px 26px;border-radius:6px;font-family:Manrope;font-weight:800;letter-spacing:.18em;color:#fff;text-shadow:0 -1px 0 rgba(0,0,0,.35),0 1px 0 rgba(255,255,255,.35);box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 6px 12px rgba(0,0,0,.2)}
+/* 6 우표 */
+.stamp{position:relative;width:300px;height:360px;background:#fff;padding:18px;background:radial-gradient(circle,#EAF2F6 0 7px,#fff 8px) -12px -12px/24px 24px;filter:drop-shadow(0 10px 18px rgba(0,0,0,.2))}
+.stamp .in{width:100%;height:100%;background:linear-gradient(160deg,#FF7A59,#E8475F);display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff}
+.pm{position:absolute;width:170px;height:170px;border:4px solid rgba(40,40,60,.75);border-radius:50%;display:grid;place-items:center;font-family:"Space Mono";font-weight:700;color:rgba(40,40,60,.8);font-size:16px;line-height:1.3;text-align:center}
+/* 7 카세트 */
+.cas{width:560px;height:350px;border-radius:22px;background:#2F2B3A;padding:22px;box-shadow:0 18px 30px rgba(0,0,0,.3)}
+.cas .lb{height:170px;border-radius:10px;background:#FFF5E6;position:relative;text-align:left;padding:14px 18px;overflow:hidden}
+.cas .lb::after{content:"";position:absolute;left:0;right:0;bottom:0;height:34px;background:linear-gradient(90deg,#FF6B6B 0 33%,#FFB347 33% 66%,#4ECDC4 66%)}
+.reels{display:flex;justify-content:space-between;margin:20px 60px 0}
+.reels i{width:74px;height:74px;border-radius:50%;background:radial-gradient(circle,#fff 0 22%,#2F2B3A 23% 30%,#E9E4DA 31% 100%);box-shadow:inset 0 0 0 6px #ccc}
+/* 8 단어 타일 */
+.tile{position:relative;display:inline-grid;place-items:center;width:104px;height:104px;border-radius:12px;background:linear-gradient(160deg,#F6DDB0,#E6C287);box-shadow:inset 0 -6px 0 #CFA562,0 8px 14px rgba(80,50,10,.25);font-family:Rubik;font-weight:900;font-size:58px;color:#3A2A14}
+.tile sub{position:absolute;right:10px;bottom:8px;font-size:18px;font-family:Manrope}
+/* 9 스탬프 쿠폰 */
+.coupon{width:600px;background:#fff;border-radius:22px;padding:24px 30px;box-shadow:0 14px 28px rgba(0,0,0,.14);text-align:left}
+.dots{display:grid;grid-template-columns:repeat(5,1fr);gap:14px;margin-top:16px}
+.dots i{aspect-ratio:1;border-radius:50%;border:3px dashed #C9C2D8;display:grid;place-items:center;font-style:normal}
+.dots i.on{border:0;background:#7B4DFF;color:#fff;font-family:Manrope;font-weight:800;font-size:22px;transform:rotate(-12deg)}
+/* 10 폴라로이드 */
+.pol{width:300px;background:#fff;padding:16px 16px 70px;box-shadow:0 16px 30px rgba(0,0,0,.2);position:relative}
+.pol .ph{height:270px;background:linear-gradient(160deg,#9AD0F5,#F5B2C8)}
+.pol .cp{position:absolute;left:0;right:0;bottom:16px;text-align:center;font-family:Manrope;font-weight:800;font-size:30px;color:#333}
+.ban{height:110px;display:flex;align-items:center;justify-content:center;gap:16px;font-size:26px;font-weight:800;border-top:1px solid #EEE}
+</style></head><body><div class="grid" id="g"></div><script>
+const P=new URLSearchParams(location.search).get('p')||'1';
+const C=[
+{n:'1  키보드 키캡',p:'<em>소구점</em> Y·S·N·A 네 글자를 <b>직접 누르는 키캡</b>으로 · 눌린 노란 키 하나가 포인트',bg:'#E9E7E1',art:`<div style="display:flex;gap:14px">${['Y','S','N','A'].map((k,i)=>`<span class="key ${i==3?'on':''}">${k}</span>`).join('')}</div><div style="margin-top:34px;font-size:22px;font-weight:800;letter-spacing:.4em;padding-left:.4em">와이에스나</div><div style="margin-top:16px;font-size:24px;font-weight:600">배송기간 <b style="background:#FFC83D;padding:2px 8px;border-radius:6px">약 2주</b></div>`,
+ ban:`<span class="key" style="width:auto;height:64px;padding:0 22px 10px;font-size:26px;font-family:PT;font-weight:800">알림받기+리뷰</span><span class="key on" style="width:auto;height:64px;padding:0 22px 10px;font-size:30px;font-family:PT;font-weight:900">최대 3,000원</span>`},
+{n:'2  영수증',p:'<em>소구점</em> 쇼핑하면 받는 <b>영수증</b> 한 장에 브랜드·배송·혜택을 찍어냄',bg:'#DCDDE0',art:`<div class="rc"><div style="text-align:center;font-weight:700;font-size:40px;letter-spacing:.2em">YSNA</div><div style="text-align:center;font-size:15px">와이에스나 · RECEIPT</div><div class="dash"></div><div class="ln"><span>배송기간</span><span>약 2주</span></div><div class="ln"><span>교환·반품</span><span>7일 이내</span></div><div class="ln"><span>상담</span><span>문자 전용</span></div><div class="dash"></div><div class="ln" style="font-size:22px;font-weight:700"><span>TOTAL 혜택</span><span>최대 3,000원</span></div><div class="bar" style="margin-top:16px"></div></div>`,
+ ban:`<span class="mono" style="font-size:24px">TOTAL ......</span><span style="font-size:34px;font-weight:900">최대 3,000원</span><span class="mono" style="font-size:20px;color:#888">THANK YOU</span>`},
+{n:'3  택배 송장 라벨',p:'<em>소구점</em> 집 앞에 도착하는 <b>택배 상자 + 송장</b> · 받는 사람 = 나',bg:'',cls:'kraft',art:`<div class="label"><div style="display:flex;justify-content:space-between;align-items:center;padding:12px 14px"><span style="font-family:UB;font-size:44px">YSNA</span><span style="border:3px solid #E0245E;color:#E0245E;font-weight:800;font-size:18px;padding:4px 10px;transform:rotate(-6deg)">취급주의</span></div><div class="row"><span>받는 분</span><span style="font-family:PT;font-weight:800;font-size:22px">나</span></div><div class="row"><span>보낸 곳</span><span style="font-family:PT;font-weight:800;font-size:22px">와이에스나</span></div><div class="row"><span>배송기간</span><span style="font-family:PT;font-weight:800;font-size:22px">약 2주</span></div><div style="border-top:2px solid #111;padding:12px 14px"><div class="bar"></div></div></div>`,
+ ban:`<span style="background:#fff;padding:8px 18px;font-weight:800">YSNA 송장</span><span style="font-size:34px;font-weight:900;color:#3A2410">최대 3,000원 혜택 동봉</span>`,banbg:'#C99A63'},
+{n:'4  지하철 노선도',p:'<em>소구점</em> <b>YSNA선</b> · 주문부터 도착까지 정거장처럼 · 어디서든 길 안내',bg:'#FFFFFF',art:`<div class="badge"><i>Y</i><span style="font-family:Manrope;font-weight:800;font-size:56px">YSNA선</span></div><div style="font-size:20px;font-weight:800;margin-top:8px;color:#00A0E9">와이에스나</div><div class="line" style="margin-top:56px">${[['주문',0],['발주',33],['출고',66],['도착',100]].map(([s,x],i)=>`<span class="st ${i==3?'end':''}" style="left:${x}%"></span><span class="stn" style="left:${x}%">${s}</span>`).join('')}</div><div style="margin-top:76px;font-size:24px;font-weight:700">도착까지 <b style="color:#00A0E9">약 2주</b></div>`,
+ ban:`<span class="badge"><i style="width:52px;height:52px;font-size:22px">Y</i></span><span>이번 역은</span><span style="font-size:34px;font-weight:900;color:#00A0E9">최대 3,000원 혜택</span><span>역입니다</span>`},
+{n:'5  엠보싱 라벨 테이프',p:'<em>소구점</em> 딸깍 찍어 붙이는 <b>라벨 테이프</b> · 글자마다 색 테이프',bg:'#F2EFE8',art:`<div style="display:flex;flex-direction:column;align-items:center;gap:16px"><span class="tape" style="background:#2E5BFF;font-size:64px;transform:rotate(-3deg)">YSNA</span><span class="tape" style="background:#FF4D6D;font-size:26px;transform:rotate(2deg)">와이에스나</span><span class="tape" style="background:#1D1D1F;font-size:24px;transform:rotate(-1deg)">배송기간 약 2주</span></div>`,
+ ban:`<span class="tape" style="background:#1D1D1F;font-size:22px">알림받기+리뷰</span><span class="tape" style="background:#2E5BFF;font-size:30px">최대 3,000원</span>`},
+{n:'6  우표 · 소인',p:'<em>소구점</em> 정성껏 보내는 <b>우표와 소인</b> · 손편지처럼 따뜻하게',bg:'#EAF2F6',art:`<div style="position:relative"><div class="stamp"><div class="in"><span style="font-family:UB;font-size:56px">YSNA</span><span style="margin-top:8px;font-weight:800;font-size:20px;letter-spacing:.3em">와이에스나</span><span style="margin-top:46px;font-family:Manrope;font-weight:800;font-size:22px">2 WEEKS</span></div></div><div class="pm" style="right:-150px;top:-20px;background:rgba(234,242,246,.6)">YSNA<br>배송기간<br>약 2주</div></div>`,
+ ban:`<span class="pm" style="position:static;width:76px;height:76px;font-size:11px">YSNA</span><span style="font-size:34px;font-weight:900">최대 3,000원 혜택</span><span>을 보내드립니다</span>`},
+{n:'7  카세트 테이프',p:'<em>소구점</em> <b>YSNA · SIDE A</b> · 상품을 플레이리스트처럼 소개',bg:'#F6E9DA',art:`<div class="cas"><div class="lb"><div style="display:flex;justify-content:space-between"><span style="font-family:UB;font-size:42px">YSNA</span><span style="font-family:Manrope;font-weight:800;font-size:44px;color:#FF6B6B">A</span></div><div class="mono" style="font-size:15px;margin-top:4px">01 배송기간 약 2주 &nbsp; 02 문자 상담</div></div><div class="reels"><i></i><i></i></div></div>`,
+ ban:`<span class="mono" style="font-size:22px">▶ TRACK 01</span><span style="font-size:34px;font-weight:900">최대 3,000원 혜택</span><span class="mono" style="font-size:20px;color:#999">SIDE A</span>`},
+{n:'8  단어 타일',p:'<em>소구점</em> 단어 게임의 <b>나무 글자 타일</b> · 점수 대신 혜택',bg:'#2F6B4F',art:`<div style="display:flex;gap:12px">${[['Y',4],['S',1],['N',1],['A',1]].map(([l,s])=>`<span class="tile">${l}<sub>${s}</sub></span>`).join('')}</div><div style="margin-top:30px;color:#fff;font-size:22px;font-weight:800;letter-spacing:.4em;padding-left:.4em">와이에스나</div><div style="margin-top:14px;color:#F6DDB0;font-size:24px;font-weight:700">배송기간 약 2주</div>`,
+ ban:`<span class="tile" style="width:auto;height:64px;padding:0 18px;font-size:28px;font-family:PT">최대</span><span class="tile" style="width:auto;height:64px;padding:0 18px;font-size:30px;font-family:PT">3,000원</span><span class="tile" style="width:auto;height:64px;padding:0 18px;font-size:28px;font-family:PT">혜택</span>`,banbg:'#2F6B4F'},
+{n:'9  스탬프 쿠폰',p:'<em>소구점</em> 모을수록 좋은 <b>도장 쿠폰 카드</b> · 혜택을 가장 강하게 보여줌',bg:'#EFEAFF',art:`<div class="coupon"><div style="display:flex;justify-content:space-between;align-items:baseline"><span style="font-family:UB;font-size:40px;color:#2A1E55">YSNA</span><span style="font-weight:800;color:#7B4DFF">와이에스나 쿠폰</span></div><div class="dots">${[1,1,1,0,0].map((o,i)=>`<i class="${o?'on':''}">${o?'YS':''}</i>`).join('')}</div><div style="margin-top:16px;font-weight:800;font-size:22px">알림받기 + 리뷰로 <span style="color:#7B4DFF">최대 3,000원</span></div></div><div style="margin-top:22px;font-size:22px;font-weight:700">배송기간 약 2주</div>`,
+ ban:`<span style="display:inline-grid;place-items:center;width:64px;height:64px;border-radius:50%;background:#7B4DFF;color:#fff;font-family:Manrope;font-weight:800;transform:rotate(-12deg)">YS</span><span style="font-size:34px;font-weight:900">최대 3,000원 적립</span>`},
+{n:'10  즉석 사진',p:'<em>소구점</em> 받은 날을 찍어 두는 <b>즉석 사진</b> · 상품 사진이 주인공',bg:'#F3EEE8',art:`<div style="display:flex;gap:-20px"><div class="pol" style="transform:rotate(-6deg)"><div class="ph"></div><div class="cp">YSNA</div></div><div class="pol" style="transform:rotate(5deg);margin-left:-40px;margin-top:30px"><div class="ph" style="background:linear-gradient(160deg,#FFE29A,#FF9A8B)"></div><div class="cp" style="font-family:PT;font-size:24px">약 2주 뒤 우리 집</div></div></div>`,
+ ban:`<span class="pol" style="width:70px;padding:6px 6px 18px;display:inline-block"><span class="ph" style="display:block;height:52px"></span></span><span style="font-size:34px;font-weight:900">최대 3,000원 혜택</span>`}];
+const sel=P==='1'?C.slice(0,6):C.slice(6);
+document.getElementById('g').innerHTML=sel.map(c=>`<div class="card"><div class="cap"><b>${c.n}</b><p>${c.p}</p></div><div class="art ${c.cls||''}" style="${c.bg?'background:'+c.bg:''}">${c.art}</div><div class="ban" style="background:${c.banbg||'#fff'}">${c.ban}</div></div>`).join('');
+</script></body></html>
