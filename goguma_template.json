@@ -1,0 +1,31 @@
+{
+  "_메모": "등록할 때 상품 정보에 덧붙는 값입니다. '_'로 시작하는 키는 설명이라 네이버로 보내지 않습니다. 네이버가 '필수 값 없음' 오류를 내면 여기를 고치면 됩니다. {전화}는 A/S 전화로 바뀝니다.",
+  "originProduct": {
+    "detailAttribute": {
+      "originAreaInfo": {
+        "_메모": "원산지. 03 = 기타(상세설명에 표시). 구매대행이면 수입국을 content에 적어도 됩니다.",
+        "originAreaCode": "03",
+        "content": "상세설명 참조"
+      },
+      "productInfoProvidedNotice": {
+        "_메모": "상품정보제공고시. 카테고리에 맞는 유형이 있으면 바꾸세요(예: WEAR, SHOES). ETC는 기타 재화.",
+        "productInfoProvidedNoticeType": "ETC",
+        "etc": {
+          "returnCostReason": "상세설명 참조",
+          "noRefundReason": "상세설명 참조",
+          "qualityAssuranceStandard": "상세설명 참조",
+          "compensationProcedure": "상세설명 참조",
+          "troubleShootingContents": "상세설명 참조",
+          "itemName": "상세설명 참조",
+          "modelName": "상세설명 참조",
+          "manufacturer": "상세설명 참조",
+          "customerServicePhoneNumber": "{전화}"
+        }
+      },
+      "certificationTargetExcludeContent": {
+        "_메모": "KC 인증. 인증 대상이 아니라고 등록한 책임은 판매자에게 있습니다(네이버 정책). 인증이 필요한 상품은 productCertificationInfos에 인증 정보를 넣으세요.",
+        "kcCertifiedProductExclusionYn": "TRUE"
+      }
+    }
+  }
+}

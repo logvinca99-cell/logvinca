@@ -3,3 +3,12 @@ zzim_*.csv
 stores.txt
 zzim_settings.json
 zzim_report*.csv
+
+# 상품 반복 등록기: 시크릿·작업 기록은 이 PC에만
+goguma_settings.json
+goguma_jobs/
+goguma_used_names.txt
+goguma_daily.json
+goguma_categories.json
+*.tmp
+.pytest_cache/
