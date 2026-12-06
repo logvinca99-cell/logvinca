@@ -1,0 +1,76 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><style>
+@import url("../../hipink-design/fonts/manrope/800.css");
+@font-face{font-family:"PT";font-weight:500;src:url("../fonts/Pretendard-Medium.otf")}
+@font-face{font-family:"PT";font-weight:600;src:url("../fonts/Pretendard-SemiBold.otf")}
+@font-face{font-family:"PT";font-weight:700;src:url("../fonts/Pretendard-Bold.otf")}
+@font-face{font-family:"PT";font-weight:800;src:url("../fonts/Pretendard-ExtraBold.otf")}
+@font-face{font-family:"PT";font-weight:900;src:url("../fonts/Pretendard-Black.otf")}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"PT",sans-serif;-webkit-font-smoothing:antialiased;letter-spacing:-.025em;color:#111}
+.f{width:860px;height:960px;position:relative;overflow:hidden;display:flex;flex-direction:column;align-items:center}
+.tag{position:absolute;left:28px;top:24px;font:800 15px Manrope;letter-spacing:.2em;padding:8px 14px;border-radius:99px;background:rgba(255,255,255,.7);backdrop-filter:blur(10px);z-index:5}
+.blob{position:absolute;border-radius:50%;filter:blur(70px)}
+.glass{background:rgba(255,255,255,.55);backdrop-filter:blur(30px) saturate(1.6);border:1px solid rgba(255,255,255,.7);box-shadow:0 30px 60px rgba(60,20,40,.18)}
+/* A player */
+.pl{margin-top:110px;width:560px;border-radius:44px;padding:34px}
+.cover{height:492px;border-radius:26px;position:relative;overflow:hidden;background:linear-gradient(150deg,#FF8A3D,#FF3D77 55%,#8E3DFF);display:flex;align-items:flex-end;padding:30px;box-shadow:0 20px 40px rgba(255,60,110,.35)}
+.cover b{font:800 132px/0.82 Manrope;color:#fff;letter-spacing:-.05em}
+.cover i{position:absolute;right:-60px;top:-60px;width:300px;height:300px;border-radius:50%;background:radial-gradient(circle at 35% 35%,rgba(255,255,255,.55),rgba(255,255,255,0) 60%)}
+.tt{margin-top:26px;display:flex;justify-content:space-between;align-items:center}
+.tt h2{font-size:34px;font-weight:800}.tt p{font-size:20px;color:#6b5560;font-weight:600;margin-top:2px}
+.prog{margin-top:22px;height:8px;border-radius:4px;background:rgba(0,0,0,.12);position:relative}
+.prog span{position:absolute;left:0;top:0;bottom:0;width:62%;border-radius:4px;background:#1b1b1f}
+.prog em{position:absolute;left:62%;top:50%;width:20px;height:20px;margin:-10px;border-radius:50%;background:#1b1b1f}
+.tm{display:flex;justify-content:space-between;margin-top:12px;font-size:19px;font-weight:700;color:#5d4a52}
+.ctl{display:flex;justify-content:center;gap:64px;margin-top:16px;align-items:center}
+/* B poll */
+.story{margin-top:70px;width:520px;height:800px;border-radius:40px;overflow:hidden;position:relative;background:linear-gradient(165deg,#FFD9C2,#FF9DB0 45%,#C49BFF);box-shadow:0 30px 60px rgba(120,40,90,.25)}
+.bars{position:absolute;left:18px;right:18px;top:16px;display:flex;gap:6px}.bars i{flex:1;height:4px;border-radius:2px;background:rgba(255,255,255,.5)}.bars i.on{background:#fff}
+.who{position:absolute;left:20px;top:36px;display:flex;align-items:center;gap:12px;color:#fff;font-weight:800;font-size:20px}
+.who i{width:46px;height:46px;border-radius:50%;background:#fff;color:#FF4F7B;display:grid;place-items:center;font:800 16px Manrope;font-style:normal;box-shadow:0 0 0 3px rgba(255,255,255,.6)}
+.poll{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) rotate(-3deg);width:400px;background:#fff;border-radius:28px;padding:30px 24px 24px;box-shadow:0 20px 40px rgba(80,20,60,.25);text-align:center}
+.poll h3{font-size:31px;font-weight:900;line-height:1.3}
+.opt{margin-top:14px;height:66px;border-radius:16px;position:relative;overflow:hidden;background:#F1F1F3;display:flex;align-items:center;justify-content:space-between;padding:0 22px;font-size:24px;font-weight:800}
+.opt.y::before{content:"";position:absolute;left:0;top:0;bottom:0;width:100%;background:linear-gradient(90deg,#FF7A3D,#FF3D8A,#A04DFF)}
+.opt>*{position:relative}.opt.y{color:#fff}
+/* C wallet */
+.cards{margin-top:120px;position:relative;width:640px;height:640px}
+.card{position:absolute;left:0;right:0;height:400px;border-radius:30px;padding:34px;color:#fff;box-shadow:0 24px 50px rgba(30,20,60,.25);overflow:hidden}
+.holo{background:conic-gradient(from 210deg at 70% 40%,#BFF6FF,#D9C2FF,#FFC2E2,#FFF0B8,#BFFFE0,#BFF6FF);color:#1d1b33}
+.holo::after{content:"";position:absolute;inset:0;background:linear-gradient(115deg,transparent 30%,rgba(255,255,255,.7) 45%,transparent 60%)}
+.card>*{position:relative;z-index:2}
+/* D widgets */
+.wp{position:absolute;inset:0;background:linear-gradient(160deg,#FFE8D6,#FFC2CF 40%,#B9C6FF)}
+.grid{position:relative;margin-top:110px;display:grid;grid-template-columns:300px 300px;gap:30px}
+.w{border-radius:40px;padding:28px;height:300px;position:relative}
+.w.wide{grid-column:span 2;height:250px}
+.ring{width:150px;height:150px;border-radius:50%;background:conic-gradient(#FF4F7B 0 62%,rgba(0,0,0,.1) 0);display:grid;place-items:center}
+.ring>div{width:120px;height:120px;border-radius:50%;background:rgba(255,255,255,.92);display:grid;place-items:center;text-align:center}
+.ban{position:absolute;left:0;right:0;bottom:0;height:120px;display:flex;align-items:center;justify-content:center;gap:16px}
+</style></head><body><div id="r"></div><script>
+const c=new URLSearchParams(location.search).get('c')||'A';
+const svg={prev:'<svg width="44" height="30" viewBox="0 0 44 30"><path d="M22 0v30L0 15zM44 0v30L22 15z" fill="#1b1b1f"/></svg>',play:'<svg width="40" height="46" viewBox="0 0 40 46"><rect x="0" width="13" height="46" rx="3" fill="#1b1b1f"/><rect x="27" width="13" height="46" rx="3" fill="#1b1b1f"/></svg>',next:'<svg width="44" height="30" viewBox="0 0 44 30"><path d="M0 0v30l22-15zM22 0v30l22-15z" fill="#1b1b1f"/></svg>'};
+const T={
+A:`<div class="f" style="background:#FFF1EA"><span class="tag">A · NOW PLAYING</span>
+<div class="blob" style="width:520px;height:520px;background:#FF9E6B;left:-160px;top:-80px;opacity:.6"></div><div class="blob" style="width:520px;height:520px;background:#FF6FA8;right:-180px;top:300px;opacity:.5"></div><div class="blob" style="width:420px;height:420px;background:#B48CFF;left:120px;bottom:-200px;opacity:.5"></div>
+<div class="pl glass"><div class="cover"><i></i><b>YS<br>NA</b></div>
+<div class="tt"><div><h2>와이에스나</h2><p>YSNA · 오늘의 플레이리스트</p></div><svg width="40" height="40" viewBox="0 0 24 24"><path d="M12 21s-8-5.3-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.7-8 11-8 11z" fill="#FF3D77"/></svg></div>
+<div class="prog"><span></span><em></em></div><div class="tm"><span>주문</span><span>배송기간 약 2주</span></div>
+<div class="ctl">${svg.prev}${svg.play}${svg.next}</div></div></div>`,
+B:`<div class="f" style="background:linear-gradient(180deg,#FFF5EE,#FBEFFF)"><span class="tag">B · YES 투표 스티커</span>
+<div class="story"><div class="bars"><i class="on"></i><i class="on"></i><i></i><i></i></div><div class="who"><i>YS</i>ysna <span style="opacity:.75;font-weight:600">와이에스나</span></div>
+<div class="poll"><h3>배송기간 약 2주,<br>기다려 주실 수 있으신가요?</h3><div class="opt y"><span>YES 🙌</span><span>97%</span></div><div class="opt"><span>조금 고민돼요</span><span>3%</span></div></div>
+<div style="position:absolute;left:0;right:0;bottom:44px;text-align:center;color:#fff;font:800 64px Manrope;letter-spacing:-.04em;text-shadow:0 6px 20px rgba(120,30,80,.3)">YSNA</div></div></div>`,
+C:`<div class="f" style="background:#F2F1F6"><span class="tag">C · 홀로그램 멤버십 카드</span>
+<div class="blob" style="width:600px;height:600px;background:#D7C8FF;left:-200px;top:200px;opacity:.6"></div><div class="blob" style="width:500px;height:500px;background:#BFF3FF;right:-160px;top:-100px;opacity:.7"></div>
+<div class="cards"><div class="card" style="top:0;background:linear-gradient(135deg,#6E5BFF,#B06BFF);transform:scale(.9);transform-origin:top;opacity:.85"><div style="font:800 22px Manrope">COUPON</div></div>
+<div class="card" style="top:60px;background:linear-gradient(135deg,#FF7FA8,#FFB36B);transform:scale(.95);transform-origin:top"><div style="font:800 22px Manrope">REVIEW</div></div>
+<div class="card holo" style="top:130px"><div style="display:flex;justify-content:space-between;align-items:flex-start"><div style="font:800 96px/0.9 Manrope;letter-spacing:-.05em">YSNA</div><div style="width:64px;height:48px;border-radius:10px;background:linear-gradient(135deg,#F7E2A8,#D4B46A)"></div></div>
+<div style="font-size:24px;font-weight:800;margin-top:10px">와이에스나 멤버십</div>
+<div style="position:absolute;left:34px;right:34px;bottom:30px;display:flex;justify-content:space-between;align-items:flex-end"><div><div style="font:800 14px Manrope;letter-spacing:.2em;opacity:.6">DELIVERY</div><div style="font-size:30px;font-weight:900">약 2주</div></div><div style="text-align:right"><div style="font:800 14px Manrope;letter-spacing:.2em;opacity:.6">BENEFIT</div><div style="font-size:30px;font-weight:900">최대 3,000원</div></div></div></div></div></div>`,
+D:`<div class="f"><div class="wp"></div><div class="blob" style="width:400px;height:400px;background:#FF8FB1;right:-100px;top:-80px;opacity:.6"></div><span class="tag">D · 홈 화면 위젯</span>
+<div class="grid"><div class="w glass" style="display:flex;flex-direction:column;justify-content:space-between"><div style="width:70px;height:70px;border-radius:18px;background:linear-gradient(135deg,#FF7A3D,#FF3D8A);display:grid;place-items:center;color:#fff;font:800 24px Manrope">YS</div><div><div style="font:800 64px/1 Manrope;letter-spacing:-.05em">YSNA</div><div style="font-size:22px;font-weight:700;color:#6a5560;margin-top:6px">와이에스나</div></div></div>
+<div class="w glass" style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px"><div class="ring"><div><div><div style="font-size:16px;font-weight:700;color:#888">배송기간</div><div style="font-size:30px;font-weight:900">약 2주</div></div></div></div><div style="font-size:18px;font-weight:700;color:#6a5560">주문일로부터</div></div>
+<div class="w glass wide" style="display:flex;align-items:center;justify-content:space-between;padding:36px 44px"><div><div style="font:800 16px Manrope;letter-spacing:.2em;color:#FF3D77">TODAY'S BENEFIT</div><div style="font-size:52px;font-weight:900;margin-top:8px">최대 3,000원</div><div style="font-size:21px;font-weight:700;color:#6a5560;margin-top:6px">알림받기 + 리뷰 작성 시</div></div><div style="width:110px;height:110px;border-radius:30px;background:linear-gradient(135deg,#FF7A3D,#FF3D8A,#A04DFF);display:grid;place-items:center;color:#fff;font-size:56px;font-weight:900">%</div></div></div></div>`};
+document.getElementById('r').innerHTML=T[c];
+</script></body></html>
