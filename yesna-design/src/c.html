@@ -1,0 +1,45 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><style>
+@import url("../../hipink-design/fonts/fraunces/900.css");@import url("../../hipink-design/fonts/fraunces/600-italic.css");
+@import url("../../hipink-design/fonts/rubik/900.css");@import url("../../hipink-design/fonts/manrope/800.css");@import url("../../hipink-design/fonts/do-hyeon/400.css");
+@import url("../../newseason-design/fonts/syne/800.css");@import url("../../newseason-design/fonts/bagel-fat-one/400.css");@import url("../../newseason-design/fonts/bricolage-grotesque/800.css");
+@import url("../../pureungyeol-design/fonts/instrument-sans/600.css");@import url("../../pureungyeol-design/fonts/gothic-a1/800.css");
+@font-face{font-family:"UB";font-weight:800;src:url("../../nextblack-design/fonts/Unbounded_800ExtraBold.ttf")}
+@font-face{font-family:"PT";font-weight:600;src:url("../fonts/Pretendard-SemiBold.otf")}
+@font-face{font-family:"PT";font-weight:800;src:url("../fonts/Pretendard-ExtraBold.otf")}
+@font-face{font-family:"PT";font-weight:900;src:url("../fonts/Pretendard-Black.otf")}
+*{box-sizing:border-box;margin:0;padding:0}
+body{width:1700px;background:#E9E9EC;padding:36px;font-family:"PT",sans-serif;-webkit-font-smoothing:antialiased;letter-spacing:-.02em}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:28px}
+.card{background:#fff;border-radius:26px;overflow:hidden}
+.cap{padding:18px 26px 14px;display:flex;align-items:baseline;gap:14px}
+.cap b{font-size:30px;font-weight:900}.cap span{font-size:19px;color:#666;font-weight:600}
+.art{position:relative;height:360px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;overflow:hidden}
+.ban{height:96px;display:flex;align-items:center;justify-content:center;gap:14px;font-size:28px;font-weight:800}
+.dots{display:flex;gap:8px;padding:14px 26px 20px}
+.dots i{width:34px;height:34px;border-radius:50%;box-shadow:0 0 0 1px rgba(0,0,0,.08)}
+.tag{margin-top:14px;font-size:22px;font-weight:600}
+.kr{margin-top:10px;font-size:20px;font-weight:800;letter-spacing:.4em;padding-left:.4em}
+</style></head><body><div class="grid" id="g"></div><script>
+const P=new URLSearchParams(location.search).get('p')||'1';
+const Y={
+check:(c)=>`<svg viewBox="0 0 100 100" width="86"><circle cx="50" cy="50" r="44" fill="${c}"/><path d="M30 52 L45 66 L72 36" fill="none" stroke="#fff" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+sprout:(c,c2)=>`<svg viewBox="0 0 100 100" width="90"><path d="M50 92 V52" stroke="${c}" stroke-width="8" stroke-linecap="round"/><path d="M50 54 C50 30 32 18 14 20 C14 40 28 54 50 54Z" fill="${c}"/><path d="M50 54 C50 30 68 18 86 20 C86 40 72 54 50 54Z" fill="${c2}"/></svg>`,
+arms:(c)=>`<svg viewBox="0 0 100 110" width="84"><circle cx="50" cy="20" r="13" fill="${c}"/><path d="M50 40 V100 M50 58 L20 30 M50 58 L80 30" stroke="${c}" stroke-width="13" stroke-linecap="round"/></svg>`,
+fork:(c)=>`<svg viewBox="0 0 100 100" width="86"><path d="M50 94 V58 C50 40 40 30 20 20 M50 58 C50 40 60 30 80 20" fill="none" stroke="${c}" stroke-width="12" stroke-linecap="round"/><path d="M68 14 L84 18 L80 34" fill="none" stroke="${c}" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+smile:(c)=>`<svg viewBox="0 0 100 100" width="86"><circle cx="50" cy="50" r="44" fill="${c}"/><circle cx="36" cy="42" r="5" fill="#fff"/><circle cx="64" cy="42" r="5" fill="#fff"/><path d="M32 60 Q50 76 68 60" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round"/></svg>`,
+star:(c)=>`<svg viewBox="0 0 100 100" width="80"><path d="M50 4 C54 36 64 46 96 50 C64 54 54 64 50 96 C46 64 36 54 4 50 C36 46 46 36 50 4Z" fill="${c}"/></svg>`,
+};
+const C=[
+{n:'1  YES 체크',d:'"YES, 나" · 체크 표시 = 확실한 선택',bg:'#FFF6D6',ban:'#2B2416',bc:'#FFD23F',col:['#FFD23F','#2B2416','#FFF6D6','#FFFFFF'],art:`${Y.check('#2B2416')}<div style="font-family:UB;font-size:62px;margin-top:18px;color:#2B2416">YESNA</div><div class="kr" style="color:#2B2416">와이에스나</div><div class="tag" style="color:#6B5B2A">나를 위한 선택에 <b style="background:#FFD23F;padding:0 6px">YES</b></div>`},
+{n:'2  버건디 세리프',d:'잡지 표지 같은 고급 영문 세리프 · 와인색 + 아이보리',bg:'#F7EFE6',ban:'#5B1A2B',bc:'#F7EFE6',col:['#5B1A2B','#B9837A','#F7EFE6','#1E1416'],art:`<div style="font-family:Fraunces;font-weight:900;font-size:104px;color:#5B1A2B;line-height:.9">Yesna<span style="font-style:italic;font-weight:600">.</span></div><div class="kr" style="color:#5B1A2B;margin-top:20px">와이에스나</div><div class="tag" style="color:#8A5A5F">좋은 것에만 Yes</div>`},
+{n:'3  올리브 새싹',d:'Y 모양 새싹 · 자연스럽고 건강한 느낌',bg:'#EEF1E4',ban:'#4C5A2A',bc:'#EEF1E4',col:['#6B7B3A','#A8B77A','#EEF1E4','#2C3318'],art:`${Y.sprout('#4C5A2A','#8EA052')}<div style="font-family:'Bricolage Grotesque';font-weight:800;font-size:66px;color:#2C3318;margin-top:10px">yesna</div><div class="kr" style="color:#4C5A2A">와이에스나</div>`},
+{n:'4  두 팔 번쩍 Y',d:'두 팔 든 사람 = Y · "YES!" 하는 순간 · 테라코타',bg:'#FBE9DF',ban:'#C4572E',bc:'#fff',col:['#C4572E','#F2A27E','#FBE9DF','#3A1E12'],art:`${Y.arms('#C4572E')}<div style="font-family:Rubik;font-weight:900;font-size:70px;color:#3A1E12;margin-top:10px;letter-spacing:.02em">YESNA</div><div class="kr" style="color:#C4572E">와이에스나</div>`},
+{n:'5  갈림길 화살표',d:'Y자 갈림길 → 오른쪽 YES로 · 코랄 + 먹색',bg:'#FFFFFF',ban:'#FF6B5A',bc:'#fff',col:['#FF6B5A','#FFD0C8','#1D1D1F','#FFFFFF'],art:`${Y.fork('#FF6B5A')}<div style="font-family:Syne;font-weight:800;font-size:64px;color:#1D1D1F;margin-top:14px">YESNA</div><div class="kr" style="color:#1D1D1F">와이에스나</div><div class="tag" style="color:#666">고민될 땐 오른쪽, YES</div>`},
+{n:'6  웃는 얼굴 배지',d:'둥근 스마일 배지 · 친근하고 기억에 남음 · 피치',bg:'#FFEFE6',ban:'#FF8A5B',bc:'#fff',col:['#FF8A5B','#FFC9A8','#FFEFE6','#4A2A1C'],art:`${Y.smile('#FF8A5B')}<div style="font-family:'Bagel Fat One';font-size:72px;color:#4A2A1C;margin-top:10px">YESNA</div><div class="kr" style="color:#FF8A5B">와이에스나</div>`},
+{n:'7  크롬 Y2K',d:'은빛 크롬 글자 + 반짝 별 · 아이스블루 · 트렌디',bg:'linear-gradient(160deg,#DCEBFF,#F4F8FF 50%,#E4E0FF)',ban:'#1C2340',bc:'#CFE0FF',col:['#C9D6EA','#8FA8D8','#E4E0FF','#1C2340'],art:`<div style="position:absolute;left:70px;top:60px">${Y.star('#8FA8D8')}</div><div style="position:absolute;right:80px;bottom:70px;transform:scale(.6)">${Y.star('#B7A8F0')}</div><div style="font-family:UB;font-size:84px;background:linear-gradient(180deg,#FFFFFF 0%,#9DA9BF 45%,#FDFEFF 55%,#6E7A93 100%);-webkit-background-clip:text;color:transparent;filter:drop-shadow(0 2px 0 #5A6684) drop-shadow(0 8px 14px rgba(60,70,120,.25))">YESNA</div><div class="kr" style="color:#1C2340;margin-top:18px">와이에스나</div>`},
+{n:'8  민트 소문자 모노그램',d:'둥근 소문자 "ys" 원형 마크 · 민트 + 딥그린 · 깔끔',bg:'#E3F5EE',ban:'#0F5A46',bc:'#E3F5EE',col:['#7FD6B8','#0F5A46','#E3F5EE','#FFFFFF'],art:`<div style="width:130px;height:130px;border-radius:50%;background:#0F5A46;display:grid;place-items:center;font-family:Manrope;font-weight:800;font-size:66px;color:#7FD6B8;letter-spacing:-.06em">ys</div><div style="font-family:Manrope;font-weight:800;font-size:54px;color:#0F5A46;margin-top:16px;letter-spacing:-.03em">yesna</div><div class="kr" style="color:#0F5A46">와이에스나</div>`},
+{n:'9  글자 타일',d:'Y·E·S·N·A 다섯 칸 타일 · 브라운 + 샌드 · 단정한 간판',bg:'#F3EBDD',ban:'#5A3E2B',bc:'#F3EBDD',col:['#5A3E2B','#C8A27A','#F3EBDD','#FFFFFF'],art:`<div style="display:flex;gap:8px">${'YESNA'.split('').map((l,i)=>`<span style="width:78px;height:92px;border-radius:12px;display:grid;place-items:center;font-family:'Instrument Sans';font-weight:600;font-size:56px;${i<3?'background:#5A3E2B;color:#F3EBDD':'background:#fff;color:#5A3E2B;box-shadow:inset 0 0 0 3px #5A3E2B'}">${l}</span>`).join('')}</div><div class="kr" style="color:#5A3E2B;margin-top:22px">와이에스나</div><div class="tag" style="color:#7A6250">YES + 나</div>`},
+{n:'10  일렉트릭 퍼플 말풍선',d:'"YES!" 대답 말풍선 · 선명한 보라 + 연보라 · 대화하듯 친근',bg:'#F0EBFF',ban:'#6B3CFF',bc:'#fff',col:['#6B3CFF','#B8A4FF','#F0EBFF','#170F33'],art:`<div style="position:relative;background:#6B3CFF;color:#fff;border-radius:40px;padding:18px 44px;font-family:UB;font-size:60px">YES!<span style="position:absolute;left:36px;bottom:-14px;border:14px solid transparent;border-top-color:#6B3CFF;border-bottom:0"></span></div><div style="font-family:'Gothic A1';font-weight:800;font-size:52px;color:#170F33;margin-top:30px">와이에스나</div><div class="tag" style="color:#6B3CFF;font-family:Manrope;font-weight:800;letter-spacing:.3em">YESNA</div>`}];
+const sel=P==='1'?C.slice(0,6):C.slice(6);
+document.getElementById('g').innerHTML=(P==='1'?C.slice(0,6):C.slice(6)).map(c=>`<div class="card"><div class="cap"><b>${c.n}</b><span>${c.d}</span></div><div class="art" style="background:${c.bg}">${c.art}</div><div class="ban" style="background:${c.ban};color:${c.bc}">알림받기 + 리뷰로 <span style="font-size:38px;font-weight:900">최대 3,000원</span> 혜택</div><div class="dots">${c.col.map(x=>`<i style="background:${x}"></i>`).join('')}</div></div>`).join('');
+</script></body></html>
