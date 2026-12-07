@@ -8,7 +8,7 @@ SetKeyDelay 40, 40
 SetMouseDelay 60
 
 ; ==========================================================
-;  셀업(SmartSellUp) 상품 자동 수집 v32  (v8 기반)
+;  셀업(SmartSellUp) 상품 자동 수집 v33  (v8 기반)
 ;  ---------------------------------------------------------
 ;  수집 동작은 v8 과 같은 순서(주소 이동 → CAPTURE 찾기 → 대기 → 고정 오프셋 클릭 →
 ;  중복팝업 No)이고, 주소 이동 뒤 "새 페이지로 바뀌었는지" 확인하는 단계가 추가됐습니다.
@@ -22,8 +22,9 @@ SetMouseDelay 60
 ;   · "이미 모은 스토어도 주소 다시 모으기" 를 켜면 신상품을 추가로 모음
 ;   · 속도 3단계 : 기본 "안전" 은 v8 보다 느림 (상품 사이 5~8초). v8 과 같은 속도도 고를 수 있음
 ;   · 네이버 로그인이 풀리면 경고음을 내고 멈춰서 기다림
-;   · 셀업 엑셀로 검증 : 셀업에서 내려받은 엑셀과 맞춰 보고, 완료로 적혔지만
-;     셀업에 없는 상품을 다시 수집 대상으로 돌림
+;   · 셀업 엑셀로 검증 : 셀업에서 내려받은 엑셀(여러 개 선택 가능)과 맞춰 보고,
+;     완료로 적혔지만 어느 엑셀에도 없는 상품을 다시 수집 대상으로 돌림.
+;     한 번 넣은 엑셀의 주소는 verified_urls.txt 에 쌓이므로 다음에는 새 엑셀만 넣으면 됨
 ;   · 새 페이지로 바뀐 것(창 제목)을 확인한 뒤에만 버튼을 누름
 ;   · 속도 줄 끝의 [이동 · 대기 · 클릭후] 는 상품 하나에서 각 구간에 걸린 평균 초
 ;
@@ -33,6 +34,7 @@ SetMouseDelay 60
 ;   - urls.txt              모은 상품 주소 전체
 ;   - done_urls.txt         수집했거나 중복으로 건너뛴 주소 (다시 안 들어감)
 ;   - fail_urls.txt         실패한 주소 (다시 시도하려면 이 파일을 지움)
+;   - verified_urls.txt     셀업 엑셀에서 확인된 주소 누적 (엑셀을 넣을 때마다 쌓임)
 ;   - harvested_stores.txt  스토어별 주소 모은 기록
 ;
 ;  단축키
@@ -45,6 +47,7 @@ URLFILE   := A_ScriptDir "\urls.txt"
 LOGFILE   := A_ScriptDir "\log.txt"
 DONEFILE  := A_ScriptDir "\done_urls.txt"
 FAILFILE  := A_ScriptDir "\fail_urls.txt"
+VERIFIEDFILE := A_ScriptDir "\verified_urls.txt"   ; 셀업 엑셀에서 확인된 주소 누적 (검증 버튼이 씀)
 STOREFILE := A_ScriptDir "\stores.txt"
 HARVFILE  := A_ScriptDir "\harvested_stores.txt"
 
@@ -86,7 +89,7 @@ lastNavMs := 0         ; 주소 입력에 걸린 시간 (속도 표시용)
 
 ; ---------- 페이지 전환 확인 ----------
 ; 주소를 치고 Enter 를 눌러도 새 페이지가 뜨기 전까지는 이전 상품 화면과 노란 버튼이 그대로 남아 있다.
-; 그때 누르면 아무것도 수집되지 않는다 (v32 까지 누락의 원인).
+; 그때 누르면 아무것도 수집되지 않는다 (v33 까지 누락의 원인).
 ; 크롬 창 제목이 새 상품 이름으로 바뀐 것을 확인한 다음에만 버튼을 찾는다.
 PAGE_WAIT := 6000      ; 제목이 바뀌기를 기다리는 최대 ms
 PAGE_FALLBACK := 1500  ; 끝내 안 바뀌면(이름이 같은 상품 등) 이만큼 기다리고 진행
@@ -245,7 +248,7 @@ statNoTitle := 0    ; 창 제목이 안 바뀌어 고정 대기로 넘어간 횟
 ; ==========================================================
 ;  조작 창
 ; ==========================================================
-ui := Gui("+AlwaysOnTop", "셀업 자동 수집 v32")
+ui := Gui("+AlwaysOnTop", "셀업 자동 수집 v33")
 ui.SetFont("s9", "Malgun Gothic")
 ui.MarginX := 10
 ui.MarginY := 8
@@ -351,7 +354,7 @@ InitStores() {
                 h.date := p[3]
             if (p.Length >= 4 && Trim(p[4]) != "")
                 h.state := Trim(p[4])
-            ; 5번째 칸이 2 가 아니면 v32 이전 방식(1쪽 80개만 읽힘)으로 모은 것 → 다시 모은다
+            ; 5번째 칸이 2 가 아니면 v33 이전 방식(1쪽 80개만 읽힘)으로 모은 것 → 다시 모은다
             if !(p.Length >= 5 && Trim(p[5]) = "2")
                 h.state := "partial"
             harv[Trim(p[1])] := h
@@ -535,20 +538,46 @@ VerifyExcel() {
         return
     }
 
+    ; 엑셀을 여러 개 한꺼번에 고를 수 있다 (Ctrl 또는 Shift 를 누른 채 클릭)
     ui.Opt("+OwnDialogs")
-    path := FileSelect(1, , "셀업에서 내려받은 엑셀 파일을 고르세요", "엑셀 (*.xlsx)")
-    if (path = "")
+    paths := FileSelect("M1", , "셀업에서 내려받은 엑셀 파일을 고르세요 (여러 개 선택 가능 : Ctrl/Shift + 클릭)", "엑셀 (*.xlsx)")
+    if (paths.Length = 0)
         return
 
     ps  := A_Temp "\sellup_verify.ps1"
     out := A_Temp "\sellup_captured.txt"
     try FileDelete ps
-    try FileDelete out
     FileAppend VERIFY_PS, ps, "UTF-8"
 
-    SetStage("엑셀 읽는 중...")
-    try RunWait('powershell.exe -NoProfile -ExecutionPolicy Bypass -File "' ps '" "' path '" "' out '"', , "Hide")
-    cap := LoadLines(out, false)
+    ; 예전에 검증 버튼으로 읽어 둔 주소 (verified_urls.txt) 를 먼저 불러온다.
+    ; 셀업에서 지운 상품도 한 번 엑셀로 확인했으면 계속 "셀업에 들어갔던 것" 으로 친다.
+    cap := LoadLines(VERIFIEDFILE, false)
+    before := cap.Count
+    newBuf := ""
+
+    for idx, path in paths {
+        SetStage("엑셀 읽는 중 (" idx "/" paths.Length ") ...")
+        try FileDelete out
+        try RunWait('powershell.exe -NoProfile -ExecutionPolicy Bypass -File "' ps '" "' path '" "' out '"', , "Hide")
+        one := LoadLines(out, false)
+        SplitPath path, &fname
+        fresh := 0
+        for u, _ in one {
+            if !cap.Has(u) {
+                cap[u] := true
+                newBuf .= u "`n"
+                fresh++
+            }
+        }
+        if (one.Count = 0)
+            Say("[검증] " fname " : 수집URL 을 찾지 못함 (셀업에서 내려받은 .xlsx 인지 확인)")
+        else
+            Say("[검증] " fname " : " one.Count "개 (새로 확인된 것 " fresh "개)")
+    }
+
+    if (newBuf != "")
+        FileAppend newBuf, VERIFIEDFILE, "UTF-8"
+
     if (cap.Count = 0) {
         SetStage("대기 중")
         Say("엑셀에서 수집URL 을 찾지 못했습니다. 셀업에서 내려받은 .xlsx 파일인지 확인하세요.")
@@ -564,6 +593,7 @@ VerifyExcel() {
     kept := Map()
     buf := ""
     missing := 0
+    missBy := Map()
     if FileExist(DONEFILE) {
         for line in StrSplit(FileRead(DONEFILE, "UTF-8"), "`n", "`r") {
             line := Trim(line)
@@ -572,6 +602,7 @@ VerifyExcel() {
             st := SubStr(line, 1, InStr(line, "/products/") - 1)
             if (capStores.Has(st) && !cap.Has(line)) {
                 missing++
+                missBy[st] := (missBy.Has(st) ? missBy[st] : 0) + 1
                 continue
             }
             kept[line] := true
@@ -595,7 +626,9 @@ VerifyExcel() {
     RefreshStats()
     UpdateAllRows()
     SetStage("검증 완료")
-    Say("=== 검증 : 셀업 엑셀 " cap.Count "개 / 누락 " missing "개를 다시 수집 대상으로 / 완료에 추가 " added "개 ===")
+    Say("=== 검증 : 엑셀 " paths.Length "개 + 이전 확인분 " before "개 → 셀업 확인 총 " cap.Count "개 / 누락 " missing "개를 다시 수집 대상으로 / 완료에 추가 " added "개 ===")
+    for st, n in missBy
+        Say("   누락 " StoreName(st) " : " n "개")
     Say("이전 완료 목록은 done_urls_backup.txt 에 보관했습니다. 수집 시작을 누르면 누락분을 다시 수집합니다.")
 }
 
