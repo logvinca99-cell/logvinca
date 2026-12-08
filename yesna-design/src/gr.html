@@ -1,0 +1,78 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8">
+<style>
+@font-face{font-family:PT;font-weight:400;src:url(../fonts/Pretendard-Medium.otf)}
+@font-face{font-family:PT;font-weight:600;src:url(../fonts/Pretendard-SemiBold.otf)}
+@font-face{font-family:PT;font-weight:700;src:url(../fonts/Pretendard-Bold.otf)}
+@font-face{font-family:PT;font-weight:800;src:url(../fonts/Pretendard-ExtraBold.otf)}
+*{box-sizing:border-box;margin:0;padding:0}
+body{width:860px;font-family:PT,sans-serif;-webkit-font-smoothing:antialiased;letter-spacing:-.03em;word-break:keep-all;color:var(--ink);background:var(--bg)}
+.ic{width:46px;height:46px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+/* ===== V1 bento ===== */
+.v1{--bg:#EDEBE6;--ink:#22231F;--sage:#C9D3BF;--butter:#F1E3B8;--clay:#E3C4B1;--wh:#FAF9F6}
+.bento{display:grid;grid-template-columns:repeat(6,1fr);gap:14px;padding:40px}
+.bx{border-radius:34px;padding:34px;position:relative;overflow:hidden}
+.lab{font-size:17px;font-weight:600;opacity:.6;letter-spacing:.02em}
+.v1 .logo{font-weight:800;font-size:96px;letter-spacing:-.06em;line-height:.9}
+.v1 .num{font-weight:800;font-size:150px;letter-spacing:-.07em;line-height:.8}
+.v1 .num small{font-size:46px;letter-spacing:-.03em;margin-left:14px}
+/* ===== V2 arch ===== */
+.v2{--bg:#F2ECE3;--ink:#2B2A33;--blue:#8FA3C2;--rust:#C8714F;--ochre:#E1B866;--sand:#E8DCCB}
+.arch{border-radius:999px 999px 0 0}
+/* ===== V3 folder ===== */
+.v3{--bg:#E6E9EC;--ink:#1F2630;--f1:#BFD0E0;--f2:#E8D9C7;--f3:#F6F4EF;--ac:#3D5A80}
+.fold{position:relative;border-radius:0 30px 30px 30px;padding:46px 48px;box-shadow:0 -1px 0 rgba(0,0,0,.04)}
+.fold .tab{position:absolute;left:0;top:-54px;height:56px;border-radius:22px 22px 0 0;padding:14px 34px 0;font-size:19px;font-weight:700;background:inherit}
+.fold .tab::after{content:"";position:absolute;right:-28px;bottom:0;width:30px;height:30px;background:radial-gradient(circle at 100% 0,transparent 29px,var(--c) 30px)}
+.box{border-radius:26px;padding:28px 34px;font-size:22px;line-height:1.65}
+.row{display:flex;gap:18px;align-items:flex-start;padding:20px 0;border-bottom:1px solid rgba(0,0,0,.08);font-size:22px;line-height:1.6}
+.row:last-child{border:0}
+.row .d{flex:none;width:10px;height:10px;border-radius:50%;background:var(--ink);margin-top:13px;opacity:.5}
+</style></head><body><div id="r"></div><script>
+const q=new URLSearchParams(location.search),v=q.get('v')||'1',p=q.get('p')||'top';document.body.className='v'+v;
+const I={truck:'<svg class="ic" viewBox="0 0 24 24"><path d="M3 6h11v10H3zM14 9h4l3 3v4h-7"/><circle cx="7" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/></svg>',
+ret:'<svg class="ic" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.3-5.6M4 4v4h4"/></svg>',
+msg:'<svg class="ic" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></svg>',
+cal:'<svg class="ic" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>'};
+const T={
+'1':{top:`<div class="bento">
+<div class="bx" style="grid-column:span 6;background:var(--wh);height:330px;display:flex;flex-direction:column;justify-content:space-between"><div style="display:flex;justify-content:space-between"><span class="lab">와이에스나</span><span class="lab">Delivery Notice</span></div><div class="logo">YSNA</div></div>
+<div class="bx" style="grid-column:span 4;background:var(--sage);height:330px;display:flex;flex-direction:column;justify-content:space-between"><span class="lab">배송기간</span><div><div class="num">2<small>주</small></div><div style="margin-top:22px;font-size:24px;font-weight:700">주문일로부터 약 2주 소요됩니다</div></div></div>
+<div class="bx" style="grid-column:span 2;background:var(--butter);height:330px;display:flex;flex-direction:column;justify-content:space-between">${I.cal}<div style="font-size:26px;font-weight:700;line-height:1.35">주말·공휴일<br>제외</div></div>
+<div class="bx" style="grid-column:span 3;background:var(--clay);height:200px;display:flex;flex-direction:column;justify-content:space-between">${I.msg}<div style="font-size:26px;font-weight:700">문의는 문자로</div></div>
+<div class="bx" style="grid-column:span 3;background:var(--ink);color:var(--wh);height:200px;display:flex;flex-direction:column;justify-content:space-between">${I.ret}<div style="font-size:26px;font-weight:700">반품은 직접 회수</div></div></div>`},
+'2':{top:`<div style="height:960px;position:relative;overflow:hidden">
+<div class="arch" style="position:absolute;left:60px;bottom:0;width:300px;height:640px;background:var(--blue)"></div>
+<div style="position:absolute;left:230px;top:150px;width:200px;height:200px;border-radius:50%;background:var(--ochre)"></div>
+<div class="arch" style="position:absolute;left:290px;bottom:0;width:230px;height:420px;background:var(--rust)"></div>
+<div style="position:absolute;left:60px;bottom:0;width:460px;height:8px;background:var(--ink)"></div>
+<div style="position:absolute;right:70px;top:120px;text-align:right"><div style="font-size:18px;font-weight:600;opacity:.55">와이에스나</div><div style="font-size:84px;font-weight:800;letter-spacing:-.06em;line-height:1;margin-top:10px">YSNA</div></div>
+<div style="position:absolute;right:60px;bottom:110px;width:250px"><div style="font-size:18px;font-weight:600;opacity:.55">배송기간</div><div style="font-size:112px;font-weight:800;letter-spacing:-.07em;line-height:1;margin-top:6px">2<span style="font-size:40px;letter-spacing:-.02em;margin-left:10px">주</span></div><div style="margin-top:16px;font-size:21px;font-weight:600;line-height:1.5;opacity:.8">주문일로부터<br>약 2주 소요됩니다</div></div></div>`},
+'3':{top:`<div style="padding:70px 50px 60px">
+<div style="display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:80px"><div style="font-size:92px;font-weight:800;letter-spacing:-.06em;line-height:.9">YSNA</div><div style="font-size:18px;font-weight:600;opacity:.55;padding-bottom:6px">와이에스나 배송 안내</div></div>
+<div class="fold" style="--c:var(--f1);background:var(--f1);margin-left:0"><span class="tab">01 배송기간</span>
+<div style="display:flex;justify-content:space-between;align-items:flex-end"><div><div style="font-size:140px;font-weight:800;letter-spacing:-.07em;line-height:.85">2<span style="font-size:44px;letter-spacing:-.02em;margin-left:12px">주</span></div><div style="margin-top:22px;font-size:25px;font-weight:700">주문일로부터 약 2주 소요됩니다</div></div><div style="color:var(--ac)">${I.truck}</div></div></div>
+<div class="fold" style="--c:var(--f2);background:var(--f2);margin-top:76px"><span class="tab" style="left:200px">02 교환·반품</span><div style="font-size:25px;font-weight:700">수령 후 7일 이내 문자로 접수</div></div>
+<div class="fold" style="--c:var(--f3);background:var(--f3);margin-top:76px"><span class="tab" style="left:400px">03 문의</span><div style="font-size:25px;font-weight:700">상담은 문자로만 받고 있습니다</div></div></div>`}};
+const BOTC={
+'1':(h,l,items,c)=>`<div class="bx" style="grid-column:span 6;background:${c};padding:40px"><div style="display:flex;justify-content:space-between;align-items:center"><span class="lab">${l}</span>${h}</div>${items}</div>`,
+};
+function rows(a){return a.map(t=>`<div class="row"><span class="d"></span><div>${t}</div></div>`).join('')}
+const D=['영업일 기준 7~15일이며, 주말과 공휴일은 포함되지 않습니다.','송장번호는 출고 후 등록되며, 그때부터 배송 조회가 가능합니다.','여러 상품을 함께 주문하신 경우 따로 도착할 수 있습니다.'];
+const R=['<b>반품은 문자로 접수해 주시면 저희가 직접 회수해 드립니다.</b>','고객님께서 상품을 직접 보내시는 반품은 받을 수 없으니, 임의로 발송하시는 경우 회수 및 환불이 불가합니다.','단순 변심 반품 배송비는 고객님 부담이며, 파손·오배송·불량은 무료입니다.'];
+const BOT={
+'1':`<div class="bento"><div class="bx" style="grid-column:span 6;background:var(--wh);padding:44px"><span class="lab">Before you order</span><div style="font-size:52px;font-weight:800;letter-spacing:-.05em;margin-top:14px">주문 전 확인해 주세요</div></div>
+<div class="bx" style="grid-column:span 2;background:var(--sage);height:190px;display:flex;flex-direction:column;justify-content:space-between"><span class="lab">배송기간</span><b style="font-size:34px">약 2주</b></div>
+<div class="bx" style="grid-column:span 2;background:var(--butter);height:190px;display:flex;flex-direction:column;justify-content:space-between"><span class="lab">교환·반품</span><b style="font-size:34px">수령 후 7일</b></div>
+<div class="bx" style="grid-column:span 2;background:var(--clay);height:190px;display:flex;flex-direction:column;justify-content:space-between"><span class="lab">상담</span><b style="font-size:34px">문자 전용</b></div>
+<div class="bx" style="grid-column:span 6;background:var(--wh);padding:40px 44px"><div style="display:flex;align-items:center;gap:16px">${I.truck}<b style="font-size:32px">배송</b></div><div style="margin-top:10px">${rows(D)}</div></div>
+<div class="bx" style="grid-column:span 6;background:var(--ink);color:var(--wh);padding:40px 44px"><div style="display:flex;align-items:center;gap:16px">${I.ret}<b style="font-size:32px">교환 · 반품</b></div><div style="margin-top:10px">${rows(R).replace(/rgba\(0,0,0,.08\)/g,'')}</div></div></div>`,
+'2':`<div style="padding:90px 70px 70px"><div style="display:flex;align-items:flex-end;gap:24px"><div class="arch" style="width:90px;height:130px;background:var(--rust)"></div><div><div style="font-size:18px;font-weight:600;opacity:.55">Before you order</div><div style="font-size:50px;font-weight:800;letter-spacing:-.05em;margin-top:6px">주문 전 확인해 주세요</div></div></div>
+<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:50px">${[['배송기간','약 2주','var(--blue)'],['교환·반품','수령 후 7일','var(--ochre)'],['상담','문자 전용','var(--rust)']].map(([a,b,c])=>`<div style="text-align:center"><div class="arch" style="height:150px;background:${c};display:flex;align-items:flex-end;justify-content:center;padding-bottom:22px;color:#fff;font-size:30px;font-weight:800">${b}</div><div style="margin-top:12px;font-size:19px;font-weight:600;opacity:.6">${a}</div></div>`).join('')}</div>
+<div style="margin-top:80px;display:flex;align-items:center;gap:14px"><span style="width:28px;height:28px;border-radius:50%;background:var(--blue)"></span><b style="font-size:34px">배송</b></div><div style="margin-top:10px;border-top:2px solid var(--ink)">${rows(D)}</div>
+<div style="margin-top:70px;display:flex;align-items:center;gap:14px"><span style="width:28px;height:28px;border-radius:50%;background:var(--rust)"></span><b style="font-size:34px">교환 · 반품</b></div><div style="margin-top:10px;border-top:2px solid var(--ink)">${rows(R)}</div></div>`,
+'3':`<div style="padding:110px 50px 60px"><div style="font-size:18px;font-weight:600;opacity:.55">Before you order</div><div style="font-size:50px;font-weight:800;letter-spacing:-.05em;margin:8px 0 90px">주문 전 확인해 주세요</div>
+<div class="fold" style="--c:var(--f1);background:var(--f1)"><span class="tab">01 배송</span><div style="font-size:28px;font-weight:800;margin-bottom:8px">주문일로부터 약 2주 소요됩니다.</div>${rows(D)}</div>
+<div class="fold" style="--c:var(--f2);background:var(--f2);margin-top:76px"><span class="tab" style="left:200px">02 교환·반품</span><div style="font-size:28px;font-weight:800;margin-bottom:8px">수령 후 7일 이내 문자로 접수해 주세요.</div>${rows(R)}</div></div>`};
+document.getElementById('r').innerHTML=p==='top'?T[v].top:BOT[v];
+document.fonts.ready.then(()=>document.body.dataset.done=1);
+</script></body></html>
