@@ -623,27 +623,39 @@ def bulk_create(db, kind, ids, o):
 def send_many(db, cids, progress=None, should_stop=None):
     """만든 맞춤 상품들을 차례로 올린다. 한도에 걸린 스토어는 남은 것을 보내지 않음(안 올림으로 둠)."""
     from . import apiuse
+    from .tasks import store_tally
     res, paused = [], set()
     n = len(cids)
+    tally = store_tally(progress, db)
+    held = 0
     for k, cid in enumerate(cids, 1):
         if should_stop and should_stop():
             break
         c = db.one("SELECT name, store_id FROM custom_products WHERE id=?", (int(cid),))
         if not c:
             continue
+        tally(c["store_id"], total=1)
         if progress:
             progress(k - 1, n, f"맞춤 상품 올리는 중 {k}/{n} · {c['name'][:30]}")
         if c["store_id"] in paused:
-            res.append({"id": cid, "name": c["name"], "ok": False, "error": "시간당 한도 — 이 스토어는 나중에 [다시 보내기]"})
+            res.append({"id": cid, "name": c["name"], "ok": False, "held": True, "error": "시간당 한도 — 이 스토어는 나중에 [다시 보내기]"})
+            held += 1
+            tally(c["store_id"], held=1)
             continue
         try:
             r = send(db, cid)
             res.append({"id": cid, "name": c["name"], "ok": True, "url": r.get("url"), "store_id": r.get("store_id"),
                         "product_no": r.get("product_no"), "marketing_link": r.get("marketing_link") or ""})
+            tally(c["store_id"], ok=1)
         except Exception as e:  # noqa: BLE001 - 이 건만 실패
             msg = str(e)
             if "시간당 한도" in msg or isinstance(e, apiuse.QuotaPaused):
                 paused.add(c["store_id"])
+                held += 1
+                tally(c["store_id"], held=1)
+                res.append({"id": cid, "name": c["name"], "ok": False, "held": True, "error": msg[:300]})
+                continue
             res.append({"id": cid, "name": c["name"], "ok": False, "error": msg[:300]})
+            tally(c["store_id"], fail=1)
     ok = sum(1 for r in res if r["ok"])
-    return {"results": res, "message": f"맞춤 상품 {ok}/{len(res)}건 올림" + (f" · 실패 {len(res) - ok}건" if len(res) > ok else "")}
+    return {"results": res, "ok": ok, "fail": len(res) - ok - held, "held": held, "message": f"맞춤 상품 {ok}/{len(res)}건 올림" + (f" · 실패 {len(res) - ok}건" if len(res) > ok else "")}

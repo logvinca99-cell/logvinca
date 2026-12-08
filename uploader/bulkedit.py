@@ -233,20 +233,26 @@ def push_names(db, store_id=None, progress=None, should_stop=None, lids=None, no
         w += f" AND l.id IN ({','.join('?' * len(lids))})"
         a += lids
     rows = db.q(f"SELECT l.id, l.store_id, l.origin_no, l.name_push FROM listings l WHERE {w} ORDER BY l.id", a)
-    out = {"ok": 0, "fail": 0, "errors": []}
+    out = {"ok": 0, "fail": 0, "quota": 0, "errors": []}
     clients = {}
+    from .tasks import store_tally
+    tally = store_tally(progress, db)
+    tally.plan([r["store_id"] for r in rows])
     for n, r in enumerate(rows, 1):
         if should_stop and should_stop():
             break
         cur = db.one("SELECT store_id, status, origin_no FROM listings WHERE id=?", (r["id"],))
         if not cur or cur["store_id"] != r["store_id"] or cur["origin_no"] != r["origin_no"] or cur["status"] in ("queued", "running", "deleted"):
+            tally(r["store_id"], skip=1)
             continue   # 보험: 그새 다른 스토어로 옮겨졌거나 처리 중·내림 → 이 스토어로 보내지 않음
         if apiuse.blocked(r["store_id"]):   # 시간당 한도·자동 작업 멈춤 스토어 → 보내지 않고 대기로 남김
             out["quota"] = out.get("quota", 0) + 1
+            tally(r["store_id"], held=1)
             continue
         nm = db.one("SELECT id, name FROM names WHERE id=?", (r["name_push"],))
         if not nm:
             db.set_listing(r["id"], None, name_push=None)
+            tally(r["store_id"], skip=1)
             continue
         try:
             if r["store_id"] not in clients:
@@ -259,16 +265,20 @@ def push_names(db, store_id=None, progress=None, should_stop=None, lids=None, no
                 c.execute("UPDATE listings SET name_id=?, name=?, name_push=NULL, ctx_wait=0, message=?, updated_at=? WHERE id=?",
                           (nm["id"], nm["name"], note, time.time(), r["id"]))
             out["ok"] += 1
+            tally(r["store_id"], ok=1)
         except apiuse.QuotaPaused as e:
             db.set_listing(r["id"], None, message=f"네이버 상품명 바꾸기 — {e} · 대기로 남음"[:600])
             out["quota"] = out.get("quota", 0) + 1
+            tally(r["store_id"], held=1)
         except Exception as e:  # noqa: BLE001
             db.set_listing(r["id"], None, message=f"네이버 상품명 바꾸기 실패 — 복사본 화면 [네이버 반영 다시 시도]로 다시: {e}"[:600])
             out["fail"] += 1
+            tally(r["store_id"], fail=1)
             if len(out["errors"]) < 5:
                 out["errors"].append(str(e)[:80])
         if progress:
             progress(n, len(rows), f"네이버 상품명 바꾸는 중 {n:,}/{len(rows):,}")
+    out["held"] = out["quota"]
     return out
 
 
@@ -289,5 +299,5 @@ def push_all(db, price_ids=None, store_id=None, progress=None, should_stop=None)
         msg += f" · 시간당 한도·자동 작업 멈춤 스토어라 안 보낸 {q:,}건"
     if left:
         msg += f" · 아직 대기 {left:,}건 ([네이버 반영 다시 시도] — 자동으로 다시 보내지 않음)"
-    return {"price_ok": a["ok"], "name_ok": b["ok"], "detail_ok": d["ok"], "fail": fails, "left": left,
+    return {"price_ok": a["ok"], "name_ok": b["ok"], "detail_ok": d["ok"], "ok": a["ok"] + b["ok"] + d["ok"], "fail": fails, "held": q, "left": left,
             "errors": (a["errors"] + b["errors"] + d["errors"])[:5], "message": msg}

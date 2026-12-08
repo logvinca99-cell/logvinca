@@ -166,7 +166,10 @@ def delete_leftover(db, store_id, ids, client, cfg=None, progress=None, should_s
     ids = [int(x) for x in ids]
     rows = db.q(f"SELECT * FROM nv_leftover WHERE store_id=? AND kind='old' AND id IN ({','.join('?' * len(ids))})",
                 (sid, *ids)) if ids else []
-    out = {"deleted": 0, "skipped": 0, "reasons": []}
+    out = {"deleted": 0, "skipped": 0, "reasons": [], "ok": 0, "fail": 0, "held": 0}
+    from .tasks import store_tally
+    tally = store_tally(progress, db)
+    tally(sid, total=len(rows))
     for i, r in enumerate(rows):
         if should_stop and should_stop():
             break
@@ -187,19 +190,26 @@ def delete_leftover(db, store_id, ids, client, cfg=None, progress=None, should_s
             out["skipped"] += 1
             out["reasons"].append(f"{r['channel_no']}: {why}")
             db.x("UPDATE nv_leftover SET note=? WHERE id=?", (f"안 지움 — {why}", r["id"]))
+            tally(sid, skip=1)
             continue
         try:
             removed = client.delete_product(r["origin_no"])
         except apiuse.QuotaPaused as e:
             out["reasons"].append(apiuse.pause_text(e))
+            out["held"] = len(rows) - i   # 이것부터 남은 것은 한도로 못 보냄
+            tally(sid, held=out["held"])
             break
         except Exception as e:  # noqa: BLE001
             out["skipped"] += 1
+            out["fail"] += 1
             out["reasons"].append(f"{r['channel_no']}: {e}")
+            tally(sid, fail=1)
             continue
         db.x("DELETE FROM nv_leftover WHERE id=?", (r["id"],))
         db.x("UPDATE listing_history SET deleted_at=? WHERE channel_no=? AND deleted_at=0", (time.time(), r["channel_no"]))
         out["deleted"] += 1 if removed is not False else 0
+        out["ok"] += 1
+        tally(sid, ok=1)
         if removed is False:
             out["reasons"].append(f"{r['channel_no']}: 이미 네이버에 없음")
     if progress:

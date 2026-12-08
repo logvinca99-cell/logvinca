@@ -662,7 +662,18 @@ def create_app(db=None):
     def activity_list():
         a = request.args
         return jsonify(activity.query(db, a.get("grp") or "", (a.get("q") or "").strip(), a.get("days") or None,
-                                      int(a.get("page") or 1), min(500, int(a.get("size") or 100))))
+                                      int(a.get("page") or 1), min(500, int(a.get("size") or 100)), a.get("st") or ""))
+
+    @app.get("/api/home/jobs")
+    def home_jobs():
+        """한눈에 보기 '밤사이 끝난 작업': 지난번 [확인했어요] 뒤에 끝난 작업 (껐다 켜도 남음)."""
+        return jsonify(activity.finished_since(db))
+
+    @app.post("/api/home/jobs/seen")
+    def home_jobs_seen():
+        """[확인했어요]: 화면에 보여 준 때(at)까지 끝난 것을 확인함으로 (그 사이 끝난 것은 다음에 보임)."""
+        at = body().get("at")
+        return jsonify({"seen": activity.mark_seen(db, float(at) if at else None)})
 
     @app.get("/api/tasks")
     def task_list():

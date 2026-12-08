@@ -27,6 +27,8 @@ CREATE TABLE IF NOT EXISTS activity (
 );
 CREATE INDEX IF NOT EXISTS activity_started ON activity(started_at);
 """
+# 결과 수 (끝 · 모두 성공 / 일부 실패 n / 한도로 남음 n) — 셀 수 있는 작업만, 나머지는 NULL
+COUNT_COLS = {"n_ok": "INTEGER", "n_fail": "INTEGER", "n_held": "INTEGER", "stores_json": "TEXT NOT NULL DEFAULT ''"}
 
 # 오래 걸리는 작업 종류 → 묶음
 TASK_GROUP = {"srctags": "원본", "baseprice": "원본", "adopt": "원본", "adopt_check": "원본", "clean_import": "상세 정리", "clean_hash": "상세 정리", "clean_chem": "상세 정리", "clean_send": "상세 정리", "clean_from": "상세 정리", "clean_video": "상세 정리", "chem": "원본", "rename": "상품명", "names": "상품명", "ctxkw": "AI 키워드", "plan": "복사·등록", "import": "원본", "custom": "맞춤 상품",
@@ -39,6 +41,12 @@ SECRET = re.compile(r"key|secret|password|token|license|client_id", re.I)
 def ensure(db):
     with db.tx() as c:
         c.executescript(SCHEMA)
+        have = {r[1] for r in c.execute("PRAGMA table_info(activity)").fetchall()}
+        for k, typ in COUNT_COLS.items():
+            if k not in have:
+                c.execute(f"ALTER TABLE activity ADD COLUMN {k} {typ}")
+        if "held" not in {r[1] for r in c.execute("PRAGMA table_info(runs)").fetchall()}:   # 등록 실행: 한도·멈춤으로 남긴 수
+            c.execute("ALTER TABLE runs ADD COLUMN held INTEGER NOT NULL DEFAULT 0")
         # 지난번에 프로그램이 꺼질 때 진행 중이던 작업 → 끝을 못 봄
         c.execute("UPDATE activity SET status='lost', ended_at=COALESCE(ended_at, started_at), "
                   "error=CASE WHEN error='' THEN '프로그램이 꺼져 끝을 확인하지 못함' ELSE error END WHERE status='running'")
@@ -92,9 +100,21 @@ def task_hooks(db):
         try:
             db.x("UPDATE activity SET ended_at=?, status=?, detail=?, error=?, count=COALESCE(count, ?) WHERE id=?",
                  (t["ended_at"] or time.time(), t["status"], _dump(r), str(t.get("error") or "")[:500], t.get("total"), aid))
+            c = t.get("sum")
+            if c:
+                set_counts(db, aid, c["ok"], c["fail"], c["held"], t.get("stores") or {})
         except Exception:  # noqa: BLE001
             pass
     return on_start, on_end
+
+
+def set_counts(db, aid, ok, fail, held, stores=None):
+    """끝난 작업의 결과 수와 스토어별 수 (작업 기록 상태 · 한눈에 보기 '밤사이 끝난 작업'). 스토어 칸이 비어 있으면 이름으로 채움."""
+    stores = {str(k): v for k, v in (stores or {}).items()}
+    names = [v.get("name") or "" for v in stores.values()]
+    store_txt = ", ".join(n for n in names[:3] if n) + (f" 외 {len(names) - 3}곳" if len(names) > 3 else "")
+    db.x("UPDATE activity SET n_ok=?, n_fail=?, n_held=?, stores_json=?, store=CASE WHEN store='' THEN ? ELSE store END WHERE id=?",
+         (int(ok or 0), int(fail or 0), int(held or 0), json.dumps(stores, ensure_ascii=False) if stores else "", store_txt[:100], aid))
 
 
 # ───────────────────────── 바로 끝나는 작업 (요청 하나)
@@ -310,8 +330,20 @@ def template_changed(db, store, before, after):
             store=(store or {}).get("name") or "")
 
 
-def query(db, grp="", q="", days=None, page=1, size=100):
+# 상태 걸러 보기: 실패 있는 것 · 한도로 남은 것 · 실패나 한도 (중단·오류 포함) · 진행 중
+STATUS_SQL = {
+    "fail": "(COALESCE(n_fail, 0)>0)",
+    "held": "(COALESCE(n_held, 0)>0)",
+    "problem": "(COALESCE(n_fail, 0)>0 OR COALESCE(n_held, 0)>0 OR status IN ('error','stopped','lost'))",
+    "ok": "(status='done' AND n_ok IS NOT NULL AND COALESCE(n_fail, 0)=0 AND COALESCE(n_held, 0)=0)",
+    "running": "status='running'",
+}
+
+
+def query(db, grp="", q="", days=None, page=1, size=100, st=""):
     w, a = [], []
+    if st in STATUS_SQL:
+        w.append(STATUS_SQL[st])
     if grp:
         w.append("grp=?")
         a.append(grp)
@@ -327,3 +359,49 @@ def query(db, grp="", q="", days=None, page=1, size=100):
                 (*a, size, (max(1, page) - 1) * size))
     groups = [r["grp"] for r in db.q("SELECT grp FROM activity GROUP BY grp ORDER BY MIN(id)")]
     return {"rows": rows, "total": total, "groups": groups}
+
+
+# ───────────────────────── 한눈에 보기: 지난번 [확인했어요] 뒤에 끝난 작업
+
+# 오래 걸리는 작업(작업 번호가 있는 것)과 네이버 등록 실행만. 스토어 연결 확인·토큰 점검·주소록 같은 짧은 점검은 뺌.
+JOB_SQL = "(task_id IS NOT NULL OR kind='upload') AND kind NOT LIKE 'storetest%' AND kind NOT LIKE 'storetok%' AND kind NOT LIKE 'storeaddr%'"
+
+
+def seen_at(db):
+    r = db.one("SELECT v FROM meta WHERE k='home_jobs_seen'")
+    if r and r.get("v"):
+        try:
+            return float(r["v"])
+        except ValueError:
+            pass
+    return None
+
+
+def finished_since(db, since=None, limit=50):
+    """한눈에 보기 '밤사이 끝난 작업': 마지막으로 [확인했어요]를 누른 뒤 끝난 작업 + 지금 진행 중인 작업 수.
+    처음(누른 적 없음)이면 지난 24시간."""
+    if since is None:
+        since = seen_at(db)
+    if since is None:
+        since = time.time() - 86400
+    rows = db.q(f"""SELECT id, grp, kind, title, store, count, started_at, ended_at, status, result, error, n_ok, n_fail, n_held, stores_json
+        FROM activity WHERE {JOB_SQL} AND status!='running' AND ended_at>? ORDER BY ended_at DESC, id DESC LIMIT ?""", (since, limit))
+    n = db.one(f"SELECT COUNT(*) AS n, SUM(COALESCE(n_ok, 0)) AS ok, SUM(COALESCE(n_fail, 0)) AS fail, SUM(COALESCE(n_held, 0)) AS held, "
+               f"SUM(status IN ('error','stopped','lost')) AS bad FROM activity WHERE {JOB_SQL} AND status!='running' AND ended_at>?", (since,))
+    running = db.one(f"SELECT COUNT(*) AS n FROM activity WHERE {JOB_SQL} AND status='running'")["n"]
+    for r in rows:
+        try:
+            st = json.loads(r.pop("stores_json") or "{}")
+        except ValueError:
+            st = {}
+        # 실패·한도로 남은 것이 있는 스토어 (복사본 화면으로 바로 가기)
+        r["stores"] = [{"id": v.get("id"), "name": v.get("name"), "fail": v.get("fail", 0), "held": v.get("held", 0)}
+                       for v in st.values() if v.get("fail") or v.get("held")][:10]
+    return {"since": since, "now": time.time(), "rows": rows, "total": n["n"] or 0, "ok": n["ok"] or 0, "fail": n["fail"] or 0,
+            "held": n["held"] or 0, "bad": n["bad"] or 0, "running": running}
+
+
+def mark_seen(db, at=None):
+    at = at or time.time()
+    db.x("INSERT OR REPLACE INTO meta(k, v) VALUES('home_jobs_seen', ?)", (str(at),))
+    return at

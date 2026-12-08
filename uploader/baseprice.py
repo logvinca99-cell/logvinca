@@ -284,22 +284,30 @@ def push_live(db, lids=None, store_id=None, progress=None, should_stop=None):
             return [i for i in ids if i in want]
         return ids
 
+    from .tasks import store_tally
+    tally = store_tally(progress, db)
     total = 0
     for rnd in range(1):   # 한 번만 (그새 들어온 대기·실패한 건을 자동으로 다시 보내지 않음)
         todo = pending()
         if not todo:
             break
         total += len(todo)
+        for i in range(0, len(todo), 900):   # 스토어별 보낼 몫 (화면 위 진행 상자)
+            ch = todo[i:i + 900]
+            tally.plan([x["store_id"] for x in db.q(f"SELECT store_id FROM listings WHERE id IN ({','.join('?' * len(ch))})", ch)])
         for lid in todo:
             if should_stop and should_stop():
                 break
             tried.add(lid)
             r = db.one("""SELECT id, store_id, origin_no, name, status, price_push FROM listings WHERE id=?""", (lid,))
             if not r or not r["price_push"] or not r["origin_no"] or r["status"] in ("queued", "running", "deleted"):
+                if r:
+                    tally(r["store_id"], skip=1)
                 continue   # 그새 처리 중·내림이 됨 → 엔진이 새 가격으로 올림
             sid = r["store_id"]
             if apiuse.blocked(sid):   # 시간당 한도·자동 작업 멈춤 스토어 → 보내지 않음
                 out["quota"] += 1
+                tally(sid, held=1)
                 continue
             try:
                 if sid in bad_store:
@@ -319,12 +327,15 @@ def push_live(db, lids=None, store_id=None, progress=None, should_stop=None):
                 db.set_listing(lid, None, price=final, nv_price=final, sale_shown=shown, price_push=None,
                                message=f"기준 가격 수정 → 네이버 가격 바꿈 (손님 가격 {final:,}원)")
                 out["ok"] += 1
+                tally(sid, ok=1)
             except apiuse.QuotaPaused as e:
                 db.set_listing(lid, None, message=f"네이버 가격 바꾸기 — {e} · 대기로 남음"[:600])
                 out["quota"] += 1
+                tally(sid, held=1)
             except Exception as e:  # noqa: BLE001
                 db.set_listing(lid, None, message=f"네이버 가격 바꾸기 실패 — 복사본 화면 [가격 바꾸기 다시 시도]로 다시: {e}"[:600])
                 out["fail"] += 1
+                tally(sid, fail=1)
                 if len(out["errors"]) < 5:
                     out["errors"].append(f"{r['name'][:30]}: {e}")
             if progress:
@@ -333,6 +344,7 @@ def push_live(db, lids=None, store_id=None, progress=None, should_stop=None):
             break
     left = pending_count(db, store_id)
     out["left"] = left
+    out["held"] = out["quota"]
     out["message"] = f"네이버 가격 바꿈 {out['ok']:,}건" + (f" · 실패 {out['fail']:,}건" if out["fail"] else "") \
         + (f" · 시간당 한도·자동 작업 멈춤 스토어라 안 보낸 {out['quota']:,}건" if out["quota"] else "") \
         + (f" · 아직 대기 {left:,}건 ([네이버 반영 다시 시도] — 자동으로 다시 보내지 않음)" if left else "")

@@ -693,9 +693,13 @@ class Runner:
                          + (f" · 중단해서 원래대로 {s['stopped']:,}건" if s["stopped"] else ""))
                 try:
                     self.db.x("UPDATE activity SET ended_at=?, status=?, result=?, error=?, count=? WHERE id=?",
-                              (s["ended_at"], "error" if s.get("error") else "done",
+                              (s["ended_at"], "error" if s.get("error") else "stopped" if self.stop_ev.is_set() else "done",
                                f"성공 {s['ok']:,}건 · 실패 {s['fail']:,}건" + extra
                                + f" · 새 이미지 {s['images']:,}장", str(s.get("error") or "")[:500], s["total"], act))
+                    activity.set_counts(self.db, act, s["ok"], s["fail"], s["held"],
+                                        {str(k): {"id": k, "name": v["name"], "total": v["total"], "done": v["done"], "ok": v["ok"],
+                                                  "fail": v["fail"], "held": v["held"]} for k, v in s["stores"].items()})
+                    self.db.x("UPDATE runs SET held=? WHERE id=?", (s["held"], run_id))
                 except Exception:  # noqa: BLE001
                     pass
                 if self.after_run:
@@ -1318,10 +1322,13 @@ def push_details(db, lids=None, store_id=None, progress=None, should_stop=None):
         a.append(int(store_id))
     rows = db.q(f"""SELECT l.id, l.store_id, l.source_id, l.name, l.price, l.round, l.seller_code, l.origin_no, l.registered_at, l.push_opt
         FROM listings l WHERE {w} ORDER BY l.store_id, l.id""", a)
-    out = {"ok": 0, "fail": 0, "errors": [], "images": 0}
+    out = {"ok": 0, "fail": 0, "quota": 0, "held": 0, "errors": [], "images": 0}
     if not rows:
         out["message"] = "덮어쓸 판매 중 상품이 없습니다 (지금 등록 중인 것은 끝난 뒤 [네이버 반영 다시 시도])"
         return out
+    from .tasks import store_tally
+    tally = store_tally(progress, db)   # 화면 위 진행 상자: 스토어별 n/전체 · 성공·실패·한도로 남음
+    tally.plan([t["store_id"] for t in rows])
     cfg = config.load()
     categories = naver.cached_categories() or {}
     helper = Runner(db)   # 등록에 쓰는 이미지 올리기·옵션표 그림을 그대로 씀 (실행 상태와는 따로)
@@ -1338,9 +1345,11 @@ def push_details(db, lids=None, store_id=None, progress=None, should_stop=None):
                 what += "·브랜드·제조사·모델명"
             cur = db.one("SELECT store_id, status, origin_no FROM listings WHERE id=?", (lid,))
             if not cur or cur["store_id"] != t["store_id"] or cur["origin_no"] != t["origin_no"] or cur["status"] in ("queued", "running", "deleted"):
+                tally(t["store_id"], skip=1)
                 continue   # 보험: 그새 다른 스토어로 옮겨졌거나 처리 중·내림 → 이 스토어로 보내지 않음
             if apiuse.blocked(t["store_id"]):   # 시간당 한도·자동 작업 멈춤 스토어 → 보내지 않고 대기로 남김
                 out["quota"] = out.get("quota", 0) + 1
+                tally(t["store_id"], held=1)
                 continue
             try:
                 store = db.store(t["store_id"], with_secret=True)
@@ -1394,16 +1403,20 @@ def push_details(db, lids=None, store_id=None, progress=None, should_stop=None):
                                message=(f"{OVERWRITE} — " if "img" in opt else "") + f"네이버 {what}{josa} 업스타 내용으로 바꿈 "
                                f"({time.strftime('%m-%d %H:%M')}, 상품번호·리뷰 그대로)")
                 out["ok"] += 1
+                tally(t["store_id"], ok=1)
             except apiuse.QuotaPaused as e:
                 db.set_listing(lid, None, message=f"네이버 반영 대기({what}) — {e} · [네이버 반영 다시 시도]로 다시"[:600])
                 out["quota"] = out.get("quota", 0) + 1
+                tally(t["store_id"], held=1)
             except Exception as e:  # noqa: BLE001 - 이 건만 실패, 대기로 남김
                 db.set_listing(lid, None, message=f"네이버 반영 대기({what}) — 덮어쓰기 실패, 복사본 화면 [네이버 반영 다시 시도]로 다시: {e}"[:600])
                 out["fail"] += 1
+                tally(t["store_id"], fail=1)
                 if len(out["errors"]) < 5:
                     out["errors"].append(str(e)[:80])
             if progress:
                 progress(n, len(rows), f"네이버 상세·사진 덮어쓰는 중 {n:,}/{len(rows):,}")
+    out["held"] = out["quota"]
     any_img = any("img" in str(t.get("push_opt") or "") for t in rows)
     out["message"] = (f"네이버에 업스타 상세·사진 덮어씀 {out['ok']:,}건" if any_img else f"네이버 상세 바꿈 {out['ok']:,}건") + " (상품번호·리뷰 그대로)" + (
         f" · 새로 올린 사진 {out['images']:,}장" if out["images"] else "") + (

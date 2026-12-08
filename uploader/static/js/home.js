@@ -6,6 +6,7 @@ App.page("home", {
     el.innerHTML = `<div class="page">
       <header class="page-head"><h1>한눈에 보기</h1>
         <div class="head-actions"><a class="btn" href="#inventory">원본 상품</a><a class="btn primary" href="#listings">등록하러 가기</a></div></header>
+      <section class="card pad h-jobs" id="h-jobs" hidden></section>
       <section class="card pad h-memo"><div class="sec-head"><h2>업무 메모</h2><span class="muted small" id="h-memo-st">오늘 할 일·하고 있는 일 · 적는 대로 저장</span></div>
         <textarea id="h-memo" placeholder="예)
 □ 오늘: 뉴시즌8 눈검수 30쪽까지
@@ -33,7 +34,42 @@ App.page("home", {
   },
   unmount() { App.off("task-done", this.onDone); App.off("run-done", this.onDone); },
 
+  /* 밤사이 끝난 작업: 지난번 [확인했어요] 뒤에 끝난 작업 (서버에 남겨 껐다 켜도 그대로) + 진행 중 */
+  async loadJobs() {
+    let d;
+    try { d = await App.api("/api/home/jobs"); } catch (e) { return; }
+    const box = $("#h-jobs");
+    if (!box) return;
+    this._jobsAt = d.now;
+    if (!d.total && !d.running) { box.hidden = true; setHtml(box, ""); return; }
+    box.hidden = false;
+    box.classList.toggle("has-fail", !!(d.fail || d.bad));
+    const go = (r) => {   // 실패·한도로 남은 것 → 그 스토어 복사본 (한 곳이면), 아니면 작업 기록
+      if (!(r.n_fail || r.n_held || ["error", "stopped", "lost"].includes(r.status))) return `<a class="go" href="#runs">작업 기록</a>`;
+      const s = r.stores || [];
+      if (s.length === 1) {
+        const q = r.kind === "upload" ? (s[0].fail ? "status=fail" : "wait=held") : "wait=push";
+        return `<a class="go" href="#listings?store_id=${s[0].id}&${q}" title="${esc(s[0].name)} 복사본에서 ${r.kind === "upload" ? (s[0].fail ? "실패" : "한도로 남은 것") : "네이버 반영 대기"}만 보기">${r.n_fail ? "실패" : "남은 것"} 보기</a>`;
+      }
+      return `<a class="go" href="#runs?st=problem" title="작업 기록에서 스토어별로 보기">${s.length ? `스토어 ${s.length}곳 · ` : ""}작업 기록</a>`;
+    };
+    const parts = [`성공 <b class="c-ok">${num(d.ok)}</b>`, d.fail ? `실패 <b class="st-fail">${num(d.fail)}</b>` : "", d.held ? `한도로 남음 <b class="st-held">${num(d.held)}</b>` : "",
+      d.bad ? `중단·오류 <b class="c-err">${num(d.bad)}</b>개` : ""].filter(Boolean);
+    setHtml(box, `<div class="sec-head"><h2>밤사이 끝난 작업</h2>
+        <span class="h-jobs-sum">${d.total ? `끝난 작업 <b>${num(d.total)}개</b> — ${parts.join(" · ")}` : "새로 끝난 작업 없음"}${d.running ? ` · <a href="#runs?st=running">진행 중 <b>${num(d.running)}개</b></a>` : ""}</span>
+        <span class="muted small">${when(d.since)} 뒤</span>
+        <span class="head-actions" style="margin-left:auto"><a class="btn sm" href="#runs?st=${d.fail || d.held || d.bad ? "problem" : ""}">자세히</a>${d.total ? '<button class="btn sm primary" id="h-jobs-ok">확인했어요</button>' : ""}</span></div>
+      ${d.rows.length ? `<ul>${d.rows.map((r) => `<li><span class="t" title="${stamp(r.ended_at)}">${when(r.ended_at)}</span>
+        <span class="w" title="${esc(r.title)}${r.result ? `\n${esc(r.result)}` : ""}${r.error ? `\n${esc(r.error)}` : ""}">${esc(r.title)}${r.store ? ` <span class="muted small">· ${esc(r.store)}</span>` : ""}</span>
+        ${doneBadge(r.status, r.n_ok, r.n_fail, r.n_held)}${go(r)}</li>`).join("")}</ul>${d.total > d.rows.length ? `<p class="muted small">외 ${num(d.total - d.rows.length)}개는 작업 기록에서</p>` : ""}` : ""}`);
+    $("#h-jobs-ok")?.addEventListener("click", async () => {
+      try { await App.api("/api/home/jobs/seen", { json: { at: this._jobsAt } }); } catch (e) { return App.toast(e.message, true); }
+      this.loadJobs();
+    });
+  },
+
   async load() {
+    this.loadJobs();
     const [st, stores] = await Promise.all([App.refreshState(), App.loadStores()]);
     const s = st.stats;
     $("#h-tiles").innerHTML = [

@@ -84,6 +84,7 @@ App.page("listings", {
         </div></header>
       <div class="card run" id="l-run"><div id="l-run-main"></div></div>
       <div class="run-others" id="l-run-others" hidden></div>
+      <div class="ntasks" id="l-ntasks"></div>
       <div id="l-sales-warn"></div>
       <div id="l-stop"></div>
       <div id="l-gone"></div>
@@ -126,6 +127,7 @@ App.page("listings", {
     App.on("task-done", this.onDone);
     await this.load();
     this.renderRun(App.run);
+    App.renderNaverTasks(App.state?.tasks || []);   // 네이버 가격 바꾸기·상세·사진 덮어쓰기 같은 작업도 위 진행 상자에
     if (params.open) this.openListing(+params.open);
   },
   unmount() {

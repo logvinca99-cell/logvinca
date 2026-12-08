@@ -23,6 +23,26 @@ function opShort(s) {
   return OP_SHORT[ops[0][0]] + (ops.length > 1 ? " 외" : "");
 }
 
+/* 끝난 작업의 상태: [글, 색] — 끝 · 모두 성공(초록) / 끝 · 일부 실패 n(주황) / 끝 · 한도로 남음 n(회색) / 둘 다 / 중단됨 / 오류.
+   ok·fail·held를 모르는 작업(셀 수 없는 일)은 그냥 '끝'. held = 시간당 한도·자동 작업 멈춤으로 보내지 않고 남긴 것 */
+function doneStatus(status, ok, fail, held) {
+  if (status === "running") return ["진행 중", "c-run"];
+  if (status === "stopped") return ["중단됨", "c-warn"];
+  if (status === "error") return ["오류", "c-err"];
+  if (status === "lost") return ["끝 확인 못 함", "c-warn"];
+  fail = +fail || 0; held = +held || 0;
+  if (fail || held) {
+    return ["끝 · " + [fail ? `일부 실패 ${num(fail)}` : "", held ? `한도로 남음 ${num(held)}` : ""].filter(Boolean).join(" · "), fail ? "st-fail" : "st-held"];
+  }
+  if (+ok > 0) return ["끝 · 모두 성공", "st-ok"];
+  return ["끝", "c-ok"];
+}
+/* 상태 글을 작은 표(배지)로 */
+function doneBadge(status, ok, fail, held) {
+  const [t, c] = doneStatus(status, ok, fail, held);
+  return `<span class="st-badge ${c}">${esc(t)}</span>`;
+}
+
 function dur(sec) {
   if (sec == null || !isFinite(sec)) return "-";
   sec = Math.max(0, Math.round(sec));
@@ -487,7 +507,7 @@ const App = {
     const close = (key) => `<button class="link-btn" data-close-task="${key}" title="닫기">✕</button>`;
     box.innerHTML = this.ctxCards(now, close) + show.map((t) => {
       const p = t.status !== "running" ? 100 : t.total ? Math.min(100, (t.done / t.total) * 100) : null;
-      const st = { running: "", done: "끝", error: "오류", stopped: "중단됨" }[t.status];
+      const st = t.status === "running" ? "" : doneBadge(t.status, t.sum?.ok, t.sum?.fail, t.sum?.held);
       const msg = t.status === "running" ? (t.message || "준비 중…") + (t.total ? ` · ${num(t.done)}/${num(t.total)}` : "")
         : t.status === "error" ? t.error : this.taskMsg(t);
       return `<div class="task ${t.status}">
@@ -506,6 +526,98 @@ const App = {
     }
     if (!document.hidden) this._resumeFrom = null;
     this._tasksRunning = list.some((t) => t.status === "running");
+    this.renderNaverTasks(list);
+  },
+
+  /* 네이버로 보내는 작업(가격 바꾸기·상세·사진 덮어쓰기·네이버 반영 다시 시도·예전 상품 내리기·맞춤 상품)을
+     화면 위 진행 상자에도: 사이드바(어느 화면에서나) + 복사본 화면 등록 진행 상자 아래 (오른쪽 아래 현황은 그대로) */
+  naverTasks(list) {
+    const now = Date.now() / 1000;
+    this.taskClosed ||= new Set();
+    return (list || []).filter((t) => t.naver && !this.taskClosed.has(`n${t.id}`)
+      && (t.status === "running" || (t.ended_at && now - t.ended_at < 60)));
+  },
+
+  /* 한 작업의 합계: 스토어별 칸이 있으면 그 합, 없으면 작업 진행 수 */
+  ntaskSum(t) {
+    const ss = t.stores || [];
+    if (ss.length) return ss.reduce((a, s) => { ["total", "done", "ok", "fail", "held"].forEach((k) => { a[k] += s[k] || 0; }); return a; },
+      { total: 0, done: 0, ok: 0, fail: 0, held: 0 });
+    return { total: t.total || 0, done: t.done || 0, ok: t.sum?.ok ?? null, fail: t.sum?.fail ?? null, held: t.sum?.held ?? null };
+  },
+
+  /* 복사본 화면 위 큰 상자 (등록 진행 상자와 같은 모양) */
+  ntaskCard(t, sid = 0) {
+    const m = this.ntaskSum(t), run = t.status === "running";
+    const total = m.total || t.total || 0;
+    const stores = [...(t.stores || [])].sort((a, b) => (b.id === sid) - (a.id === sid));
+    const left = run ? Math.max(0, total - m.done) : 0;
+    return `<div class="card run ntask ${run ? "" : "ended"}" data-ntask="${t.id}">
+      <div class="run-top">
+        <div class="run-count"><b>${num(m.done)}</b><span> / ${num(total)}</span></div>
+        <div class="run-meta">
+          <div><span class="muted">성공</span><b class="c-ok">${num(m.ok || 0)}</b></div>
+          <div><span class="muted">실패</span><b class="${m.fail ? "c-err" : ""}">${num(m.fail || 0)}</b></div>
+          <div title="시간당 한도·자동 작업 멈춤인 스토어라 보내지 않고 네이버 반영 대기로 남긴 것 ([네이버 반영 다시 시도]로 다시)"><span class="muted">한도로 남음</span><b class="${m.held ? "st-held" : ""}">${num(m.held || 0)}</b></div>
+          ${run ? `<div><span class="muted">남은 것</span><b>${num(left)}</b></div>` : ""}
+        </div>
+        <div class="run-ctl">${run ? `<button class="btn danger" data-stop-task="${t.id}" title="보내는 중인 건까지만 마치고 멈춤 — 안 보낸 것은 네이버 반영 대기로 남음">중단</button>`
+          : `${doneBadge(t.status, m.ok, m.fail, m.held)} <button class="link-btn" data-close-task="n${t.id}" title="닫기">✕</button>`}</div>
+      </div>
+      <div class="ntask-title"><b>${esc(t.title)}</b> <span class="muted small">${esc(run ? (t.message || "준비 중…") : t.status === "error" ? t.error : this.taskMsg(t))}</span></div>
+      <div class="bar">${total ? `<div class="bar-ok" style="width:${((m.ok || 0) / total) * 100}%"></div><div class="bar-err" style="width:${((m.fail || 0) / total) * 100}%"></div>
+        <div class="bar-held" style="width:${((m.held || 0) / total) * 100}%"></div>` : run ? '<div class="bar-indef"></div>' : '<div class="bar-ok" style="width:100%"></div>'}</div>
+      ${stores.length > 1 || (stores.length === 1 && stores[0].id !== sid) ? `<div class="store-chips">${stores.map((s) => `<a class="chip-store ${s.done >= s.total ? "done" : "on"} ${s.id === sid ? "cur" : ""}" href="#listings?store_id=${s.id}" title="${esc(s.name)}: ${num(s.done)}/${num(s.total)} · 성공 ${num(s.ok)} · 실패 ${num(s.fail)} · 한도로 남음 ${num(s.held)}">
+        <div class="cs-top"><span>${esc(s.name)}</span><span>${num(s.done)}/${num(s.total)}${s.fail ? ` <span class="c-err small">실패 ${num(s.fail)}</span>` : ""}${s.held ? ` <span class="st-held small">한도 ${num(s.held)}</span>` : ""}</span></div>
+        <div class="bar thin"><div class="bar-ok" style="width:${s.total ? (s.ok / s.total) * 100 : 0}%"></div><div class="bar-err" style="width:${s.total ? (s.fail / s.total) * 100 : 0}%"></div><div class="bar-held" style="width:${s.total ? (s.held / s.total) * 100 : 0}%"></div></div></a>`).join("")}</div>` : ""}
+    </div>`;
+  },
+
+  renderNaverTasks(list) {
+    const nt = this.naverTasks(list);
+    let side = $("#side-ntasks");
+    if (!side && $("#side-run")) {
+      side = document.createElement("div");
+      side.id = "side-ntasks";
+      side.className = "side-run side-ntasks";
+      $("#side-run").after(side);
+      side.addEventListener("click", (e) => this.ntaskClick(e));
+    }
+    if (side) {
+      side.hidden = !nt.length;
+      setHtml(side, nt.map((t) => {
+        const m = this.ntaskSum(t), run = t.status === "running";
+        if (!run) {   // 끝난 것은 한 줄로 (사이드바 메뉴를 밀어내지 않게)
+          return `<div class="snt ended"><div class="sr-top"><b class="snt-t" title="${esc(t.title)}">${esc(t.title.split(" · ")[0])}</b>
+            <button type="button" class="link-btn small" data-close-task="n${t.id}" title="닫기">✕</button></div>
+            <div class="snt-m small">${doneBadge(t.status, m.ok, m.fail, m.held)}</div></div>`;
+        }
+        return `<div class="snt ${run ? "" : "ended"}"><div class="sr-top">${run ? '<span class="spin"></span>' : ""}<b class="snt-t" title="${esc(t.title)}">${esc(t.title.split(" · ")[0])}</b>
+          <span class="muted small">${num(m.done)}/${num(m.total || t.total || 0)}</span></div>
+          <div class="bar thin"><div class="bar-ok" style="width:${m.total ? ((m.ok || 0) / m.total) * 100 : run ? 0 : 100}%"></div><div class="bar-err" style="width:${m.total ? ((m.fail || 0) / m.total) * 100 : 0}%"></div><div class="bar-held" style="width:${m.total ? ((m.held || 0) / m.total) * 100 : 0}%"></div></div>
+          <div class="snt-m small">${run ? `성공 ${num(m.ok || 0)}${m.fail ? ` · <span class="c-err">실패 ${num(m.fail)}</span>` : ""}${m.held ? ` · <span class="st-held">한도로 남음 ${num(m.held)}</span>` : ""} · <button type="button" class="link-btn small" data-stop-task="${t.id}">중단</button>`
+            : `${doneBadge(t.status, m.ok, m.fail, m.held)} <button type="button" class="link-btn small" data-close-task="n${t.id}" title="닫기">✕</button>`}</div>
+          ${(t.stores || []).length > 1 ? `<div class="sr-chips">${t.stores.map((s) => `<a class="sr-chip" href="#listings?store_id=${s.id}" title="${esc(s.name)}: 성공 ${num(s.ok)} · 실패 ${num(s.fail)} · 한도로 남음 ${num(s.held)}"><span class="sr-nm">${esc(s.name)}</span> <b>${num(s.done)}/${num(s.total)}</b></a>`).join("")}</div>` : ""}</div>`;
+      }).join(""));
+    }
+    const box = $("#l-ntasks");
+    if (box) {
+      if (!box._bound) { box._bound = true; box.addEventListener("click", (e) => this.ntaskClick(e)); }
+      const sid = +(this.pages.listings?.f?.store_id || 0);
+      setHtml(box, nt.map((t) => this.ntaskCard(t, sid)).join(""));
+    }
+  },
+
+  async ntaskClick(e) {
+    const cl = e.target.closest("[data-close-task]");
+    if (cl) { e.preventDefault(); this.taskClosed.add(cl.dataset.closeTask); this.renderNaverTasks(this.state.tasks); return; }
+    const b = e.target.closest("[data-stop-task]");
+    if (b) {
+      e.preventDefault();
+      if (!await this.yes("네이버로 보내기 중단", "보내는 중인 건까지만 마치고 멈춥니다. 아직 안 보낸 것은 네이버 반영 대기로 남아 [네이버 반영 다시 시도]로 다시 보낼 수 있습니다.", { label: "중단", danger: true })) return;
+      try { await this.api(`/api/tasks/${b.dataset.stopTask}/stop`, { method: "POST" }); this.toast("중단을 요청했습니다."); } catch (err) { this.toast(err.message, true); }
+      this.refreshState();
+    }
   },
 
   /* AI 키워드: 일괄 처리 중(보낸 지 몇 분, 마지막 확인), 실패(사유·다시 받기), 방금 끝남 */

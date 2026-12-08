@@ -1645,6 +1645,44 @@ body.srv-noreply .task-box, body.srv-noreply .side-prog{opacity:.55}
 .it-tile .sub { white-space: normal; overflow: visible; text-overflow: clip; }
 .it-tile .sub b { white-space: nowrap; }
 @media (max-width: 700px) { .kv { grid-template-columns: 86px minmax(0, 1fr); gap: 6px 10px; } .drawer-body { padding: 14px; } }
+/* ── 네이버로 보내는 작업(가격 바꾸기·상세·사진 덮어쓰기·반영 다시 시도)도 위 진행 상자에 · 끝난 작업 상태 (모두 성공 / 일부 실패 / 한도로 남음) */
+.st-ok { color: var(--ok); font-weight: 600; }
+.st-fail { color: var(--warn); font-weight: 600; }
+.st-held { color: var(--muted); font-weight: 600; }
+.st-badge { display: inline-block; white-space: nowrap; font-size: 12px; padding: 1px 8px; border-radius: 999px; border: 1px solid currentColor; line-height: 1.5; font-weight: 600; }
+.st-badge.c-ok, .st-badge.st-ok { background: var(--ok-soft, transparent); }
+.st-badge.st-fail, .st-badge.c-warn { background: var(--warn-soft); }
+.st-badge.c-err { background: var(--err-soft); }
+.bar-held { background: var(--muted); opacity: .55; transition: width .4s; }
+.ntasks { display: flex; flex-direction: column; gap: 10px; }
+.ntasks:empty { display: none; }
+.ntask { border-left: 4px solid var(--info); gap: 10px; }
+.ntask.ended { border-left-color: var(--line); }
+.ntask .run-count { font-size: 24px; }
+.ntask .run-count span { font-size: 16px; }
+.ntask .run-ctl { align-items: center; }
+.ntask-title { line-height: 1.5; word-break: keep-all; overflow-wrap: anywhere; }
+.ntask .chip-store { color: inherit; text-decoration: none; }
+.ntask .chip-store.cur { outline: 2px solid var(--accent); }
+.side-ntasks { display: flex; flex-direction: column; gap: 6px; max-height: 34vh; overflow: auto; flex: none; }
+.side-ntasks[hidden] { display: none; }
+.snt { display: flex; flex-direction: column; gap: 5px; padding: 10px; border-radius: 10px; background: var(--info-soft); font-size: 13px; min-width: 0; }
+.snt.ended { background: var(--line-2); padding: 6px 10px; gap: 3px; }
+.snt .snt-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.snt-m { color: var(--text-2); }
+/* 작업 기록: 상태 걸러 보기 · 한눈에 보기 '밤사이 끝난 작업' */
+.h-jobs { border-left: 4px solid var(--info); }
+.h-jobs.has-fail { border-left-color: var(--warn); }
+.h-jobs .sec-head { flex-wrap: wrap; gap: 8px 12px; margin-bottom: 0; }
+.h-jobs-sum { font-variant-numeric: tabular-nums; }
+.h-jobs-sum b { white-space: nowrap; }
+.h-jobs ul { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 2px; max-height: 260px; overflow: auto; }
+.h-jobs li { display: grid; grid-template-columns: 84px minmax(0, 1fr) auto auto; gap: 10px; align-items: center; padding: 5px 0; border-top: 1px solid var(--line-2); font-size: 13.5px; }
+.h-jobs li .t { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.h-jobs li .w { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.h-jobs li .go { white-space: nowrap; font-size: 12.5px; }
+@media (max-width: 700px) { .h-jobs li { grid-template-columns: 70px minmax(0, 1fr); } }
+.act-st { margin-top: 3px; line-height: 1.6; }
 /* ── 중복 골라내기 */
 .dp-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
 .dp-tile { text-align: left; cursor: pointer; font: inherit; color: inherit; }
@@ -1695,3 +1733,7 @@ body.srv-noreply .task-box, body.srv-noreply .side-prog{opacity:.55}
 @media (max-width: 1000px) { .dp-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 700px) { .dp-members { grid-template-columns: minmax(0, 1fr); padding: 10px; } .dp-acts { margin-left: 0; } }
 .dp-more { margin: -4px 14px 12px; }
+.snt .sr-top > :last-child { margin-left: auto; flex: none; }
+.act-table td.act-stat { width: 118px; min-width: 118px; }
+.act-table td.act-stat .st-badge { white-space: normal; border-radius: 10px; word-break: keep-all; }
+.act-table td.act-res { min-width: 240px; }
