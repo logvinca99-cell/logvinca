@@ -48,21 +48,28 @@ class DupChecker:
 
     def where(self, row):
         """중복이면 어디와 겹치는지 글, 아니면 None (기록은 안 함 — 넣기로 한 줄만 add)."""
+        h = self.hit(row)
+        return h[0] if h else None
+
+    def hit(self, row):
+        """중복이면 (글, 겹치는 원본 번호 또는 None, 겹치는 이 파일 줄 또는 None), 아니면 None."""
         name = str(row.get("상품명") or "").strip()
         if not name:
             return None
         k = row.get("_source_key") or convert.name_key(name)
         sid = self.known.get(k) or (None if row.get("_source_key") else self.known.get("=" + name))
         if sid:
-            return f"이미 있는 원본 #{sid}"
+            return f"이미 있는 원본 #{sid}", sid, None
         if k in self.seen:
-            return f"이 파일 {self.seen[k]}행" if self.seen[k] else "이 파일 앞줄"
+            ln = self.seen[k]
+            return (f"이 파일 {ln}행과 같음" if ln else "이 파일 앞줄과 같음"), None, ln
         if self.norms is not None:
             nm = namegen.normalize(name)
             if nm in self.norms:
-                return f"이미 쓰는 상품명 (원본 #{self.norms[nm]}의 후보상품명)"
+                return f"이미 쓰는 상품명 (원본 #{self.norms[nm]}의 후보상품명)", self.norms[nm], None
             if nm in self.seen_norm:
-                return f"이 파일 {self.seen_norm[nm]}행과 같은 상품명" if self.seen_norm[nm] else "이 파일 앞줄과 같은 상품명"
+                ln = self.seen_norm[nm]
+                return (f"이 파일 {ln}행과 같은 상품명" if ln else "이 파일 앞줄과 같은 상품명"), None, ln
         return None
 
     def add(self, row, line=None):
@@ -76,7 +83,8 @@ class DupChecker:
 def upload_scan(db, rows, limit=8, ready=False):
     """원본 파일 올리기 전 확인 (한 번 읽기): 상품명 중복(넣지 않음) + 가격 칸 + 대표 이미지 주소 겹침.
     중복 = 상품명이 완전히 같은 원본이 이미 있거나 이 파일 앞줄에 있음 → 넣지 않음 (가격·이미지 확인에서도 뺌).
-    이미지 겹침 = 상품명이 다른데 대표 이미지 주소가 같은 줄 (파일 안의 앞줄 또는 이미 있는 원본과)."""
+    이미지 겹침 = 상품명이 다른데 대표 이미지 주소가 같은 줄 (파일 안의 앞줄 또는 이미 있는 원본과).
+    겹치는 이미 있는 원본은 어디서 왔고(출처 태그·넣은 파일) 어느 스토어에 복사·올라갔는지도 (예시 줄마다 + 모아 보기)."""
     price = {"n": 0, "total": 0, "by": {}, "labels": convert.PRICE_FLAG, "examples": []}
     img = {"n": 0, "in_file": 0, "with_sources": 0, "examples": []}
     dup = {"n": 0, "in_file": 0, "with_sources": 0, "examples": [], "rows": []}
@@ -85,18 +93,26 @@ def upload_scan(db, rows, limit=8, ready=False):
         known.setdefault(r["img_key"], (r["id"], r["name"]))
     seen = {}
     dc = DupChecker(db, names=ready)
+    dup_sids, img_sids = [], []   # 이미 있는 원본과 겹친 줄마다 그 원본 번호 (모아 보기용)
+    row_sids = []                 # 중복 목록(CSV) 줄마다 원본 번호
     for i, row in rows:   # (엑셀 실제 행 번호, 줄)
         name = str(row.get("상품명") or "").strip()
         if not name:
             continue
-        w = dc.where(row)
-        if w:
+        h = dc.hit(row)
+        if h:
+            w, sid, ln = h
             dup["n"] += 1
-            dup["in_file" if w.startswith("이 파일") else "with_sources"] += 1
+            if sid:
+                dup["with_sources"] += 1
+                dup_sids.append(sid)
+            else:
+                dup["in_file"] += 1
             if len(dup["examples"]) < limit:
-                dup["examples"].append({"line": i, "name": name[:80], "where": w})
+                dup["examples"].append({"line": i, "name": name[:80], "where": w, "sid": sid, "same_line": ln})
             if len(dup["rows"]) < 5000:
                 dup["rows"].append([i, name, w])
+                row_sids.append(sid)
             continue
         dc.add(row, i)
         price["total"] += 1
@@ -111,36 +127,146 @@ def upload_scan(db, rows, limit=8, ready=False):
         if not convert.thumbnails(row):
             continue
         ik = convert.source_fingerprint(row)
-        other = None
+        other = sid = ln = None
         if ik in seen:   # 상품명 중복은 위에서 뺐으므로 여기 걸리면 상품명이 다른 것
-            other, img_where = seen[ik][1], f"이 파일 {seen[ik][0]}행"
+            other, ln = seen[ik][1], seen[ik][0]
+            img_where = f"이 파일 {ln}행과 같음"
             img["in_file"] += 1
         elif ik in known:
-            other, img_where = known[ik][1], f"이미 있는 원본 #{known[ik][0]}"
+            sid, other = known[ik]
+            img_where = f"이미 있는 원본 #{sid}"
             img["with_sources"] += 1
+            img_sids.append(sid)
         if other is not None:
             img["n"] += 1
             if len(img["examples"]) < limit:
                 img["examples"].append({"line": i, "name": name[:60], "other": str(other)[:60], "where": img_where,
-                                        "thumb": (convert.thumbnails(row) or [""])[0]})
+                                        "thumb": (convert.thumbnails(row) or [""])[0], "sid": sid, "same_line": ln})
         else:
             seen[ik] = (i, name)
+    info = origin_info(db, set(dup_sids) | set(img_sids))
+    for ex in dup["examples"] + img["examples"]:
+        if ex.get("sid") in info:
+            ex["src"] = info[ex["sid"]]
+    dup["where"] = where_summary(info, dup_sids, dup["in_file"])
+    img["where"] = where_summary(info, img_sids, img["in_file"])
+    for r, sid in zip(dup["rows"], row_sids):   # 중복 목록(CSV): 겹치는 원본의 기준상품명·출처 태그·스토어
+        x = info.get(sid)
+        r += [x["name"], ", ".join(x["tags"]), copies_text(x)] if x else ["", "", ""]
     return {"price": price, "img": img, "dup": dup}
+
+
+KIND_WORD = {"up": "올라감", "copy": "복사만 됨", "fail": "실패", "del": "내림"}
+_KIND_ORDER = {"up": 0, "copy": 1, "fail": 2, "del": 3}
+
+
+def origin_info(db, sids):
+    """이미 있는 원본들이 어디서 왔고 어디에 복사됐는지 (한 번에 읽기 — 900개씩 묶어서, 줄마다 따로 묻지 않음).
+    {원본 번호: {id, name, tags, imp(넣은 파일·날짜), copies: [{code, store, kind}]}}"""
+    ids = sorted({int(x) for x in sids if x})
+    out = {}
+    if not ids:
+        return out
+    stores = {r["id"]: (r["code"] or f"S{r['id']:02d}", r["name"]) for r in db.q("SELECT id, code, name FROM stores")}
+    imps = {}
+    for i in range(0, len(ids), 900):
+        ch = ids[i:i + 900]
+        m = ",".join("?" * len(ch))
+        for r in db.q(f"SELECT id, name, src_tags, import_id, created_at FROM sources WHERE id IN ({m})", ch):
+            out[r["id"]] = {"id": r["id"], "name": str(r["name"] or "")[:80], "tags": srctags.split(r["src_tags"]),
+                            "import_id": r["import_id"], "at": r["created_at"], "copies": []}
+        for r in db.q(f"SELECT source_id, store_id, status, origin_no FROM listings WHERE source_id IN ({m})", ch):
+            x = out.get(r["source_id"])
+            if x is not None:
+                code, nm = stores.get(r["store_id"], (f"S{r['store_id']:02d}", "(지운 스토어)"))
+                x["copies"].append({"code": code, "store": nm, "kind": copy_kind(r["status"], r["origin_no"])})
+    iids = sorted({x["import_id"] for x in out.values() if x["import_id"]})
+    for i in range(0, len(iids), 900):
+        ch = iids[i:i + 900]
+        for r in db.q(f"SELECT id, file, file_name, created_at, method FROM imports WHERE id IN ({','.join('?' * len(ch))})", ch):
+            imps[r["id"]] = f"{r['file'] or r['file_name']} ({time.strftime('%Y-%m-%d', time.localtime(r['created_at']))})"
+    for x in out.values():
+        x["imp"] = imps.get(x.pop("import_id"), "") or (time.strftime("%Y-%m-%d 넣음", time.localtime(x["at"])) if x["at"] else "")
+        x.pop("at", None)
+        x["copies"].sort(key=lambda c: (_KIND_ORDER[c["kind"]], c["code"]))
+    return out
+
+
+def copies_text(x):
+    """'W03 나루터8 올라감 · S01 가게영 복사만 됨' (내림만 있으면 그것도), 없으면 '복사 안 함'."""
+    cs = [c for c in x["copies"] if c["kind"] != "del"] or x["copies"]
+    return " · ".join(f"{c['code']} {c['store']} {KIND_WORD[c['kind']]}" for c in cs) or "복사 안 함"
+
+
+def where_summary(info, sids, in_file=0):
+    """겹친 줄들(줄마다 원본 번호, 같은 원본이 여러 번 나올 수 있음)을 모아 보기:
+    스토어별(그 스토어에 내림 아닌 복사본이 있는 줄 수 — 올라감·복사만 됨·실패로 나눔) · 복사 안 함 · 출처 태그별 · 넣은 파일별."""
+    stores, tags, files = {}, {}, {}
+    none = no_tag = 0
+    for sid in sids:
+        x = info.get(sid)
+        if not x:
+            continue
+        live = [c for c in x["copies"] if c["kind"] != "del"]
+        if not live:
+            none += 1
+        for c in live:
+            k = (c["code"], c["store"])
+            d = stores.setdefault(k, {"code": c["code"], "store": c["store"], "n": 0, "up": 0, "copy": 0, "fail": 0})
+            d["n"] += 1
+            d[c["kind"]] += 1
+        if x["tags"]:
+            for t in x["tags"]:
+                tags[t] = tags.get(t, 0) + 1
+        else:
+            no_tag += 1
+        if x["imp"]:
+            files[x["imp"]] = files.get(x["imp"], 0) + 1
+    top = lambda d, n: sorted(d.items(), key=lambda kv: (-kv[1], kv[0]))[:n]   # noqa: E731
+    return {"rows": len(sids), "in_file": in_file,
+            "stores": sorted(stores.values(), key=lambda d: (-d["n"], d["code"]))[:30], "n_stores": len(stores), "none": none,
+            "tags": top(tags, 15), "n_tags": len(tags), "no_tag": no_tag, "files": top(files, 8), "n_files": len(files)}
+
+
+def where_brief(db, sids, in_file=0, label="상품명 중복"):
+    """작업 기록에 남길 짧은 글 (300자 안): '상품명 중복 120줄 — 이 파일 앞줄과 같음 5 · 올라간 스토어: W03 나루터8 80 … · 출처: …'."""
+    if not sids and not in_file:
+        return ""
+    w = where_summary(origin_info(db, set(sids)), sids, in_file)
+    more = lambda n, shown, unit: [f"외 {n - shown}{unit}"] if n > shown else []   # noqa: E731
+    parts = [f"{label} {len(sids) + in_file:,}줄 어디와 겹쳤나"]
+    if w["stores"] or w["none"]:
+        parts.append("스토어: " + " · ".join([f"{d['code']} {d['store']} {d['n']:,}" for d in w["stores"][:3]] + more(w["n_stores"], min(3, w["n_stores"]), "곳")
+                                            + ([f"복사 안 함 {w['none']:,}"] if w["none"] else [])))
+    if w["tags"] or w["no_tag"]:
+        parts.append("출처: " + " · ".join([f"{t} {n:,}" for t, n in w["tags"][:2]] + more(w["n_tags"], min(2, w["n_tags"]), "개 태그")
+                                          + ([f"태그 없음 {w['no_tag']:,}"] if w["no_tag"] else [])))
+    if in_file:
+        parts.append(f"이 파일 앞줄과 같음 {in_file:,}")
+    s = " — ".join(parts[:1]) + (": " + " / ".join(parts[1:]) if parts[1:] else "")
+    return s if len(s) < 290 else s[:287] + "…"
 
 
 def img_skipper(db):
     """이미지 겹침 버리기: 대표 이미지 주소가 이미 있는 원본(또는 앞서 넣은 줄)과 같으면 True → 그 줄은 안 넣음.
-    (상품명 중복 줄은 그 전에 빠지므로 여기 오는 줄은 상품명이 다름)"""
-    known = {r["img_key"] for r in db.q("SELECT img_key FROM sources WHERE img_key!=''")}
+    (상품명 중복 줄은 그 전에 빠지므로 여기 오는 줄은 상품명이 다름). 버린 줄이 겹친 원본 번호는 skip.sids, 파일 안 겹침 수는 skip.in_file."""
+    known = {}
+    for r in db.q("SELECT id, img_key FROM sources WHERE img_key!=''"):
+        known.setdefault(r["img_key"], r["id"])
 
     def skip(row):
         if not convert.thumbnails(row):
             return False
         ik = convert.source_fingerprint(row)
         if ik in known:
+            if known[ik]:
+                skip.sids.append(known[ik])
+            else:
+                skip.in_file += 1
             return True
-        known.add(ik)
+        known[ik] = None
         return False
+    skip.sids, skip.in_file = [], 0
     return skip
 
 
@@ -216,9 +342,14 @@ def import_rows(db, rows, file_name, total_hint=0, progress=None, should_stop=No
     touched = []
     batch = []
     dc = DupChecker(db, names=ready)
+    dup_sids, dup_in_file = [], [0]   # 상품명 중복 줄이 겹친 원본 번호 (작업 기록에 어디와 겹쳤는지 짧게)
 
-    def dup_row(ref, row, where):
+    def dup_row(ref, row, where, sid=None):
         stats["dup"] += 1
+        if sid:
+            dup_sids.append(sid)
+        elif where.startswith("이 파일"):
+            dup_in_file[0] += 1
         if len(stats["dup_rows"]) < 5000:
             stats["dup_rows"].append([ref if line_refs else None, str(row.get("상품명") or "")[:200], where])
 
@@ -265,9 +396,9 @@ def import_rows(db, rows, file_name, total_hint=0, progress=None, should_stop=No
         if not row.get("상품명"):
             stats["no_name"] = stats.get("no_name", 0) + 1   # 상품명이 빈 줄은 넣지 않음
             continue
-        w = dc.where(row)
-        if w:   # 상품명 중복 → 넣지 않음
-            dup_row(ref, row, w)
+        h = dc.hit(row)
+        if h:   # 상품명 중복 → 넣지 않음
+            dup_row(ref, row, h[0], h[1])
             continue
         if skip_img and skip_img(row):   # 대표 이미지 주소 겹침 → 버리기로 고름
             stats["img_skipped"] += 1
@@ -293,6 +424,12 @@ def import_rows(db, rows, file_name, total_hint=0, progress=None, should_stop=No
           + (f" · 기억한 배너 뺌: {banner.hits_text(hits)} (이미지 {stats['rule_imgs']:,}장)" if stats["rule_imgs"] else ""), iid))
     stats["import_id"] = iid
     stats["refs"] = refs
+    try:   # 어디와 겹쳤나 (스토어·출처 태그) — 짧은 글이라 작업 기록에 남음
+        stats["dup_where"] = where_brief(db, dup_sids, dup_in_file[0])
+        if skip_img and stats["img_skipped"]:
+            stats["img_where"] = where_brief(db, getattr(skip_img, "sids", []), getattr(skip_img, "in_file", 0), "대표 이미지 겹침")
+    except Exception:  # noqa: BLE001 - 설명 글 실패로 넣기를 막지 않음
+        pass
     return stats
 
 

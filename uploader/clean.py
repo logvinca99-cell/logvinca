@@ -206,6 +206,7 @@ def import_excel(db, path, filename, opts=None, progress=None, should_stop=None)
     from . import inventory
     skip_img = inventory.img_skipper(db) if opts.get("skip_img_dup") else None
     dc = inventory.DupChecker(db)   # 상품명이 완전히 같은 원본이 이미 있거나 앞줄에 있으면 넣지 않음
+    dup_sids, dup_in_file = [], 0   # 중복 줄이 겹친 원본 번호 (작업 기록에 어디와 겹쳤는지 짧게)
     batch = []
 
     def flush():
@@ -225,8 +226,13 @@ def import_excel(db, path, filename, opts=None, progress=None, should_stop=None)
         if not any(v not in (None, "") for v in row.values()):
             st["skipped_empty"] += 1
             continue
-        if row.get("상품명") and dc.where(row):   # 상품명 중복 → 넣지 않음
+        h = dc.hit(row) if row.get("상품명") else None
+        if h:   # 상품명 중복 → 넣지 않음
             st["dup"] += 1
+            if h[1]:
+                dup_sids.append(h[1])
+            else:
+                dup_in_file += 1
             continue
         if skip_img and row.get("상품명") and skip_img(row):   # 대표 이미지 주소 겹침 → 버리기로 고름
             st["img_skipped"] += 1
@@ -255,6 +261,12 @@ def import_excel(db, path, filename, opts=None, progress=None, should_stop=None)
     db.x("UPDATE clean_batch SET columns=?, total=?, note=?, auto_imgs=? WHERE id=?",
          (json.dumps(cols, ensure_ascii=False), st["total"], note, json.dumps(hits, ensure_ascii=False) if hits else "", bid))
     _prefetch_batch(db, bid)
+    try:   # 어디와 겹쳤나 (스토어·출처 태그) — 짧은 글이라 작업 기록에 남음
+        st["dup_where"] = inventory.where_brief(db, dup_sids, dup_in_file)
+        if skip_img and st["img_skipped"]:
+            st["img_where"] = inventory.where_brief(db, skip_img.sids, skip_img.in_file, "대표 이미지 겹침")
+    except Exception:  # noqa: BLE001
+        pass
     return {**st, "batch_id": bid, "file": filename, "rule_hits": banner.hits_brief(hits)}
 
 

@@ -1039,6 +1039,24 @@ button.stag { cursor: pointer; }
 button.stag:hover { filter: brightness(0.95); outline: 1px solid currentColor; }
 .stag-x { border: 0; background: none; color: inherit; cursor: pointer; padding: 0 0 0 2px; font-size: 11px; opacity: .7; }
 .stag-x:hover { opacity: 1; }
+
+/* 올리기 전 확인: 겹치는 원본이 어디 있나 (스토어별·출처 태그별 모아 보기 + 예시 줄의 원본·복사본 상태) */
+.dupw { border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2, var(--panel)); padding: 8px 10px; margin: 6px 0 8px; font-size: 13px; }
+.dupw-h { margin: 0 0 4px; }
+.dupw-row { display: flex; gap: 8px; align-items: baseline; margin-top: 3px; min-width: 0; }
+.dupw-row > div { min-width: 0; flex: 1; line-height: 1.9; overflow-wrap: anywhere; }
+.dupw-l { flex: none; width: 76px; color: var(--muted); font-size: 12px; }
+.dupw-chip { display: inline-block; padding: 0 7px; margin: 1px 4px 1px 0; border-radius: 6px; border: 1px solid var(--line); background: var(--panel); font-size: 12px; line-height: 20px; white-space: nowrap; }
+.dupw-chip > .cd { font-family: ui-monospace, Consolas, monospace; font-size: 11px; }
+.dupw-chip.none { border-style: dashed; color: var(--text-2); }
+.dupw-tbl td { vertical-align: top; }
+.modal-body > .tbl-wrap.pw-tw { flex: none; }   /* 창 몸통(세로 flex)에서 표가 0 높이로 눌리지 않게 — 창 전체가 내려감 */
+.dupw-src { line-height: 1.8; overflow-wrap: anywhere; }
+.dupw-cp { display: flex; flex-wrap: wrap; gap: 3px 4px; margin-top: 2px; }
+.dupw-cp .ktag { font-size: 11.5px; font-weight: 700; padding: 0 6px; }
+.dupw-cp .ktag b { font-family: ui-monospace, Consolas, monospace; font-size: 10.5px; }
+.dupw-same { color: var(--text-2); }
+@media (max-width: 640px) { .dupw-row { flex-direction: column; gap: 0; } .dupw-chip { white-space: normal; } }
 .tag-fields { display: flex; flex-direction: column; gap: 6px; }
 .tag-fields input[type=text], .tag-fields input:not([type]) { width: 100%; max-width: 520px; }
 .tag-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; }

@@ -518,10 +518,15 @@ const App = {
     return h.length ? " · 기억한 배너 뺌: " + h.map((x) => `${x.label} ${num(x.items)}개 상품${x.n_urls > 1 ? `(주소 ${num(x.n_urls)}개)` : ""}`).join(" · ") : "";
   },
 
+  /* 넣기 결과의 '어디와 겹쳤나' 짧은 글 (상품명 중복·버린 대표 이미지 겹침) */
+  dupWhereTxt(r) {
+    return [r?.dup_where, r?.img_where].filter(Boolean).map((x) => ` · [${x}]`).join("");
+  },
+
   taskMsg(t) {
     const r = t.result || {};
     const msg = {
-      import: () => `원본 넣기 끝: 새로 ${num(r.added)}개 · 오류 ${num(r.invalid)}개` + (r.dup ? ` · 상품명 중복이라 안 넣음 ${num(r.dup)}개 (덮어쓰지 않음)` : "") + (r.img_skipped ? ` · 대표 이미지 겹쳐서 버림 ${num(r.img_skipped)}개` : "") + this.ruleHitsTxt(r),
+      import: () => `원본 넣기 끝: 새로 ${num(r.added)}개 · 오류 ${num(r.invalid)}개` + (r.dup ? ` · 상품명 중복이라 안 넣음 ${num(r.dup)}개 (덮어쓰지 않음)` : "") + (r.img_skipped ? ` · 대표 이미지 겹쳐서 버림 ${num(r.img_skipped)}개` : "") + this.ruleHitsTxt(r) + this.dupWhereTxt(r),
       names: () => r.not_found !== undefined
         ? `상품명 가져오기 끝: 새 상품명 ${num(r.added)}개 · 다른 상품명과 중복 ${num(r.dup)}개 · 원본 못 찾음 ${num(r.not_found)}줄`
           + (r.rejected ? ` · 반복·금지 단어로 버림 ${num(r.rejected)}개 (예: ${r.rejected_examples?.[0] || ""})` : "")
@@ -554,7 +559,7 @@ const App = {
         + (r.named ? ` · 후보상품명 바로 붙음 ${num(r.named)}건` : "")
         + (r.created - (r.named || 0) > 0 ? " · 나머지는 복사본 화면 '상품명 변경 필요'에서 상품명을 바꾼 뒤 올리세요" : ""),
       clean_import: () => `엑셀 올리기 끝: ${num(r.total)}개 → 정리함 · 가격 한 칸으로 ${num(r.price)}개 · 상품코드 비움 ${num(r.code)}개` + (r.dup ? ` · 상품명 중복이라 안 넣음 ${num(r.dup)}개` : "") + (r.img_skipped ? ` · 대표 이미지 겹쳐서 버림 ${num(r.img_skipped)}개` : "") + (r.trackers ? ` · 숨은 추적 그림 뺌 ${num(r.trackers)}개` : "")
-        + (r.rule_imgs ? ` · 기억한 공통 이미지 뺌 ${num(r.rule_imgs)}장` : "") + this.ruleHitsTxt(r) + " · 상세 정리 화면에서 이어서",
+        + (r.rule_imgs ? ` · 기억한 공통 이미지 뺌 ${num(r.rule_imgs)}장` : "") + this.ruleHitsTxt(r) + " · 상세 정리 화면에서 이어서" + this.dupWhereTxt(r),
       clean_chem: () => `생활화학 판정 끝: 인증 대상 카테고리 상품 ${num(r.target)}개 · 물건 ${num(r.tool)} · 화학제품 ${num(r.chemical)} · 애매 ${num(r.unclear)}`
         + (r.chemical + r.unclear ? " (보류 목록에서 검수)" : "") + (r.error ? ` · ${r.error}` : ""),
       clean_from: () => `상세 정리로 보내기 끝: 원본 ${num(r.total)}개 → 묶음 #${r.batch_id}` + (r.moved ? ` · 다른 진행 중 묶음에서 옮겨 옴 ${num(r.moved)}개` : "") + this.ruleHitsTxt(r),
@@ -777,20 +782,46 @@ const App = {
     }
   },
 
+  /* 올리기 전 확인 창 — 겹치는 이미 있는 원본이 어디 있나 (예시 줄 한 칸): 원본 #번호 · 출처 태그 · 넣은 파일 · 스토어별 복사본 상태 */
+  dupSrcCell(x, showName) {
+    if (!x.src) return x.same_line ? `<span class="dupw-same">이 파일 <b>${num(x.same_line)}행</b>과 같음</span>` : esc(x.where);
+    const s = x.src, word = { up: "올라감", copy: "복사만 됨", fail: "실패", del: "내림" };
+    const live = s.copies.filter((c) => c.kind !== "del"), cs = live.length ? live : s.copies;
+    return `<div class="dupw-src"><b>원본 #${s.id}</b>${showName ? ` <span>${esc(s.name)}</span>` : ""}${s.tags.length ? ` ${srcTagChips(s.tags)}` : ' <span class="muted small">태그 없음</span>'}
+      ${s.imp ? `<span class="muted small" title="이 원본을 넣은 파일">· ${esc(s.imp)}</span>` : ""}</div>
+      <div class="dupw-cp">${cs.length ? cs.map((c) => `<span class="ktag ${c.kind}"><b>${esc(c.code)}</b> ${esc(c.store)} ${word[c.kind]}</span>`).join("")
+        : '<span class="muted small">복사 안 함 (업스타 원본만 있음)</span>'}</div>`;
+  },
+  /* 겹친 줄 모아 보기: 이미 올라간 스토어별 · 출처 태그별 · 넣은 파일별 · 이 파일 앞줄과 같음 */
+  dupWhereHtml(w) {
+    if (!w || (!w.rows && !w.in_file)) return "";
+    const more = (n, shown, unit) => (n > shown ? ` <span class="muted">외 ${num(n - shown)}${unit}</span>` : "");
+    const st = w.stores.map((d) => `<span class="dupw-chip"><b class="cd">${esc(d.code)}</b> ${esc(d.store)} <b>${num(d.n)}</b>${d.n !== d.up
+      ? ` <span class="muted">(${[["up", "올라감"], ["copy", "복사만 됨"], ["fail", "실패"]].filter(([k]) => d[k]).map(([k, l]) => `${l} ${num(d[k])}`).join(" · ")})</span>` : ""}</span>`).join("");
+    const tg = w.tags.map(([t, n]) => `<span class="stag ${/^\d{4}-\d{2}-\d{2}$/.test(t) ? "date" : ""}">${esc(t)} <b>${num(n)}</b></span>`).join("");
+    const fl = w.files.map(([f, n]) => `<span class="dupw-chip">${esc(f)} <b>${num(n)}</b></span>`).join("");
+    return `<div class="dupw">${w.rows ? `<p class="dupw-h">이미 있는 원본과 겹친 <b>${num(w.rows)}줄</b> — 그 원본이 어디 있나 <span class="muted small">(한 원본이 여러 스토어에 있으면 스토어마다 셈)</span></p>
+      <div class="dupw-row"><span class="dupw-l">스토어별</span><div>${st}${w.none ? `<span class="dupw-chip none">복사 안 함 (업스타 원본만) <b>${num(w.none)}</b></span>` : ""}${more(w.n_stores, w.stores.length, "곳")}</div></div>
+      <div class="dupw-row"><span class="dupw-l">출처 태그별</span><div>${tg}${w.no_tag ? `<span class="stag date">태그 없음 <b>${num(w.no_tag)}</b></span>` : ""}${more(w.n_tags, w.tags.length, "개 태그")}</div></div>
+      ${fl ? `<div class="dupw-row"><span class="dupw-l">넣은 파일별</span><div>${fl}${more(w.n_files, w.files.length, "개 파일")}</div></div>` : ""}` : ""}
+      ${w.in_file ? `<p class="dupw-h" style="margin-top:${w.rows ? 6 : 0}px">이 파일 안에서 앞줄과 같은 줄 <b>${num(w.in_file)}줄</b> <span class="muted small">(아래 표 '이 파일 n행과 같음')</span></p>` : ""}</div>`;
+  },
+
   /* 원본 파일 올리기 전 확인 창: 상품명 중복(넣지 않음) · 가격 칸이 이상한 줄 · 대표 이미지 주소가 겹치는 줄(상품명은 다름) → 포함할지 버릴지 고르고 넣기 */
   priceWarn(url, r, extra) {
     const w = r.price_warn || { n: 0 }, im = r.img_dup || { n: 0 }, dp = r.name_dup || { n: 0 };
     const dupHtml = dp.n ? `<h3 style="margin:0 0 6px">상품명 중복 — ${num(dp.n)}개 <span class="flag">넣지 않음</span></h3>
         <p>상품명이 <b>완전히 같은</b>(띄어쓰기·순서까지) 원본이 이미 있거나(${num(dp.with_sources)}개) 이 파일 앞줄에 같은 상품명이 또 있는(${num(dp.in_file)}개) 줄입니다.
           원본은 <b>덮어쓰지 않으므로</b> 이 줄들은 넣지 않습니다. 이미 있는 원본의 가격을 고치려면 원본 상세 창의 <b>기준 가격 [수정]</b>을 쓰세요.</p>
-        <div class="tbl-wrap"><table class="tbl small"><thead><tr><th>줄</th><th>상품명</th><th>겹치는 곳</th></tr></thead>
-          <tbody>${dp.examples.map((x) => `<tr><td>${x.line}</td><td>${esc(x.name)}</td><td>${esc(x.where)}</td></tr>`).join("")}</tbody></table></div>
+        ${this.dupWhereHtml(dp.where)}
+        <div class="tbl-wrap pw-tw"><table class="tbl small dupw-tbl"><thead><tr><th>줄</th><th>상품명</th><th>겹치는 곳 (원본 · 출처 태그 · 스토어)</th></tr></thead>
+          <tbody>${dp.examples.map((x) => `<tr><td>${x.line}</td><td>${esc(x.name)}</td><td>${this.dupSrcCell(x, false)}</td></tr>`).join("")}</tbody></table></div>
         <p style="margin:6px 0 14px"><button type="button" class="btn small" id="pw-dupcsv">중복 목록 받기 (엑셀 CSV · ${num(dp.rows.length)}줄)</button></p>` : "";
     const why = (k) => esc((w.labels || {})[k] || k);
     const priceHtml = w.n ? `<h3 style="margin:0 0 6px">가격 칸 — 이상한 줄 ${num(w.n)}개 (전체 ${num(w.total)}개)</h3>
         <p>할인가(S열)는 <b>할인 금액</b>이 규칙입니다 — 손님 가격 = 판매가 − 할인가. 다르게 적은 것 같은 줄이 있습니다.</p>
         <ul>${Object.entries(w.by).map(([k, n]) => `<li>${why(k)} — <b>${num(n)}</b>개</li>`).join("")}</ul>
-        <div class="tbl-wrap"><table class="tbl small"><thead><tr><th>줄</th><th>상품명</th><th class="r">판매가</th><th class="r">할인가</th><th class="r">원가</th>
+        <div class="tbl-wrap pw-tw"><table class="tbl small"><thead><tr><th>줄</th><th>상품명</th><th class="r">판매가</th><th class="r">할인가</th><th class="r">원가</th>
           <th class="r">손님 가격(이대로 넣으면)</th><th>이유</th></tr></thead><tbody>${w.examples.map((x) => `<tr><td>${x.line}</td><td>${esc(x.name)}</td>
           <td class="r">${num(x.price)}</td><td class="r">${num(x.off)}</td><td class="r">${x.cost ? num(x.cost) : ""}</td><td class="r"><b>${num(x.final)}</b></td>
           <td class="small">${why(x.why)}</td></tr>`).join("")}</tbody></table></div>
@@ -798,8 +829,9 @@ const App = {
     const imgHtml = im.n ? `<h3 style="margin:14px 0 6px">대표 이미지 주소 겹침 — ${num(im.n)}개</h3>
         <p>상품명은 다른데 <b>대표 이미지 주소가 같은</b> 줄입니다 (이 파일 안 앞줄과 겹침 ${num(im.in_file)}개 · 이미 있는 원본과 겹침 ${num(im.with_sources)}개).
           원본 구분은 <b>상품명(완전히 같음)</b>이라 이대로 넣으면 각각 따로 원본이 됩니다.</p>
-        <div class="tbl-wrap"><table class="tbl small"><thead><tr><th>줄</th><th>상품명</th><th>겹치는 곳</th><th>그쪽 상품명</th></tr></thead>
-          <tbody>${im.examples.map((x) => `<tr><td>${x.line}</td><td>${esc(x.name)}</td><td>${esc(x.where)}</td><td>${esc(x.other)}</td></tr>`).join("")}</tbody></table></div>
+        ${this.dupWhereHtml(im.where)}
+        <div class="tbl-wrap pw-tw"><table class="tbl small dupw-tbl"><thead><tr><th>줄</th><th>상품명</th><th>그쪽 상품명</th><th>겹치는 곳 (원본 · 출처 태그 · 스토어)</th></tr></thead>
+          <tbody>${im.examples.map((x) => `<tr><td>${x.line}</td><td>${esc(x.name)}</td><td>${esc(x.other)}</td><td>${this.dupSrcCell(x, false)}</td></tr>`).join("")}</tbody></table></div>
         <div style="margin-top:8px"><label class="check"><input type="radio" name="img-dup" value="keep"><span><b>포함해서 저장</b> — 이미지가 겹쳐도 모두 원본으로 넣음</span></label>
           <label class="check"><input type="radio" name="img-dup" value="drop"><span><b>겹치는 상품은 버리고 저장</b> — 이미 있는 원본(또는 이 파일 앞줄)과 대표 이미지가 같은 줄 ${num(im.n)}개는 넣지 않음</span></label></div>` : "";
     let done = false;
@@ -815,7 +847,7 @@ const App = {
         b.innerHTML = sumHtml + dupHtml + priceHtml + imgHtml;
         $("#pw-dupcsv", b)?.addEventListener("click", () => {
           const q = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
-          const csv = "\ufeff" + [["줄", "상품명", "겹치는 곳"], ...dp.rows].map((x) => x.map(q).join(",")).join("\r\n");
+          const csv = "\ufeff" + [["줄", "상품명", "겹치는 곳", "그 원본 기준상품명", "그 원본 출처 태그", "그 원본 스토어"], ...dp.rows].map((x) => x.map(q).join(",")).join("\r\n");
           const a = document.createElement("a");
           a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
           a.download = `상품명중복_${(r.file || "").replace(/\.[^.]+$/, "")}.csv`;
@@ -901,7 +933,7 @@ const App = {
           setTimeout(() => this.taskModal(r.task, {
             title: `${ready ? "상품명 완성 상품 넣기" : "수집 상품 넣기"} → 상세 정리`,
             doneText: (t) => `상세 정리 묶음 #${t.result.batch_id}를 만들었습니다 — 정리 중 ${num(t.result.total)}개`
-              + (t.result.dup ? ` · 상품명 중복이라 안 넣음 ${num(t.result.dup)}개` : "") + (t.result.img_skipped ? ` · 대표 이미지 겹쳐서 버림 ${num(t.result.img_skipped)}개` : "") + this.ruleHitsTxt(t.result),
+              + (t.result.dup ? ` · 상품명 중복이라 안 넣음 ${num(t.result.dup)}개` : "") + (t.result.img_skipped ? ` · 대표 이미지 겹쳐서 버림 ${num(t.result.img_skipped)}개` : "") + this.ruleHitsTxt(t.result) + this.dupWhereTxt(t.result),
             go: (t) => this.goClean(t.result.batch_id), goLabel: "상세 정리 화면으로 가기", autoGo: true,
           }), 60);
         });
