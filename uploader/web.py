@@ -1327,7 +1327,7 @@ def create_app(db=None):
     def listings_price_check():
         """가격 확인 필요: 판매 중인데 네이버 가격(연결 확인 때 읽음)이 업스타 가격(기준 가격 × 스토어 가격 차이 %)과 다른 것."""
         rows = baseprice.price_checks(db, request.args.get("store_id") or None)
-        return jsonify({"total": len(rows), "rows": rows[:2000]})
+        return jsonify({"total": len(rows), "rows": rows[:10000]})
 
     @app.post("/api/listings/price_check/fix")
     def listings_price_fix():
