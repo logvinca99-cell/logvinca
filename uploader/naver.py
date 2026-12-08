@@ -343,7 +343,7 @@ def explain(e):
     low = raw.lower()
     if "자동 작업 멈춤" in raw or "시간당" in raw and "제한 중" in raw:
         return raw
-    if "quota" in low or "429" in raw or "요청량" in raw:
+    if "quota" in low or "요청량" in raw or re.search(r"(?<![\d.,])429(?![\d.,]|\s*시간|\s*일|\s*분|\s*개|\s*건)", raw):   # '429시간 지남' 같은 글은 한도 아님
         why = ("이 스토어 API 애플리케이션의 시간당 요청 한도를 다 씀 — 1시간쯤 뒤 같은 버튼을 다시 "
                "(스토어 카드에 '네이버가 이 앱을 시간당 n회로 제한 중'이 보이면 다시 누르지 말고 안내를 확인)")
     elif "401" in raw or "unauthorized" in low or "invalid_client" in low:
