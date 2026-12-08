@@ -10,7 +10,7 @@ if errorlevel 1 (
   exit /b
 )
 
-python -c "import bcrypt, requests, openpyxl" > nul 2>&1
+python -c "import bcrypt, requests, openpyxl, PIL.ImageTk" > nul 2>&1
 if errorlevel 1 (
   echo 필요한 도구를 설치합니다. 1분 정도 걸립니다...
   python -m pip install -r requirements.txt

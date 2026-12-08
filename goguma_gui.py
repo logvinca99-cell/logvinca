@@ -6,6 +6,7 @@
 
 import os
 import queue
+import re
 import threading
 import time
 import tkinter as tk
@@ -14,6 +15,8 @@ from tkinter import filedialog, messagebox, simpledialog, ttk
 
 import goguma as g
 import goguma_excel as ge
+import goguma_images as gi
+from goguma_gui_sourcing import SourcingTabs
 
 FONT = "맑은 고딕"
 COURIERS = {"CJ대한통운": "CJGLS", "우체국택배": "EPOST", "한진택배": "HANJIN", "롯데택배": "HYUNDAI",
@@ -66,7 +69,7 @@ def to_int(v, default=0):
         return default
 
 
-class App:
+class App(SourcingTabs):
     def __init__(self, root):
         self.root = root
         self.q = queue.Queue()
@@ -87,13 +90,17 @@ class App:
         nb.pack(fill="both", expand=True)
         self.nb = nb
         self.tab_new, self.tab_jobs, self.tab_set = ttk.Frame(nb), ttk.Frame(nb), ttk.Frame(nb)
-        self.tab_xl = ttk.Frame(nb)
-        nb.add(self.tab_xl, text="  엑셀 일괄등록 파일 만들기  ")
+        self.tab_xl, self.tab_src, self.tab_img = ttk.Frame(nb), ttk.Frame(nb), ttk.Frame(nb)
+        nb.add(self.tab_src, text="  ① 소싱(1688 검색)  ")
+        nb.add(self.tab_img, text="  ② 이미지 정리  ")
+        nb.add(self.tab_xl, text="  ③ 엑셀 만들기  ")
         nb.add(self.tab_new, text="  새 등록(API)  ")
         nb.add(self.tab_jobs, text="  등록 작업 · 등록한 상품  ")
         nb.add(self.tab_set, text="  설정  ")
         self.build_new()
         self.build_excel()
+        self.build_source(self.tab_src)
+        self.build_images(self.tab_img)
         self.build_jobs()
         self.build_settings()
         self.load_last()
@@ -606,11 +613,26 @@ class App:
         ttk.Button(r, text="찾기", command=self.xl_pick).pack(side="left", padx=4)
         self.xv_info = tk.StringVar()
         ttk.Label(f, textvariable=self.xv_info, foreground="#0969da").pack(anchor="w")
+        self.xv_src = V("src", "rows")
+        ttk.Radiobutton(f, text="양식에 채운 줄들을 그대로 늘리기", value="rows",
+                        variable=self.xv_src, command=self.xl_preview).pack(anchor="w", pady=(6, 0))
+        ttk.Radiobutton(f, text="② 이미지 정리에서 만든 사진으로 줄 만들기 (양식 첫 줄 × 사진 N장)",
+                        value="images", variable=self.xv_src, command=self.xl_preview).pack(anchor="w")
+        r = row(f)
+        self.xv_ledger = V("ledger")
+        ttk.Label(r, text="   SKU 장부").pack(side="left")
+        ttk.Entry(r, textvariable=self.xv_ledger, width=40).pack(side="left", padx=4)
+        ttk.Button(r, text="찾기", command=self.xl_pick_ledger).pack(side="left")
+        r = row(f)
+        self.xv_tag, self.xv_base = V("tag", "옵션###"), V("base")
+        ttk.Label(r, text="   ").pack(side="left")
+        field(r, "상품명 끝 단어 (###=SKU 번호)", self.xv_tag, 12)
+        field(r, "기본 상품명 바꾸기 (비우면 양식 첫 줄 그대로)", self.xv_base, 30)
 
         section(f, "② 상품명")
         r = row(f)
         self.xv_count, self.xv_pre, self.xv_suf = V("count", "10"), V("pre"), V("suf")
-        field(r, "상품 한 줄당 만들 개수", self.xv_count, 8)
+        field(r, "줄(사진) 하나당 만들 개수", self.xv_count, 8)
         field(r, "앞 고정 단어", self.xv_pre, 14)
         field(r, "뒤 고정 단어", self.xv_suf, 14)
         self.xv_keep = tk.BooleanVar(value=last.get("keep_last", True))
@@ -701,8 +723,35 @@ class App:
                          (" …" if len(infos) > 5 else ""))
         self.xl_preview()
 
+    def xl_pick_ledger(self):
+        p = filedialog.askopenfilename(filetypes=[("SKU 장부", "*.csv")])
+        if p:
+            self.xv_ledger.set(p)
+            self.xv_src.set("images")
+            self.xl_preview()
+
+    def xl_source_rows(self):
+        """미리보기에 쓸 상품 줄: 양식 줄 그대로, 또는 양식 첫 줄 × SKU 사진."""
+        if self.xv_src.get() != "images":
+            return self.xl_rows
+        path = self.xv_ledger.get()
+        if not path or not os.path.exists(path):
+            raise ValueError("SKU 장부(SKU_장부.csv)를 고르세요. '② 이미지 정리'를 하면 자동으로 채워집니다.")
+        base = self.xl_rows[0]
+        if self.xv_base.get().strip():
+            base = {**base, "values": dict(base["values"])}
+            base["values"][self.xl_cols[ge._norm(ge.COL_NAME)]] = self.xv_base.get().strip()
+        return ge.rows_from_ledger(self.xl_cols, base, gi.read_ledger(path), self.xv_tag.get().strip())
+
     def xl_preview(self):
         if not self.xl_rows:
+            return False
+        try:
+            src_rows = self.xl_source_rows()
+        except (ValueError, OSError, KeyError) as e:
+            self.xv_head.set(f"미리보기: {e}")
+            self.xl_tv.delete(*self.xl_tv.get_children())
+            self.xl_plan = []
             return False
         mode = self.xv_mode.get()
         pr = None
@@ -713,12 +762,12 @@ class App:
                 return False
         try:
             self.xl_plan = ge.plan(
-                self.xl_cols, self.xl_rows, to_int(self.xv_count.get(), 10), self.xkw.get("1.0", "end"),
+                self.xl_cols, src_rows, to_int(self.xv_count.get(), 10), self.xkw.get("1.0", "end"),
                 self.xv_pre.get(), self.xv_suf.get(),
                 (to_int(self.xv_kmin.get(), 1), to_int(self.xv_kmax.get(), 3)), mode,
                 self.used.keys(mode) if self.xv_used.get() else (),
                 to_int(self.xv_down.get(), 5), to_int(self.xv_up.get(), 10), to_int(self.xv_unit.get(), 100),
-                pr, self.xv_keep.get())
+                pr, self.xv_keep.get() or self.xv_src.get() == "images")
         except ValueError as e:
             messagebox.showwarning("판매가", str(e))
             return False
@@ -728,7 +777,7 @@ class App:
             for it in p["items"]:
                 self.xl_tv.insert("", "end", values=(it["code"], it["name"], f"{it['price']:,}"))
                 total += 1
-        short = [f"{p['info']['code']} {p['short']}개" for p in self.xl_plan if p["short"]]
+        short = [f"{p['src'].get('sku') or p['info']['code']} {p['short']}개" for p in self.xl_plan if p["short"]]
         head = f"미리보기: 상품 {len(self.xl_plan)}줄 → 총 {total}개"
         if short:
             head += f"  (이름이 모자람: {', '.join(short)} → 추가 키워드를 늘리세요)"
@@ -746,6 +795,15 @@ class App:
             messagebox.showwarning("엑셀", "만들 상품이 없습니다.")
             return
         tpl = self.xv_tpl.get()
+        images = self.xv_src.get() == "images"
+        img_root = os.path.dirname(self.xv_ledger.get()) if images else None
+        probs = ge.check(self.xl_cols, self.xl_plan, img_root, count=to_int(self.xv_count.get(), 10))
+        if probs and not messagebox.askyesno(
+                f"점검에서 {len(probs)}건이 나왔습니다", "\n".join(probs[:15]) +
+                ("\n…" if len(probs) > 15 else "") + "\n\n그래도 만들까요?", icon="warning"):
+            return
+        if images:
+            return self.xl_make_batches(tpl, img_root, total)
         out = filedialog.asksaveasfilename(
             defaultextension=".xlsx", filetypes=[("엑셀", "*.xlsx")],
             initialdir=os.path.dirname(tpl),
@@ -779,6 +837,34 @@ class App:
         if hasattr(os, "startfile"):
             os.startfile(os.path.dirname(files[0]))
 
+    def xl_make_batches(self, tpl, img_root, total):
+        """사진 묶음마다 엑셀을 하나씩, 사진 폴더 옆에 만든다."""
+        try:
+            files = ge.write_batches(tpl, self.xl_cols, self.xl_plan, img_root, "일괄등록",
+                                     max(1, to_int(self.xv_per.get(), 500)), fill_code=self.xv_code.get(),
+                                     shuffle_add_images=self.xv_shuf.get())
+        except PermissionError:
+            messagebox.showerror("엑셀", "파일이 엑셀에서 열려 있습니다. 닫고 다시 누르세요.")
+            return
+        except Exception as e:
+            messagebox.showerror("엑셀", str(e))
+            return
+        if self.xv_used.get():
+            for p in self.xl_plan:
+                for it in p["items"]:
+                    self.used.add(it["name"])
+        self.xl_remember()
+        steps = []
+        for f in files:
+            m = re.search(r"묶음(\d+)", os.path.basename(f))
+            folder = f"묶음{m.group(1)}" if m else "묶음1"
+            steps.append(f"· 사진 폴더 [{folder}] 올리기 → {os.path.basename(f)} 올리기")
+        messagebox.showinfo("엑셀 파일을 만들었습니다", "\n".join(
+            [f"상품 {total}개, 엑셀 {len(files)}개를 사진 폴더 옆에 만들었습니다.", "",
+             "스마트스토어센터 → 상품관리 → 상품 일괄등록에서 묶음마다:", *steps]))
+        if hasattr(os, "startfile"):
+            os.startfile(img_root)
+
     def xl_remember(self):
         self.settings.setdefault("last", {})["excel"] = {
             "template": self.xv_tpl.get(), "count": self.xv_count.get(), "pre": self.xv_pre.get(),
@@ -787,7 +873,8 @@ class App:
             "pmode": self.xv_pmode.get(), "down": self.xv_down.get(), "up": self.xv_up.get(),
             "min": self.xv_min.get(), "max": self.xv_max.get(), "avg": self.xv_avg.get(), "unit": self.xv_unit.get(),
             "code": self.xv_code.get(), "shuffle": self.xv_shuf.get(), "used": self.xv_used.get(),
-            "per": self.xv_per.get()}
+            "per": self.xv_per.get(), "src": self.xv_src.get(), "ledger": self.xv_ledger.get(),
+            "tag": self.xv_tag.get(), "base": self.xv_base.get()}
         g.save_settings(self.settings)
 
     # ═════════════════════ 등록 작업 ═════════════════════
@@ -1157,7 +1244,9 @@ class App:
         try:
             while True:
                 kind, data = self.q.get_nowait()
-                if kind == "log":
+                if kind == "call":
+                    data()
+                elif kind == "log":
                     self.log(data)
                 elif kind == "progress":
                     self.show_job_if_running()
@@ -1202,6 +1291,8 @@ class App:
         try:
             self.remember_last()
             self.xl_remember()
+            self.src_remember()
+            self.img_remember()
         except Exception:
             pass
         self.root.destroy()

@@ -67,8 +67,10 @@ def plan(cols, rows, count, keywords="", prefix="", suffix="", picks=(1, 3), mod
     rng = rng or random.Random()
     taken = set(used_keys)
     out = []
-    for row in rows:
-        info = row_info(cols, row)
+    infos = [row_info(cols, r) for r in rows]
+    # 모든 줄 판매가가 같으면(사진으로 만든 줄 등) 가격을 줄마다가 아니라 전체에 고르게 퍼뜨림
+    pooled = bool(price_range) or len({i["price"] for i in infos}) == 1
+    for row, info in zip(rows, infos):
         base, suf = info["name"], suffix
         if keep_last and len(base.split()) > 1:
             *rest, last = base.split()
@@ -80,10 +82,14 @@ def plan(cols, rows, count, keywords="", prefix="", suffix="", picks=(1, 3), mod
         else:
             p = info["price"]
             lo, hi, avg = p * (100 - price_down) / 100, p * (100 + price_up) / 100, p
-        prices = g.generate_prices(len(names), lo, hi, avg or None, unit, rng=rng)
+        prices = [0] * len(names) if pooled else g.generate_prices(len(names), lo, hi, avg or None, unit, rng=rng)
         items = [{"name": n, "price": pr, "code": f"{info['code']}-{i:03d}"}
                  for i, (n, pr) in enumerate(zip(names, prices), 1)]
         out.append({"src": row, "info": info, "items": items, "short": count - len(names)})
+    if pooled:
+        all_items = [it for p in out for it in p["items"]]
+        for it, pr in zip(all_items, g.generate_prices(len(all_items), lo, hi, avg or None, unit, rng=rng)):
+            it["price"] = pr
     return out
 
 
@@ -139,3 +145,76 @@ def write(template_path, cols, planned, out_path, per_file=500, fill_code=True, 
         wb.save(path)
         files.append(path)
     return files
+
+
+# ───────────────────────── 이미지 폴더(SKU 장부)로 줄 만들기 ─────────────────────────
+
+def tag_for(pattern, n):
+    """'옵션###' → 옵션001 (#개수만큼 0을 채운 번호). 비우면 붙이지 않음."""
+    if not pattern:
+        return ""
+    m = re.search(r"#+", pattern)
+    return pattern.replace(m.group(), f"{n:0{len(m.group())}d}", 1) if m else f"{pattern}{n}"
+
+
+def rows_from_ledger(cols, base_row, ledger, tag="옵션###"):
+    """기준 줄 하나 × SKU 사진 N장 → 상품 줄 N개(대표이미지·옵션값·상품코드는 SKU마다).
+
+    기준 줄 상품명 끝의 '옵션001' 같은 단어는 빼고, SKU 번호로 다시 붙인다.
+    """
+    c_name, c_img = cols[_norm(COL_NAME)], cols[_norm(COL_MAIN_IMG)]
+    c_opt, c_code = cols.get(_norm(COL_OPTVAL)), cols.get(_norm(COL_CODE))
+    words = str(base_row["values"].get(c_name) or "").split()
+    if tag and words and re.fullmatch(re.sub(r"#+", r"\\d+", re.escape(tag).replace(r"\#", "#")), words[-1]):
+        words = words[:-1]
+    out = []
+    for sku in ledger:
+        vals = dict(base_row["values"])
+        vals[c_name] = " ".join(x for x in (" ".join(words), tag_for(tag, int(sku["번호"]))) if x)
+        vals[c_img] = sku["파일명"]
+        if c_opt and c_opt in vals:
+            vals[c_opt] = sku["SKU"]  # 양식에 옵션값을 쓰는 경우에만
+        if c_code:
+            vals[c_code] = sku["SKU"]
+        out.append({"row": base_row["row"], "values": vals, "batch": int(sku.get("묶음") or 1),
+                    "sku": sku["SKU"]})
+    return out
+
+
+def write_batches(template_path, cols, planned, out_dir, stem="일괄등록", per_file=500, **kw):
+    """이미지 묶음마다 엑셀을 따로 만든다(묶음1 사진 ↔ 일괄등록_묶음1.xlsx). 만든 파일 목록."""
+    groups = {}
+    for p in planned:
+        groups.setdefault(p["src"].get("batch", 1), []).append(p)
+    os.makedirs(out_dir, exist_ok=True)
+    files = []
+    for b in sorted(groups):
+        name = f"{stem}_묶음{b}.xlsx" if len(groups) > 1 or b != 1 else f"{stem}.xlsx"
+        files += write(template_path, cols, groups[b], os.path.join(out_dir, name), per_file, **kw)
+    return files
+
+
+def check(cols, planned, image_root=None, count=None):
+    """엑셀 만들기 전 점검. 문제 목록(문자열)을 돌려준다. 빈 목록이면 통과."""
+    probs = []
+    seen = {}
+    for p in planned:
+        tag = p["src"].get("sku") or p["info"]["code"]
+        if count and p["short"]:
+            probs.append(f"{tag}: 상품명을 {p['short']}개 덜 만들었습니다(추가 키워드를 늘리세요).")
+        img = p["src"]["values"].get(cols[_norm(COL_MAIN_IMG)])
+        if not img:
+            probs.append(f"{tag}: 대표이미지 칸이 비어 있습니다.")
+        elif image_root:
+            folder = os.path.join(image_root, f"묶음{p['src'].get('batch', 1)}")
+            if not os.path.exists(os.path.join(folder, str(img))):
+                probs.append(f"{tag}: 사진 {img} 이(가) {os.path.basename(folder)} 폴더에 없습니다.")
+        for it in p["items"]:
+            if len(it["name"]) > g.NAME_MAX:
+                probs.append(f"{it['code']}: 상품명이 {len(it['name'])}자입니다(최대 {g.NAME_MAX}자).")
+            if it["price"] <= 0:
+                probs.append(f"{it['code']}: 판매가가 0원입니다.")
+            if it["name"] in seen:
+                probs.append(f"{it['code']}: 상품명이 {seen[it['name']]}와 같습니다.")
+            seen.setdefault(it["name"], it["code"])
+    return probs
