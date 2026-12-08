@@ -230,7 +230,7 @@ App.page("stores", {
         : s.cnt?.old_check ? '<span class="chk warn" title="예전 방식으로 센 수라 판매중지 등이 판매 중에 섞였을 수 있음">⚠ 예전 연결 확인 — 다시 눌러 주세요</span>'
         : s.naver_count_at ? `<span class="chk ok" title="마지막 연결 확인 (네이버 상품 수를 센 때)">${when(s.naver_count_at)} 연결 확인</span>` : '<span class="chk warn" title="연결 확인을 누르면 네이버 상품 수를 세서 자리를 맞춥니다">⚠ 연결 확인 전</span>'}
         ${s.n_fail ? `<a class="failchip" href="#listings?store_id=${s.id}&status=fail" title="이 스토어 실패한 복사본 보기">실패 ${num(s.n_fail)} ›</a>` : ""}</div>
-      <div class="sc-line"><span class="meta">판매 이력 <b>${num(s.n_sold)}</b> · 잠금 <b>${num(s.n_locked)}</b> · 내림 <b>${num(s.n_deleted)}</b></span>
+      <div class="sc-line"><span class="meta"><span class="nw">판매 이력 <b>${num(s.n_sold)}</b></span> · <span class="nw">잠금 <b>${num(s.n_locked)}</b></span> · <span class="nw">내림 <b>${num(s.n_deleted)}</b></span></span>
         <button type="button" class="lk sc-api ${qu ? "quota" : ""}" data-act="apiuse" data-id="${s.id}" title="네이버 API 이번 시간대 요청 수 — 누르면 시간대별${qu ? ` · 한도 걸림, ${hhmm(s.quota_until)} 이후${s.nvq?.limited ? " (자동으로 다시 안 함)" : " 자동으로 이어서"}` : ""}">${qu ? "API 한도 걸림" : `API ${num(s.api?.total || 0)}번`} ›</button></div>
       ${this.nvHtml(s)}
       <section class="sc-memo"><div class="t"><span class="lbl">메모</span><span class="st" data-memo-st="${s.id}">${s.memo_at ? `${when(s.memo_at)} 저장됨` : ""}</span>
@@ -341,7 +341,7 @@ App.page("stores", {
     const lines = [], off = [];
     let first = true;
     const add = (k, label, n, tip) => {
-      if (on.has(k)) { lines.push(row(first ? "" : "+", label, n, "", tip)); first = false; } else off.push(`${label} <b>${num(n)}</b>`);
+      if (on.has(k)) { lines.push(row(first ? "" : "+", label, n, "", tip)); first = false; } else off.push(`<span class="nw">${label} <b>${num(n)}</b></span>`);
     };
     const saleTip = s.naver_count_at ? `연결 확인 때 네이버 판매 중 ${num(c.base_sale)}${c.delta ? ` ${c.delta > 0 ? "+" : "−"} 그 뒤 업스타가 ${c.delta > 0 ? "올린" : "지운"} ${num(Math.abs(c.delta))}` : ""} (판매중지·품절·판매금지 등은 안 들어감)`
       : "아직 연결 확인 전 — 업스타가 올린 수(맞춤 상품 포함)";
@@ -359,10 +359,10 @@ App.page("stores", {
     lines.push(row("=", `${sw("cb-now")}지금 쓰는 자리 (네이버)`, s.on_naver, "tot", "연결 확인 때 센 상태별 수 + 그 뒤 올린 수 − 지운 수"));
     lines.push(row("+", `${sw("cb-pend")}<a href="#listings?store_id=${s.id}&wait=new" title="이 스토어의 새로 등록 대기 복사본 보기">올릴 예정 (업스타 대기)</a>`, s.n_pending, "", "업스타에서 새로 올릴 대기 (아직 네이버에 없음) — 눌러서 어떤 상품인지 보기"));
     lines.push(row("=", "업스타 포함 사용 자리", s.used, "tot big"));
-    if (!on.has("SUSPENSION")) off.unshift(`판매중지 <b>${num(c.susp)}</b>`); else lines.splice(lines.length - 3, 0, row("+", "판매중지", c.susp));
+    if (!on.has("SUSPENSION")) off.unshift(`<span class="nw">판매중지 <b>${num(c.susp)}</b></span>`); else lines.splice(lines.length - 3, 0, row("+", "판매중지", c.susp));
     const ORDER = ["PROHIBITION", "UNADMISSION", "REJECTION", "CLOSE", "DELETE"];
     const others = Object.entries(c.others || {}).sort(([a], [b]) => ((ORDER.indexOf(a) + 1) || 99) - ((ORDER.indexOf(b) + 1) || 99));
-    for (const [k, v] of others) if (v > 0) off.push(`${esc(nvKo(k))} <b>${num(v)}</b>`);   // 판매금지·승인대기·판매종료 … 진짜 이름
+    for (const [k, v] of others) if (v > 0) off.push(`<span class="nw">${esc(nvKo(k))} <b>${num(v)}</b></span>`);   // 판매금지·승인대기·판매종료 … 진짜 이름
     const offTxt = off.join(" · ").replace(/<[^>]+>/g, "");
     const st = capState(s), left = s.capacity - s.used;
     const sign = (n) => (n < 0 ? `−${num(-n)}` : num(n));
@@ -370,9 +370,9 @@ App.page("stores", {
     const sub = !s.cap_set
       ? `<div class="l1">남은 자리 <b class="none">—</b></div><div class="l2">한도를 정하면 남은 자리를 계산해 드려요</div>`
       : over
-      ? `<div class="l1"><span class="full">한도보다 ${num(-left)}개 많음 · 새로 올리기 불가</span></div><div class="l2">지금 상품은 그대로 유지 (내리지 않아도 됨)</div>`
+      ? `<div class="l1"><span class="full fit" title="한도보다 ${num(-left)}개 많음 · 새로 올리기 불가">한도보다 ${num(-left)}개 많음 · 새로 올리기 불가</span></div><div class="l2">지금 상품은 그대로 유지 (내리지 않아도 됨)</div>`
       : `<div class="l1">${near ? '<span class="warnb">⚠ 거의 참</span>' : ""}남은 자리 <b>${sign(left)}</b>${near ? "" : capBadge(s)}</div>
-         <div class="l2">= 한도 ${num(s.capacity)} − 사용 ${num(s.used)} (올릴 예정 포함)</div>`;
+         <div class="l2 fit">= 한도 ${num(s.capacity)} − 사용 ${num(s.used)} (올릴 예정 포함)</div>`;
     return `<section class="cap lv-${st.k}" style="${capVars(s.capacity)}">
       <div class="top2"><button type="button" class="capsel ${s.cap_set ? "" : "set"}" data-act="cap" data-id="${s.id}" aria-haspopup="listbox" title="상품 한도 고르기">
           <span class="k">상품 한도</span><span class="v">${s.cap_set ? num(s.capacity) : "＋ 정하기"}<svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></span></button>

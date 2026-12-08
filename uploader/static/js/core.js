@@ -172,6 +172,31 @@ function ymdToday() {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
+/* 칸 안 큰 숫자 맞추기: 상품이 수십만 개라 숫자가 7~8자리여도 칸에서 잘리거나 두 줄로 끊기지 않게,
+   칸보다 넓으면 그 숫자 글자만 작게 (자르지·줄이지 않고 숫자는 그대로 다 보임). 그리기·창 크기가 바뀔 때마다 다시 맞춤.
+   대상은 한 줄(white-space: nowrap)·칸 너비 안(min-width: 0)인 블록 요소 — 아래 선택자 또는 class="fit" */
+const FIT_SEL = ".fit, .tile .t-num, .it-all .v, .it-tile .num, .cap .hd3 .n b, .capsel .v";
+function fitNums(root = document) {
+  for (const el of root.querySelectorAll(FIT_SEL)) {
+    if (el.style.fontSize) el.style.fontSize = "";
+    const have = el.clientWidth;
+    if (!have) continue;
+    if (el.scrollWidth <= have + 0.5) continue;
+    let fs = parseFloat(getComputedStyle(el).fontSize) || 16;
+    for (let i = 0; i < 4 && fs > 10; i++) {   // 안쪽 여백·글꼴 차이로 한 번에 안 맞으면 몇 번 더
+      fs = Math.max(10, Math.floor(fs * (el.clientWidth / el.scrollWidth) * 10) / 10 - 0.2);
+      el.style.fontSize = fs + "px";
+      if (el.scrollWidth <= el.clientWidth + 0.5) break;
+    }
+  }
+}
+(() => {
+  let q = 0;
+  const go = () => { if (!q) q = requestAnimationFrame(() => { q = 0; fitNums(); }); };
+  new MutationObserver(go).observe(document.documentElement, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["hidden", "open"] });
+  addEventListener("resize", go);
+  document.fonts?.ready?.then(go);
+})();
 /* 원본 출처 태그 칩 (날짜 모양은 회색) */
 function srcTagChips(tags, rm = false) {
   return (tags || []).map((t) => `<span class="stag ${/^\d{4}-\d{2}-\d{2}$/.test(t) ? "date" : ""}" title="출처 태그">${esc(t)}${rm ? `<button type="button" class="stag-x" data-rm-tag="${esc(t)}" title="이 태그 빼기">✕</button>` : ""}</span>`).join("");
@@ -261,7 +286,7 @@ function priceCell(x, srcPrice) {
   const fin = x.final ?? x.price;
   const diff = srcPrice ? ((fin - srcPrice) / srcPrice) * 100 : 0;
   return `<td class="num"><b>${num(fin)}원</b><div class="p-sub r">${diff ? (diff > 0 ? "+" : "") + diff.toFixed(1) + "%" : "기준 가격 그대로"}</div>
-    ${x.off ? `<div class="p-sub r nowrap" title="네이버 판매가 ${num(x.shown)}원 · 즉시할인 ${num(x.off)}원 → 손님 가격 ${num(fin)}원">판매가 ${num(x.shown)} · ${x.disc_pct}%</div>`
+    ${x.off ? `<div class="p-sub r pp" title="네이버 판매가 ${num(x.shown)}원 · 즉시할인 ${num(x.off)}원 → 손님 가격 ${num(fin)}원"><span>판매가</span><span class="nowrap">${num(x.shown)}</span><span class="nowrap">· ${x.disc_pct}%</span></div>`
       : x.old_rule ? `<div class="p-sub r" title="예전 규칙으로 올라간 상품이라 네이버 판매가·할인은 판매자센터에서 확인하세요. 최신화·다시 올리기를 하면 지금 기준으로 올라갑니다">예전 규칙</div>` : ""}</td>`;
 }
 const ORIGIN = { original: "타스토어 원본 상품명", ready: "완성 상품명", adopt: "완성 상품명", ctx: "ai상품명", ai: "ai상품명", shuffle: "셔플 상품명",
@@ -406,7 +431,7 @@ const App = {
       const isClosed = !q && closed.has(biz);
       const runIn = shown.some((s) => runSt[s.id]);
       return `<div class="ns-biz ${isClosed ? "closed" : ""}"><button type="button" class="ns-biz-head" data-biz="${esc(biz)}" aria-expanded="${!isClosed}">
-          <span class="ns-caret">▸</span><span class="ns-biz-name">${esc(biz)}</span>${runIn ? '<i class="ns-dot"></i>' : ""}<span class="ns-cnt">${shown.length}</span></button>
+          <span class="ns-caret">▸</span><span class="ns-biz-name" title="${esc(biz)}">${esc(biz)}</span>${runIn ? '<i class="ns-dot"></i>' : ""}<span class="ns-cnt">${shown.length}</span></button>
         ${isClosed ? "" : `<div class="ns-list">${shown.map(row).join("")}</div>`}</div>`;
     }).join("");
     // 찾기 칸은 한 번만 만들고 다시 그리지 않는다 (다시 그리면 한글 조합이 끊겨 자음·모음이 따로 쳐짐)
@@ -1000,7 +1025,7 @@ const App = {
       .sort((a, b) => (b.id === this._navSid) - (a.id === this._navSid));
     const html = `<div class="sr-top"><span class="spin"></span><b>${r.paused ? "일시정지" : `처리 중 ${num(live.length)}곳`}</b>
       <span class="muted small">남은 ${r.eta != null ? dur(r.eta) : "재는 중"}</span></div>
-      <div class="sr-chips">${live.map((s) => `<a class="sr-chip ${s.id === this._navSid ? "cur" : ""}" href="#listings?store_id=${s.id}" title="${esc(s.name)}: ${esc(s.status)}\n${esc(opText(s))}">${esc(s.name)} <span class="sr-op">${esc(opShort(s))}</span> <b>${num(s.done)}/${num(s.total)}</b>${s.paused ? " ⏸" : ""}</a>`).join("")}</div>`;
+      <div class="sr-chips">${live.map((s) => `<a class="sr-chip ${s.id === this._navSid ? "cur" : ""}" href="#listings?store_id=${s.id}" title="${esc(s.name)}: ${esc(s.status)}\n${esc(opText(s))}"><span class="sr-nm">${esc(s.name)}</span> <span class="sr-op">${esc(opShort(s))}</span> <b>${num(s.done)}/${num(s.total)}</b>${s.paused ? " ⏸" : ""}</a>`).join("")}</div>`;
     if (el._html !== html) { el._html = html; el.innerHTML = html; }
   },
 

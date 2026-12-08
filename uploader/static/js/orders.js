@@ -131,8 +131,8 @@ App.page("orders", {
         · 판매 이력이 있는 복사본은 최신화·내리기에서 빠집니다.</div>`;
 
     $("#o-rows").innerHTML = res.rows.length ? res.rows.map((o) => `<tr data-lid="${o.listing_id || ""}"${o.ignored ? ' style="opacity:.55"' : ""}>
-      <td>${o.ordered_at ? ymd(o.ordered_at) : "-"}<div class="p-sub">${o.source === "naver" ? "네이버" : "파일"}</div></td>
-      <td>${o.store_name ? `<b class="code">${esc(o.store_code)}</b> ${esc(o.store_name)}` : '<span class="muted">-</span>'}</td>
+      <td class="nowrap">${o.ordered_at ? ymd(o.ordered_at) : "-"}<div class="p-sub">${o.source === "naver" ? "네이버" : "파일"}</div></td>
+      <td>${o.store_name ? `<b class="code">${esc(o.store_code)}</b> <span class="stnm" title="${esc(o.store_name)}">${esc(o.store_name)}</span>` : '<span class="muted">-</span>'}</td>
       <td><div class="p-name">${esc(o.product_name || o.listing_name || "")}</div>
         <div class="p-sub">${esc(o.order_key.replace(/^file:/, ""))}${o.seller_code ? ` · ${esc(o.seller_code)}` : ""}</div></td>
       <td class="num">${num(o.quantity)}</td>
@@ -144,7 +144,7 @@ App.page("orders", {
 
     const max = Math.max(1, ...res.by_store.map((x) => x.orders));
     $("#o-by-store").innerHTML = res.by_store.length ? `<tr><th>스토어</th><th class="r">주문</th><th class="r">수량</th></tr>` +
-      res.by_store.map((x) => `<tr><td>${x.id ? `<b class="code">${esc(x.code)}</b> ${esc(x.name)}` : "알 수 없음"}
+      res.by_store.map((x) => `<tr><td>${x.id ? `<b class="code">${esc(x.code)}</b> <span class="stnm" title="${esc(x.name)}">${esc(x.name)}</span>` : "알 수 없음"}
         <div class="usage thin-usage"><div style="width:${(x.orders / max) * 100}%"></div></div></td>
         <td class="r">${num(x.orders)}</td><td class="r">${num(x.quantity)}</td></tr>`).join("")
       : `<tr><td class="muted">없음</td></tr>`;

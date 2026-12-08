@@ -71,8 +71,8 @@ App.page("listings", {
     const store = App.stores.find((s) => s.id === +params.store_id);
     el.innerHTML = `<div class="page">
       <header class="page-head">
-        <div class="store-head"><div class="sh-title"><div class="muted small">복사본${store?.business_name ? ` · ${esc(store.business_name)}` : ""}</div>
-            <h1>${esc(store?.name || "스토어 없음")}</h1><div class="small" id="l-api"></div></div>
+        <div class="store-head"><div class="sh-title"><div class="muted small" title="${esc(store?.business_name || "")}">복사본${store?.business_name ? ` · ${esc(store.business_name)}` : ""}</div>
+            <h1 title="${esc(store?.name || "")}">${esc(store?.name || "스토어 없음")}</h1><div class="small" id="l-api"></div></div>
           ${store ? `<a class="btn ghost sm" href="#stores?store_id=${store.id}" title="이 스토어의 키·템플릿·연결 확인·메모 (스토어 화면)">스토어 설정 ↗</a>${storeLinks(store)}` : ""}</div>
         <div class="head-actions">
           <button class="btn primary" id="l-eye" title="썸네일만 그리드로 보며 이상한 상품을 골라 지우기">눈검수</button>
@@ -1179,7 +1179,7 @@ App.page("listings", {
     el.hidden = !sid;
     if (!others.length) { el.innerHTML = '<span class="muted small">다른 스토어: 처리 중인 곳 없음</span>'; return; }
     el.innerHTML = `<span class="muted small">다른 스토어:</span> ${others.map((s) => `<button type="button" class="ro-chip" data-goto="${s.id}" title="${esc(s.name)} 화면으로">
-        ${esc(s.name)} <b>${num(s.done)}/${num(s.total)}</b>${s.paused ? " · 일시정지" : s.status !== "처리 중" ? ` · ${esc(s.status)}` : ""}${s.held ? ` · 한도 대기 ${num(s.held)}` : ""}</button>`).join("")}
+        <span class="ro-nm">${esc(s.name)}</span> <b>${num(s.done)}/${num(s.total)}</b>${s.paused ? " · 일시정지" : s.status !== "처리 중" ? ` · ${esc(s.status)}` : ""}${s.held ? ` · <span class="nw">한도 대기 ${num(s.held)}</span>` : ""}</button>`).join("")}
       <span class="ro-all"><button type="button" class="link-btn small" data-all="${r.paused ? "resume" : "pause"}">${r.paused ? "모든 스토어 계속" : "모든 스토어 일시정지"}</button>
       <button type="button" class="link-btn small c-err" data-all="stop">모든 스토어 중단</button></span>`;
     $$("[data-goto]", el).forEach((b) => b.addEventListener("click", () => App.go(`#listings?store_id=${b.dataset.goto}`)));
