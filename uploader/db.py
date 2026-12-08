@@ -486,6 +486,8 @@ class DB:
                    ("tpl_ship_addr", "INTEGER"), ("tpl_return_addr", "INTEGER"),
                    # 상세 옵션표 모양(convert.OPTION_STYLES)·강조색 — 비우면 설정 공통값
                    ("tpl_opt_style", "TEXT NOT NULL DEFAULT ''"), ("tpl_opt_color", "TEXT NOT NULL DEFAULT ''"),
+                   # 스토어 꾸미기 (decor.py, JSON): 썸네일 테두리·글자 워터마크, 상단·하단 글 그림, 상세 중간 워터마크 — 모두 기본 꺼짐
+                   ("tpl_deco", "TEXT NOT NULL DEFAULT ''"),
                    # 사업자 묶음과 순서 (사업자 하나에 스토어 최대 3개)
                    ("business_id", "INTEGER"), ("sort", "INTEGER NOT NULL DEFAULT 0"),
                    # 연결 확인 때 받은 전시중지(고구마)를 뺀 수·전시중지 수, 고구마 수를 직접 넣으면 그 값

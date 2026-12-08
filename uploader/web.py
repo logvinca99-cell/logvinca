@@ -12,6 +12,7 @@ import uuid
 from flask import Flask, Response, jsonify, request, send_from_directory
 
 from . import custom
+from . import decor, imgfix   # 스토어 꾸미기 (썸네일 테두리·글자 워터마크·상하단 글·상세 중간 워터마크)
 from . import VERSION, activity, adopt, dups, baseprice, bulkedit, rename, srcedit, chem, chrome, clean, eye, excel, nvgone, nvstate, srctags, ctxkw, templates, trash, config, convert, engine, inventory, lexicon, naver, optimage, orders, videocheck, watermark
 from .db import CAP_LEVELS, CAP_STATE_KEYS, DB
 from .tasks import Tasks
@@ -2947,6 +2948,19 @@ def create_app(db=None):
         repriced = old.get("tpl_price_pct") != price_pct
         db.x("""UPDATE stores SET wm_text=? WHERE id=?""",
              (str((b.get("wm_text") if "wm_text" in b else old.get("wm_text")) or "").strip(), sid))
+        if "deco" in b:   # 스토어 꾸미기 (썸네일 테두리·글자 워터마크·상단·하단 글·상세 중간 워터마크) — '정품' 같은 말은 막음
+            try:
+                deco = decor.check(decor.normalize(b.get("deco") or {}), old.get("name") or "")
+            except ValueError as e:
+                return fail(str(e))
+            deco_s = json.dumps(deco, ensure_ascii=False, sort_keys=True)
+            if deco_s != (old.get("tpl_deco") or ""):
+                db.x("UPDATE stores SET tpl_deco=? WHERE id=?", (deco_s, sid))
+                on = [n for n, k in (("썸네일 테두리", deco["border"]["on"]), ("글자 워터마크", deco["twm"]["on"]),
+                                     ("상단 글", deco["top"]["mode"] == "text"), ("하단 글", deco["bottom"]["mode"] == "text"),
+                                     ("상세 중간 워터마크", deco["mid"]["on"])) if k]
+                activity.add(db, "스토어", "store_template", "스토어 꾸미기 변경 (" + (" · ".join(on) + " 켬" if on else "모두 끔") + ")",
+                             store=old.get("name") or "")
         if "wm" in b:   # 워터마크 스토어별 값 (빈 값 = 설정 공통값)
             try:
                 wm = _wm_values(b.get("wm") or {})
@@ -3059,7 +3073,10 @@ def create_app(db=None):
             thumbs = convert.thumbnails(row or {})
             if thumbs:
                 try:
-                    data, _ = naver.downloader()(thumbs[0], naver.image_cache())
+                    data, _ = naver.downloader()(thumbs[0], naver.image_cache(config.load()))
+                    from PIL import Image
+                    if min(Image.open(io.BytesIO(data)).size) < 200:   # 아주 작은 그림(시연 회색 그림 등)이면 예시로
+                        data = None
                 except Exception:  # noqa: BLE001
                     data = None
         if not data or data == b"fake":
@@ -3089,6 +3106,92 @@ def create_app(db=None):
             hdr.update({"X-WM-Area": f"{x0},{y0},{sw},{sh}", "X-WM-Size": f"{im.width},{im.height}",
                         "Access-Control-Expose-Headers": "X-WM-Area, X-WM-Size"})
         return Response(out, mimetype="image/jpeg", headers=hdr)
+
+    # ── 스토어 꾸미기 미리보기 (decor.py): 썸네일 테두리·글자 워터마크, 상단·하단 글 그림, 상세 중간 워터마크
+    #    d=고치는 중인 꾸미기 값(JSON, 저장 전) — 없으면 저장된 값. 올릴 때와 같은 함수로 그림.
+
+    def _deco_req(sid):
+        st = db.store(sid)
+        if not st:
+            raise LookupError("스토어를 찾지 못했습니다.")
+        raw = request.args.get("d")
+        d = decor.normalize(raw) if raw else decor.of(st)
+        decor.check(d, st.get("name") or "")
+        return {**st, "tpl_deco": json.dumps(d, ensure_ascii=False)}, d
+
+    def _deco_fail(e):
+        return fail(str(e), 404 if isinstance(e, LookupError) else 400)
+
+    _deco_src_cache = {}
+
+    def _deco_photo(st, role):
+        """미리보기 바탕 사진: 그 스토어 상품의 대표(또는 추가) 이미지, 없거나 작으면 예시 그림."""
+        from PIL import Image
+        r = db.one("SELECT source_id FROM listings WHERE store_id=? AND status!='deleted' ORDER BY origin_no='', id DESC LIMIT 1", (st["id"],))
+        thumbs = convert.thumbnails(db.source_row(r["source_id"]) or {}) if r else []
+        u = (thumbs[1] if role == "extra" and len(thumbs) > 1 else thumbs[0]) if thumbs else ""
+        if u:
+            if u not in _deco_src_cache:
+                try:
+                    data, ct = naver.downloader()(u, naver.image_cache(config.load()))
+                    data, _ = imgfix.normalize(data, ct, u)
+                    if min(Image.open(io.BytesIO(data)).size) < 300:
+                        raise ValueError("작음")
+                except Exception:  # noqa: BLE001 - 못 받으면 예시
+                    data = None
+                if len(_deco_src_cache) > 50:
+                    _deco_src_cache.clear()
+                _deco_src_cache[u] = data
+            if _deco_src_cache[u]:
+                return _deco_src_cache[u], True
+        return decor.sample_product(1000), False
+
+    @app.get("/api/stores/<int:sid>/deco/thumb.jpg")
+    def store_deco_thumb(sid):
+        """썸네일 미리보기: role=rep(대표)·extra(추가). 로고 워터마크(설정에서 켰을 때)·테두리·글자 워터마크를 올릴 때처럼."""
+        try:
+            st, _ = _deco_req(sid)
+        except (LookupError, ValueError) as e:
+            return _deco_fail(e)
+        role = "extra" if request.args.get("role") == "extra" else "rep"
+        data, real = _deco_photo(st, role)
+        plan = decor.thumb_plan(config.load(), st, ["rep", "extra"])
+        try:
+            if plan and role in plan[0]:
+                data = plan[1](data, role)
+            from PIL import Image
+            im = Image.open(io.BytesIO(data)).convert("RGB")
+            if max(im.size) > 1000:
+                r = 1000 / max(im.size)
+                im = im.resize((round(im.width * r), round(im.height * r)), Image.LANCZOS)
+            out = decor.jpeg(im)
+        except Exception as e:  # noqa: BLE001
+            return fail(f"미리보기를 그리지 못했습니다: {e}")
+        return Response(out, mimetype="image/jpeg", headers={"Cache-Control": "no-store", "X-Deco-Real": "1" if real else "0",
+                                                              "Access-Control-Expose-Headers": "X-Deco-Real"})
+
+    @app.get("/api/stores/<int:sid>/deco/band.jpg")
+    def store_deco_band(sid):
+        """상단·하단 '글 쓰기' 미리보기 (실제로 올라가는 그림 그대로)."""
+        try:
+            st, d = _deco_req(sid)
+            part = "bottom" if request.args.get("part") == "bottom" else "top"
+            data, (w, h) = decor.render_band(d[part])
+        except (LookupError, ValueError) as e:
+            return _deco_fail(e)
+        return Response(data, mimetype="image/jpeg", headers={"Cache-Control": "no-store", "X-Deco-Size": f"{w}x{h}",
+                                                               "X-Deco-Bytes": str(len(data)),
+                                                               "Access-Control-Expose-Headers": "X-Deco-Size, X-Deco-Bytes"})
+
+    @app.get("/api/stores/<int:sid>/deco/mid.jpg")
+    def store_deco_mid(sid):
+        """상세 중간 워터마크 그림 (템플릿 창 미리보기 · 복사본 상세 미리보기에서도 이 주소)."""
+        try:
+            st, d = _deco_req(sid)
+            data = decor.render_mid(d["mid"], st.get("name") or "")
+        except (LookupError, ValueError) as e:
+            return _deco_fail(e)
+        return Response(data, mimetype="image/jpeg", headers={"Cache-Control": "no-store" if request.args.get("d") else "max-age=600"})
 
     @app.get("/api/orders/list")
     def order_rows():

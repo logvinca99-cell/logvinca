@@ -12,7 +12,7 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 
-from . import activity, apiuse, config, convert, imgfix, naver, nvstate, optimage, orders, templates, videocheck, watermark
+from . import activity, apiuse, config, convert, decor, imgfix, naver, nvstate, optimage, orders, templates, videocheck
 
 IMAGE_DOWNLOAD_THREADS = 16
 DETAIL_SCOPE = 0
@@ -1013,13 +1013,10 @@ class Runner:
             if store["id"] not in tpl:
                 self._stage(lid, label, "스토어 상단·하단 이미지 올리는 중")
                 tpl[store["id"]] = templates.html(self.db, client, store, on_wait)
-            kw["store"] = {**store, "_tpl_top": tpl[store["id"]][0], "_tpl_bottom": tpl[store["id"]][1]}
+            kw["store"] = {**store, "_tpl_top": tpl[store["id"]][0], "_tpl_bottom": tpl[store["id"]][1], "_tpl_mid": tpl[store["id"]][2]}
 
             thumbs = convert.thumbnails(row)[:10]
-            wm = None
-            if watermark.enabled(cfg) and thumbs:
-                marked = set(thumbs if cfg.get("wm_scope") == "all" else thumbs[:1])
-                wm = (marked, lambda data: watermark.apply(data, store, cfg), watermark.signature(cfg, store))
+            wm = decor.thumb_plan(cfg, store, thumbs)   # 로고 워터마크(설정) + 테두리·글자 워터마크(스토어 템플릿)
             url_map, n1, _ = self._images(client, pool, cache, sid, thumbs, True, lid, label, on_wait, wm=wm)
             details = convert.detail_images_to_upload(row, cfg)
             tiny = []
@@ -1204,11 +1201,12 @@ class Runner:
 
     def _images(self, client, pool, cache, scope, srcs, required, lid, label, on_wait, wm=None, tiny=None):
         """(원본→네이버 주소, 새로 올린 수, 못 받은 주소). required면 하나라도 못 받으면 실패.
-        wm=(워터마크 넣을 원본 주소들, 변환 함수, 서명): 그 이미지는 워터마크를 넣어 따로 올리고 따로 기억한다."""
+        wm=(워터마크 넣을 원본 주소들, 변환 함수 fn(data, 주소), 서명 또는 {주소: 서명}) — decor.thumb_plan:
+        그 이미지는 워터마크·테두리를 넣어 따로 올리고 따로 기억한다."""
         if not srcs:
             return {}, 0, []
         marked, fn, sig = wm or (set(), None, "")
-        key = {u: (f"{u}#wm{sig}" if u in marked else u) for u in srcs}
+        key = {u: (f"{u}#wm{sig.get(u, '') if isinstance(sig, dict) else sig}" if u in marked else u) for u in srcs}
         saved = self.db.image_map(scope, list(key.values()))
         url_map = {u: saved[k] for u, k in key.items() if k in saved}
         need = [u for u in srcs if u not in url_map]
@@ -1227,7 +1225,7 @@ class Runner:
                 data, ctype = imgfix.normalize(data, ctype, u)   # WEBP·AVIF·CMYK·너무 큰 그림 → JPG
                 if u in marked and fn:
                     try:
-                        data, ctype = fn(data), "image/jpeg"
+                        data, ctype = fn(data, u), "image/jpeg"
                     except Exception as e:  # noqa: BLE001 - 그림이 아니면(시연 모드 등) 워터마크 없이
                         self._log("warn", f"워터마크 못 넣음 · {e}")
                 got.append((u, data, ctype))
@@ -1366,7 +1364,7 @@ def push_details(db, lids=None, store_id=None, progress=None, should_stop=None):
                 cat_id, _ = convert.find_category(row.get("카테고리"), categories, cfg)
                 if t["store_id"] not in tpl:
                     tpl[t["store_id"]] = templates.html(db, client, store, None)
-                st = {**store, "_tpl_top": tpl[t["store_id"]][0], "_tpl_bottom": tpl[t["store_id"]][1]}
+                st = {**store, "_tpl_top": tpl[t["store_id"]][0], "_tpl_bottom": tpl[t["store_id"]][1], "_tpl_mid": tpl[t["store_id"]][2]}
                 kw = dict(name=t["name"], price=t["price"], importer=convert.importer_for(store, cfg),
                           as_phone=store.get("as_phone") or cfg.get("as_phone"), seller_code=t["seller_code"] or seller_code(cfg, store, t), store=st)
                 label = (t["name"] or "")[:40]
@@ -1375,10 +1373,7 @@ def push_details(db, lids=None, store_id=None, progress=None, should_stop=None):
                     thumbs = convert.thumbnails(row)[:10]
                     if not thumbs:
                         raise naver.ApiError("원본에 대표 이미지가 없습니다 (사진은 덮어쓰지 않음)")
-                    wm = None
-                    if watermark.enabled(cfg):
-                        marked = set(thumbs if cfg.get("wm_scope") == "all" else thumbs[:1])
-                        wm = (marked, lambda data, _s=store: watermark.apply(data, _s, cfg), watermark.signature(cfg, store))
+                    wm = decor.thumb_plan(cfg, store, thumbs)   # 로고 워터마크 + 테두리·글자 워터마크 (등록과 같게)
                     url_map, n_img, _ = helper._images(client, pool, cache, t["store_id"], thumbs, True, lid, label, None, wm=wm)
                     out["images"] += n_img
                 details = convert.detail_images_to_upload(row, cfg)

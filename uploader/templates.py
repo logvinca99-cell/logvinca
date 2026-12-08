@@ -6,9 +6,10 @@
 
 import os
 import re
+import threading
 import time
 
-from . import config, convert
+from . import config, convert, decor
 
 PARTS = ("top", "bottom")
 _SAFE = re.compile(r"[^0-9A-Za-z._-]+")
@@ -56,29 +57,66 @@ def _key(path):
     return f"tpl:{path}:{int(os.path.getmtime(path))}"
 
 
+def _upload_one(db, client, store, key, make, on_wait):
+    """그린 그림 한 장: 같은 key로 올린 적 있으면 그 주소, 없으면 make()로 그려 올림."""
+    saved = db.image_map(store["id"], [key])
+    if key not in saved:
+        url = client.upload_images([(key, make(), "image/jpeg")], on_wait=on_wait)[0]
+        db.save_images(store["id"], [(key, url)])
+        saved[key] = url
+    return saved[key]
+
+
 def html(db, client, store, on_wait=None):
-    """(상단 HTML, 하단 HTML): 템플릿 이미지를 네이버에 올린 주소로 <img>를 만들고 적어 둔 HTML을 붙인다.
-    한 번 올린 이미지는 스토어별로 기억해 다시 올리지 않는다."""
+    """(상단 HTML, 하단 HTML, 상세 중간 워터마크 주소 또는 ''):
+    템플릿 이미지(또는 '글 쓰기'로 그린 글 그림)를 네이버에 올린 주소로 <img>를 만들고 적어 둔 HTML을 붙인다.
+    한 번 올린 이미지는 스토어별로 기억해 다시 올리지 않는다 (글·설정을 바꾸면 키가 바뀌어 새로 그려 올림)."""
+    with _lock(store["id"]):   # 같은 스토어 상품 여럿을 동시에 올려도 템플릿 그림은 한 번만 올림
+        return _html(db, client, store, on_wait)
+
+
+_locks, _locks_guard = {}, threading.Lock()
+
+
+def _lock(sid):
+    with _locks_guard:
+        return _locks.setdefault(sid, threading.Lock())
+
+
+def _html(db, client, store, on_wait=None):
     out = []
+    deco = decor.of(store)
     for part in PARTS:
         files = images(store["id"], part)
-        keys = {p: _key(p) for _, p in files}
-        saved = db.image_map(store["id"], list(keys.values()))
-        need = [p for p in keys if keys[p] not in saved]
-        for i in range(0, len(need), 10):
-            chunk = need[i:i + 10]
-            items = []
-            for p in chunk:
-                with open(p, "rb") as f:
-                    items.append((p, f.read(), ""))
-            urls = client.upload_images(items, on_wait=on_wait)
-            db.save_images(store["id"], [(keys[p], u) for p, u in zip(chunk, urls)])
-            saved.update({keys[p]: u for p, u in zip(chunk, urls)})
-        imgs = "".join(f'<p style="text-align:center"><img src="{saved[keys[p]]}" style="max-width:100%"></p>'
-                       for _, p in files if keys[p] in saved)
+        mode = decor.part_on(deco, part, bool(files))
+        imgs = ""
+        if mode == "text":
+            p = deco[part]
+            url = _upload_one(db, client, store, f"tplx:{part}:{decor.band_key(p)}", lambda p=p: decor.render_band(p)[0], on_wait)
+            imgs = f'<p style="text-align:center"><img src="{url}" style="max-width:100%"></p>'
+        elif mode == "image":
+            keys = {p: _key(p) for _, p in files}
+            saved = db.image_map(store["id"], list(keys.values()))
+            need = [p for p in keys if keys[p] not in saved]
+            for i in range(0, len(need), 10):
+                chunk = need[i:i + 10]
+                items = []
+                for p in chunk:
+                    with open(p, "rb") as f:
+                        items.append((p, f.read(), ""))
+                urls = client.upload_images(items, on_wait=on_wait)
+                db.save_images(store["id"], [(keys[p], u) for p, u in zip(chunk, urls)])
+                saved.update({keys[p]: u for p, u in zip(chunk, urls)})
+            imgs = "".join(f'<p style="text-align:center"><img src="{saved[keys[p]]}" style="max-width:100%"></p>'
+                           for _, p in files if keys[p] in saved)
         text = store.get(f"tpl_{part}_html") or ""
         out.append(imgs + text if part == "top" else text + imgs)
-    return out[0], out[1]
+    mid = ""
+    if decor.mid_on(store):
+        m = deco["mid"]
+        mid = _upload_one(db, client, store, f"tplmid:{decor.mid_key(store)}",
+                          lambda: decor.render_mid(m, store.get("name") or ""), on_wait)
+    return out[0], out[1], mid
 
 
 def summary(store):
@@ -91,4 +129,5 @@ def summary(store):
             "wm_text": store.get("wm_text") or "",
             "opt_style": convert.option_style(store.get("tpl_opt_style")),
             "opt_color": store.get("tpl_opt_color") or "",
-            "wm": {k: store.get(k) for k in ("wm_pos", "wm_x", "wm_y", "wm_size", "wm_opacity", "wm_margin")}}
+            "wm": {k: store.get(k) for k in ("wm_pos", "wm_x", "wm_y", "wm_size", "wm_opacity", "wm_margin")},
+            "deco": decor.of(store), "accent": decor.accent(store)}

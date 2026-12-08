@@ -605,23 +605,53 @@ App.page("stores", {
         <button type="button" data-del="${esc(f)}" title="지우기">✕</button></figure>`).join("") || '<span class="muted small">이미지 없음</span>'}</div>
       <label class="btn sm"><input type="file" data-up="${part}" accept=".jpg,.jpeg,.png,.gif,.webp" multiple hidden>이미지 추가</label>
       <p class="muted small" style="margin:4px 0 0">권장: <b>가로 1000px</b>, 장당 <b>세로 2000px 이하</b>·<b>300~500KB</b> (사진은 JPG 80~85%, 글자 위주는 PNG). 긴 배너는 여러 장으로 나누면 휴대폰에서 위부터 빨리 뜹니다. 상단+하단 합쳐 1~2MB 안쪽 — 모든 상품 상세에 붙습니다.</p>`;
+    // 스토어 꾸미기 (decor.py): 저장 전 값 — 이미지를 넣거나 지워 창을 다시 그려도 그대로
+    const deco = this._tplDecoKeep || JSON.parse(JSON.stringify(t.deco || {}));
+    this._tplDecoKeep = null;
+    const accent = t.accent || "#03A94D";
+    const tab = this._tplTab || "price";
+    const TABS = [["price", "가격·할인"], ["tb", "상단·하단"], ["opt", "옵션표"], ["border", "썸네일 테두리"], ["wm", "워터마크"], ["mid", "상세 중간 워터마크"], ["addr", "주소·관부가세"]];
+    const seg = (k, opts) => `<div class="seg sm" data-k="${k}" role="group">${opts.map(([v, l]) => `<button type="button" data-v="${v}">${esc(l)}</button>`).join("")}</div>`;
+    const sw = (k, colors, first) => `<div class="opt-sw" data-kc="${k}">${first ? `<button type="button" class="opt-sw-common" data-c="">${esc(first)}</button>` : ""}${colors.map((c) =>
+      `<button type="button" data-c="${c}" title="${c}" style="background:${c}"></button>`).join("")}<label class="opt-sw-pick" title="직접 고르기" data-noconfirm><input type="color" data-k="${k}">직접 고르기</label></div>`;
+    const row = (label, ctl) => `<div class="dc-row"><span class="dc-l">${label}</span><div class="dc-c">${ctl}</div></div>`;
+    const rng = (k, lo, hi, step, unit) => `<div class="dc-rng"><input type="range" data-k="${k}" min="${lo}" max="${hi}" step="${step}"><b data-out="${k}" data-unit="${unit}"></b></div>`;
+    const sw_on = (k, label) => `<label class="dc-on"><input type="checkbox" data-k="${k}"><span>${label}</span></label>`;
+    const TARGET = [["rep", "대표만"], ["all", "대표+추가"], ["extra", "추가만"]];
+    const GUIDE = `<p class="dc-guide">네이버쇼핑 대표이미지 가이드(테두리·워터마크)를 확인하고 쓰세요 — 걱정되면 '추가만'으로</p>`;
+    const thumbView = (k) => `<div class="dthumb" data-thumb="${k}">
+        <div class="dthumb-row"><figure class="dthumb-big"><img class="dp-img" alt="1000px 미리보기"><figcaption>1000×1000 (줄여서 보임)</figcaption></figure>
+          <figure class="dthumb-card"><img class="dp-img" alt="검색 결과 크기 미리보기"><figcaption><span class="dthumb-name">검색 결과에서 이렇게 보여요</span><b>29,900원</b> <span class="muted">· 무료배송</span><small>↑ 검색 결과 크기 (약 180px)</small></figcaption></figure></div>
+        <div class="cl-row"><div class="seg sm" data-role><button type="button" data-v="rep" class="on">대표 이미지</button><button type="button" data-v="extra">추가 이미지</button></div>
+          <button type="button" class="link-btn" data-full>100% 크기로 보기</button></div>
+        <p class="c-err small" data-err></p><p class="muted small" data-note></p></div>`;
+    const partBox = (part) => `<div class="dc-part" data-part="${part}">
+        <div class="dc-part-head"><h3 class="sec-title">${part === "top" ? "상단 <span class=\"muted\">(상세 맨 위)</span>" : "하단 <span class=\"muted\">(상세 맨 아래)</span>"}</h3>
+          ${seg(`${part}.mode`, [["none", "없음"], ["image", "그림 올리기"], ["text", "글 쓰기"]])}</div>
+        <div data-show="${part}:image">${imgs(part)}</div>
+        <div data-show="${part}:text" class="dc-split">
+          <div class="dc-form">
+            <label class="field">제목<input data-k="${part}.title" maxlength="60" placeholder="${part === "top" ? `예) ${esc(s.name)}을 찾아주셔서 감사합니다` : "예) 교환 · 반품 안내"}"></label>
+            <label class="field">본문 <span class="muted">(줄마다 한 줄씩)</span><textarea class="dc-text" data-k="${part}.body" rows="3" maxlength="600" placeholder="${part === "top" ? "예) 오늘 주문하면 내일 출발 (평일 오후 2시 전)" : "예) 받은 날부터 7일 안에 신청해 주세요"}"></textarea></label>
+            ${row("글꼴 크기", seg(`${part}.size`, [["s", "작게"], ["m", "보통"], ["l", "크게"], ["xl", "아주 크게"]]))}
+            ${row("굵기", seg(`${part}.bold`, [["0", "보통"], ["1", "굵게"]]))}
+            ${row("정렬", seg(`${part}.align`, [["left", "왼쪽"], ["center", "가운데"], ["right", "오른쪽"]]))}
+            ${row("배경", seg(`${part}.bg`, [["band", "색 띠"], ["none", "배경 없음"], ["lines", "위아래 선"]]))}
+            ${row(`<span data-bgl="${part}">배경색</span>`, sw(`${part}.bgc`, ["#1E9E50", "#2B6FD6", "#283241", "#F8F4EC", "#B8661C", "#FFFFFF"]))}
+            ${row("글자색", sw(`${part}.fg`, ["#FFFFFF", "#1F2937", "#5B4F45", "#B8661C"]))}
+            ${row("위아래 여백", rng(`${part}.pad`, 16, 120, 2, "px"))}
+          </div>
+          <div class="dc-view"><div class="dc-view-h"><b>미리보기 — 실제로 올라가는 그림</b><span class="muted small" data-size="${part}"></span></div>
+            <img class="dc-band" data-band="${part}" alt="${part === "top" ? "상단" : "하단"} 글 그림 미리보기"><p class="c-err small" data-err="${part}"></p></div>
+        </div>
+        <label class="field">${part === "top" ? "상단 HTML <span class=\"muted\">(그림 아래에 붙음 · 고급, 비워도 됨)</span>" : "하단 HTML <span class=\"muted\">(그림 위에 붙음 · 고급, 비워도 됨)</span>"}<textarea id="t-${part}" rows="2" spellcheck="false">${esc(part === "top" ? t.top_html : t.bottom_html)}</textarea></label>
+      </div>`;
     App.openModal({
       title: `${s.name} · 스토어 템플릿`,
       wide: true,
       body: `<div class="form" id="tpl-box">
-        <p class="muted small" style="margin:0">원본 상품에는 스토어 상단·하단이 없습니다. 이 스토어에 올릴 때 상세페이지 <b>맨 위에 상단</b>, <b>맨 아래에 하단</b>을 붙입니다.
-          이미지는 올린 순서대로 들어가고, 처음 등록할 때 이 스토어 이름으로 네이버에 한 번 올려 두고 다시 씁니다. 비워 둔 칸은 설정의 공통값을 씁니다.</p>
-        <div class="tpl-grid">
-          <div><h3 class="sec-title">상세 상단</h3>${imgs("top")}
-            <label class="field">상단 HTML <span class="muted">(이미지 아래에 붙음, 비워도 됨)</span><textarea id="t-top" rows="4" spellcheck="false">${esc(t.top_html)}</textarea></label></div>
-          <div><h3 class="sec-title">상세 하단</h3>${imgs("bottom")}
-            <label class="field">하단 HTML <span class="muted">(이미지 위에 붙음, 비워도 됨)</span><textarea id="t-bottom" rows="4" spellcheck="false">${esc(t.bottom_html)}</textarea></label></div>
-        </div>
-        <div class="two">
-          <label class="field">관부가세 코드 <span class="muted">(출고지가 해외면 필수 · 공통값: ${esc((CUSTOMS_OPTS.find(([v]) => v === cfg.customs_tax_type) || [, "없음"])[1])})</span>
-            <select id="t-customs">${CUSTOMS_OPTS.map(([v, l]) => `<option value="${v}" ${v === (t.customs || "") ? "selected" : ""}>${esc(v ? l : `설정 공통값 따름`)}</option>`).join("")}</select></label>
-          <label class="field">수입사·A/S 전화 <span class="muted">스토어 '수정'에서 정합니다</span></label>
-        </div>
+        <div class="tabs tpl-tabs" id="tpl-tabs" role="tablist">${TABS.map(([k, l]) => `<button type="button" role="tab" data-tab="${k}">${l}<i class="tpl-dot" hidden></i></button>`).join("")}</div>
+        <section class="tpl-sec" data-sec="price">
         <h3 class="sec-title">가격</h3>
         <p class="muted small" style="margin:0">손님 가격 = 기준 가격 × (1 + 스토어 가격 차이 %), 100원 올림. 스토어 가격 차이 %는 마진이 아니라 이 스토어만 기준 가격에서 더하거나 빼는 값입니다(0이면 기준 가격 = 손님 가격).
           표시 할인율은 <b>손님 가격을 그대로 두고</b> 네이버 판매가를 100원 단위로 정해 그 %에 가깝게 금액으로 겁니다. 칸을 비우면 설정의 기본값입니다.</p>
@@ -632,26 +662,14 @@ App.page("stores", {
             <input id="t-disc" type="number" min="0" max="89" step="1" value="${t.discount_pct ?? ""}" placeholder="기본 ${cfg.display_discount_pct ?? 30}"></label>
         </div>
         <div class="muted small" id="t-price-ex"></div>
-        <h3 class="sec-title">워터마크</h3>
-        <p class="muted small" style="margin:0">${cfg.wm_enabled ? "" : '<b class="c-err">설정에서 워터마크가 꺼져 있습니다</b> — 켜야 올릴 때 들어갑니다. '}비운 값은 설정의 공통(기본)값을 씁니다. 초록 테두리 = 네이버 목록에서 잘려 보이는 정사각형.</p>
-        <div class="wm-edit">
-          <div class="wm-ctrl">
-            <label class="field">워터마크 글자 <span class="muted">(비우면 스토어 이름 · 로고를 올리면 로고)</span><input id="t-wm" value="${esc(t.wm_text || "")}" placeholder="${esc(s.name)}"></label>
-            <div class="field">로고 <span class="muted">(가로 500px 안팎 · 배경 투명 PNG · 100KB 이하)</span>
-              <div class="cl-row"><label class="btn sm"><input type="file" id="wm-file" accept=".png,.jpg,.jpeg,.webp" hidden>로고 올리기</label>
-                <button type="button" class="btn sm ghost" id="wm-del">로고 지우기</button></div></div>
-            <div class="field">위치 <span class="muted" id="wm-pos-l"></span>
-              <div class="wm-grid" id="wm-grid">${["top", "middle", "bottom"].map((v) => ["left", "center", "right"].map((h) =>
-                `<button type="button" data-pos="${v}-${h}" aria-label="${{ top: "위", middle: "가운데", bottom: "아래" }[v]} ${{ left: "왼쪽", center: "가운데", right: "오른쪽" }[h]}" title="${{ top: "위", middle: "가운데", bottom: "아래" }[v]} ${{ left: "왼쪽", center: "가운데", right: "오른쪽" }[h]}"><i></i></button>`).join("")).join("")}</div>
-              <div class="cl-row"><button type="button" class="btn sm" data-pos="custom" id="wm-custom">직접 위치 (미리보기에서 끌기)</button>
-                <button type="button" class="btn sm ghost" data-pos="" id="wm-common">공통값 따름</button></div></div>
-            <label class="field">크기 <span class="muted" id="wm-size-l"></span><input type="range" id="wm-size" min="5" max="60" step="1"></label>
-            <label class="field">투명도 <span class="muted" id="wm-op-l"></span><input type="range" id="wm-op" min="10" max="100" step="1"></label>
-            <label class="field">여백 <span class="muted" id="wm-mg-l"></span><input type="range" id="wm-mg" min="0" max="20" step="0.5"></label>
-            <button type="button" class="link-btn" id="wm-reset" style="align-self:flex-start">크기·투명도·여백 모두 공통값으로</button>
-          </div>
-          <div class="wm-view"><img id="wm-prev" alt="워터마크 미리보기" draggable="false"><span class="muted small" id="wm-note">미리보기 (이 스토어 상품 대표 이미지, 없으면 예시)</span></div>
-        </div>
+        </section>
+        <section class="tpl-sec" data-sec="tb">
+        <p class="muted small" style="margin:0">원본 상품에는 스토어 상단·하단이 없습니다. 이 스토어에 올릴 때 상세페이지 <b>맨 위에 상단</b>, <b>맨 아래에 하단</b>을 붙입니다.
+          <b>그림 올리기</b>: 올린 순서대로 들어가고, 처음 등록할 때 이 스토어 이름으로 네이버에 한 번 올려 두고 다시 씁니다.
+          <b>글 쓰기</b>: 네이버는 상세의 글자 꾸밈(글꼴·색·배경)을 대부분 지우므로 <b>보이는 그대로 그림(860px JPG)으로 만들어</b> 넣습니다. 글을 고치면 다음 등록부터 새 그림으로 올라갑니다.</p>
+        ${partBox("top")}${partBox("bottom")}
+        </section>
+        <section class="tpl-sec" data-sec="opt">
         <h3 class="sec-title">상세 옵션표</h3>
         <p class="muted small" style="margin:0">원본 상세의 옵션표(사진 + 옵션 이름)를 <b>2열 그림</b>으로 만들어 네이버에 올립니다 — 표·CSS를 쓰지 않아 휴대폰에서도 선명하고 늘 2열입니다. 고르지 않으면 설정의 공통값을 씁니다.</p>
         <div class="two">
@@ -667,6 +685,84 @@ App.page("stores", {
           </div>
           <div class="field">미리보기 <span class="muted" id="t-optprev-note">(이 스토어 상품 옵션 — 없으면 예시, 실제로 그려 본 그림)</span><div class="opt-prev opt-prev-img"><img id="t-optprev" alt="옵션표 미리보기"></div></div>
         </div>
+        </section>
+        <section class="tpl-sec" data-sec="border">
+        <p class="muted small" style="margin:0">대표·추가 이미지 <b>안에 직접</b> 테두리를 그려 올립니다 (두께는 1000px 기준). 검색 결과에서 눈에 띄게 하는 용도 — 원본 사진은 그대로입니다.</p>
+        ${GUIDE}
+        <div class="dc-split">
+          <div class="dc-form">
+            ${sw_on("border.on", "썸네일 테두리 강조선 넣기")}
+            ${row("두께", rng("border.t", 2, 24, 1, "px"))}
+            ${row("색", sw("border.color", ["#03A94D", "#1E3A8A", "#D64545", "#222222", "#E8820C", "#2B6FD6", "#C3CAD2", "#C8A24A"], "스토어 색"))}
+            ${row("모양", seg("border.shape", [["solid", "실선"], ["double", "이중선"], ["frame", "액자형"], ["corner", "모서리만 L자"], ["round", "둥근 모서리"]]))}
+            ${row("적용 대상", seg("border.target", TARGET))}
+          </div>
+          <div class="dc-view">${thumbView("border")}</div>
+        </div>
+        </section>
+        <section class="tpl-sec" data-sec="wm">
+        <p class="muted small" style="margin:0">워터마크는 두 가지입니다. <b>로고 워터마크</b> = 모서리에 작은 로고(없으면 이름표), 설정에서 켜고 끔.
+          <b>글자 워터마크</b> = 사진 전체에 아주 연한 글자, 이 스토어만 켜고 끔. 둘 다 켜면 둘 다 들어갑니다.</p>
+        <h3 class="sec-title">로고 워터마크 <span class="muted">— 모서리 작은 표시</span></h3>
+        <p class="muted small" style="margin:0">${cfg.wm_enabled ? "" : '<b class="c-err">설정에서 로고 워터마크가 꺼져 있습니다</b> — 켜야 올릴 때 들어갑니다. '}비운 값은 설정의 공통(기본)값을 씁니다. 초록 테두리 = 네이버 목록에서 잘려 보이는 정사각형.</p>
+        <div class="wm-edit">
+          <div class="wm-ctrl">
+            <label class="field">이름표 글자 <span class="muted">(로고가 없을 때 모서리 이름표 · 비우면 스토어 이름)</span><input id="t-wm" value="${esc(t.wm_text || "")}" placeholder="${esc(s.name)}"></label>
+            <div class="field">로고 <span class="muted">(가로 500px 안팎 · 배경 투명 PNG · 100KB 이하)</span>
+              <div class="cl-row"><label class="btn sm"><input type="file" id="wm-file" accept=".png,.jpg,.jpeg,.webp" hidden>로고 올리기</label>
+                <button type="button" class="btn sm ghost" id="wm-del">로고 지우기</button></div></div>
+            <div class="field">위치 <span class="muted" id="wm-pos-l"></span>
+              <div class="wm-grid" id="wm-grid">${["top", "middle", "bottom"].map((v) => ["left", "center", "right"].map((h) =>
+                `<button type="button" data-pos="${v}-${h}" aria-label="${{ top: "위", middle: "가운데", bottom: "아래" }[v]} ${{ left: "왼쪽", center: "가운데", right: "오른쪽" }[h]}" title="${{ top: "위", middle: "가운데", bottom: "아래" }[v]} ${{ left: "왼쪽", center: "가운데", right: "오른쪽" }[h]}"><i></i></button>`).join("")).join("")}</div>
+              <div class="cl-row"><button type="button" class="btn sm" data-pos="custom" id="wm-custom">직접 위치 (미리보기에서 끌기)</button>
+                <button type="button" class="btn sm ghost" data-pos="" id="wm-common">공통값 따름</button></div></div>
+            <label class="field">크기 <span class="muted" id="wm-size-l"></span><input type="range" id="wm-size" min="5" max="60" step="1"></label>
+            <label class="field">투명도 <span class="muted" id="wm-op-l"></span><input type="range" id="wm-op" min="10" max="100" step="1"></label>
+            <label class="field">여백 <span class="muted" id="wm-mg-l"></span><input type="range" id="wm-mg" min="0" max="20" step="0.5"></label>
+            <button type="button" class="link-btn" id="wm-reset" style="align-self:flex-start">크기·투명도·여백 모두 공통값으로</button>
+          </div>
+          <div class="wm-view"><img id="wm-prev" alt="워터마크 미리보기" draggable="false"><span class="muted small" id="wm-note">미리보기 (이 스토어 상품 대표 이미지, 없으면 예시)</span></div>
+        </div>
+        <h3 class="sec-title">글자 워터마크 <span class="muted">— 사진 전체에 아주 연하게 (이 스토어만)</span></h3>
+        ${GUIDE}
+        <div class="dc-split">
+          <div class="dc-form">
+            ${sw_on("twm.on", "글자 워터마크 넣기")}
+            ${row("형식", seg("twm.style", [["tile", "① 사선 반복"], ["center", "② 가운데 한 줄"], ["band", "③ 가장자리 띠"], ["huge", "④ 큰 글씨 연하게"]]))}
+            <label class="field">글자 <span class="muted">(비우면 스토어 이름 · 'OFFICIAL STORE'는 되지만 '정품'은 넣을 수 없음)</span><input data-k="twm.text" maxlength="40" placeholder="${esc(s.name)}"></label>
+            ${row("진하기", rng("twm.op", 2, 20, 0.5, "%"))}
+            ${row("각도", `${rng("twm.angle", -60, 60, 1, "°")}<span class="cl-row"><button type="button" class="btn sm ghost" data-angle="0">가로</button><button type="button" class="btn sm ghost" data-angle="-30">사선</button></span>`)}
+            ${row("크기", rng("twm.size", 50, 200, 5, "%"))}
+            ${row("글꼴", seg("twm.font", [["bold", "굵은 고딕"], ["regular", "보통 고딕"]]))}
+            ${row("색", sw("twm.color", ["#464646", "#8C8C8C", "#E8E8E8", "#FFFFFF"], "자동"))}
+            ${row("적용 대상", seg("twm.target", TARGET))}
+          </div>
+          <div class="dc-view">${thumbView("twm")}</div>
+        </div>
+        </section>
+        <section class="tpl-sec" data-sec="mid">
+        <p class="muted small" style="margin:0">상세 <b>가운데쯤, 사진과 사진 사이</b>에 아주 연한 스토어 이름 띠(860px 그림 1장)를 끼웁니다 — 상품 사진 위에는 그리지 않습니다.
+          순서: 상단 → (동영상) → 옵션표 → 나머지 상세(이 가운데에 띠) → 하단. 상세를 통째로 가져가도 이 스토어 것임을 알 수 있게.</p>
+        <div class="dc-split">
+          <div class="dc-form">
+            ${sw_on("mid.on", "상세 중간 워터마크 넣기")}
+            <label class="field">글자 <span class="muted">(비우면 스토어 이름 · '정품'은 넣을 수 없음)</span><input data-k="mid.text" maxlength="30" placeholder="${esc(s.name)}"></label>
+            <label class="field">둘째 줄 <span class="muted">(비워도 됨)</span><input data-k="mid.sub" maxlength="40" placeholder="예) OFFICIAL STORE"></label>
+            ${row("진하기", rng("mid.op", 4, 40, 1, "%"))}
+            ${row("모양", seg("mid.shape", [["line", "가로 한 줄"], ["diag", "사선"], ["stamp", "도장형 원"]]))}
+            ${row("높이", rng("mid.h", 100, 400, 10, "px"))}
+          </div>
+          <div class="dc-view"><div class="dc-view-h"><b>미리보기 — 실제로 끼워지는 그림</b><span class="muted small">860 × <span data-out="mid.h" data-unit=""></span> · JPG</span></div>
+            <img class="dc-band dc-mid" id="dc-mid-img" alt="상세 중간 워터마크 미리보기"><p class="c-err small" data-err="mid"></p>
+            <div class="dc-map" aria-hidden="true"><span class="dc-map-top">상단</span><span>상품 사진</span><span>상품 사진</span><span class="dc-map-mid">중간 워터마크</span><span>상품 사진</span><span>상품 사진</span><span class="dc-map-bot">하단</span></div></div>
+        </div>
+        </section>
+        <section class="tpl-sec" data-sec="addr">
+        <div class="two">
+          <label class="field">관부가세 코드 <span class="muted">(출고지가 해외면 필수 · 공통값: ${esc((CUSTOMS_OPTS.find(([v]) => v === cfg.customs_tax_type) || [, "없음"])[1])})</span>
+            <select id="t-customs">${CUSTOMS_OPTS.map(([v, l]) => `<option value="${v}" ${v === (t.customs || "") ? "selected" : ""}>${esc(v ? l : `설정 공통값 따름`)}</option>`).join("")}</select></label>
+          <label class="field">수입사·A/S 전화 <span class="muted">스토어 '수정'에서 정합니다</span></label>
+        </div>
         <h3 class="sec-title">출고지 · 반품지</h3>
         <p class="muted small">판매자센터 주소록에 등록한 주소의 번호입니다. 비우면 판매자센터의 기본 출고지·반품지로 올라갑니다. 해외 출고지는 판매자센터 주소록에 먼저 등록해 두세요.</p>
         <div class="two">
@@ -675,13 +771,18 @@ App.page("stores", {
         </div>
         <button type="button" class="btn sm" id="t-addr-load" style="align-self:flex-start">네이버 주소록 불러오기</button>
         <div id="t-addr" class="addr-list"></div>
-        <p class="muted small">스토어 가격 차이 %를 바꾸면 아직 안 올린 복사본 가격은 저장할 때 바로 다시 계산되고, 판매 중 상품은 다음 최신화 때 새 값으로 올라갑니다. 상단·하단·관부가세·표시 할인율·옵션표는 다음 등록(최신화·다시 올리기 포함)부터.</p>
+        </section>
+        <p class="muted small">스토어 가격 차이 %를 바꾸면 아직 안 올린 복사본 가격은 저장할 때 바로 다시 계산되고, 판매 중 상품은 다음 최신화 때 새 값으로 올라갑니다. 상단·하단·관부가세·표시 할인율·옵션표·썸네일 꾸미기·중간 워터마크는 다음 등록(최신화·다시 올리기·[스스에 업스타 상세·사진 덮어쓰기] 포함)부터 — 그림은 설정을 바꿀 때만 새로 그려 올립니다.</p>
       </div>`,
-      buttons: [{ label: "닫기" }, { label: "저장", primary: true, onClick: async (b) => {
+      buttons: [{ label: "닫기" }, { label: "저장", primary: true, confirm: () => {
+        const on = [deco.border.on && "썸네일 테두리", deco.twm.on && "글자 워터마크", (deco.top.mode === "text") && "상단 글",
+          (deco.bottom.mode === "text") && "하단 글", deco.mid.on && "상세 중간 워터마크"].filter(Boolean);
+        return `${s.name} 템플릿을 저장합니다. 꾸미기: ${on.length ? on.join(" · ") + " 켬" : "모두 꺼짐"} — 다음 등록(최신화·다시 올리기·덮어쓰기 포함)부터 들어갑니다.`;
+      }, onClick: async (b) => {
         try {
           const r = await App.api(`/api/stores/${s.id}/template`, { json: { top_html: $("#t-top", b).value, bottom_html: $("#t-bottom", b).value,
             customs: $("#t-customs", b).value, wm_text: $("#t-wm", b).value, ship_addr: $("#t-ship", b).value, return_addr: $("#t-ret", b).value, price_pct: $("#t-price", b).value, discount_pct: $("#t-disc", b).value,
-            opt_style: $("#t-optstyle", b).value, opt_color: optColor, wm: { ...wm } } });
+            opt_style: $("#t-optstyle", b).value, opt_color: optColor, wm: { ...wm }, deco } });
           App.toast(`${s.name} 템플릿을 저장했습니다` + (r.repriced ? ` · 아직 안 올린 복사본 ${num(r.repriced)}건 가격을 다시 정했습니다` : ""));
         } catch (e) { App.toast(e.message, true); return false; }
       } }],
@@ -820,6 +921,134 @@ App.page("stores", {
     $("#t-optpick").addEventListener("input", (e) => { optColor = e.target.value.toUpperCase(); optDraw(); });
     $("#t-optstyle").addEventListener("change", optDraw);
     optDraw();
+    // ── 탭 (고른 탭은 창을 다시 그려도 그대로)
+    const showTab = (k) => {
+      this._tplTab = k;
+      $$("#tpl-tabs [data-tab]").forEach((x) => { x.classList.toggle("on", x.dataset.tab === k); x.setAttribute("aria-selected", x.dataset.tab === k); });
+      $$("#tpl-box .tpl-sec").forEach((x) => { x.hidden = x.dataset.sec !== k; });
+      decoPrev(true);
+    };
+    $("#tpl-tabs").addEventListener("click", (e) => { const x = e.target.closest("[data-tab]"); if (x) showTab(x.dataset.tab); });
+    // ── 스토어 꾸미기: data-k="묶음.칸" 컨트롤 ↔ deco 값, 고치는 대로 서버에서 실제로 그린 미리보기
+    const getK = (k) => { const [a, b] = k.split("."); return deco[a]?.[b]; };
+    const setK = (k, v) => { const [a, b] = k.split("."); deco[a] = { ...(deco[a] || {}), [b]: v }; };
+    const partMode = (part) => deco[part]?.mode || (t[part].length ? "image" : "none");
+    const fill = () => {
+      $$("#tpl-box [data-k]").forEach((el) => {
+        const k = el.dataset.k, v = getK(k);
+        if (el.classList.contains("seg")) {
+          const cur = k.endsWith(".mode") ? partMode(k.split(".")[0]) : k.endsWith(".bold") ? (v ? "1" : "0") : String(v);
+          $$("button", el).forEach((b) => b.classList.toggle("on", b.dataset.v === cur));
+        } else if (el.type === "checkbox") el.checked = !!v;
+        else if (el.type === "color") el.value = /^#[0-9a-f]{6}$/i.test(v || "") ? v : (k === "border.color" ? accent : "#888888");
+        else if (document.activeElement !== el) el.value = v ?? "";
+      });
+      $$("#tpl-box [data-kc]").forEach((el) => {
+        const v = (getK(el.dataset.kc) || "").toUpperCase();
+        $$("button[data-c]", el).forEach((b) => b.classList.toggle("on", b.dataset.c.toUpperCase() === v));
+      });
+      $$("#tpl-box [data-out]").forEach((el) => { el.textContent = `${getK(el.dataset.out)}${el.dataset.unit}`; });
+      ["top", "bottom"].forEach((part) => {
+        const m = partMode(part);
+        $$(`#tpl-box [data-show^="${part}:"]`).forEach((x) => { x.hidden = x.dataset.show !== `${part}:${m}`; });
+        const bl = $(`[data-bgl="${part}"]`);
+        if (bl) bl.textContent = deco[part].bg === "lines" ? "선 색" : "배경색";
+        $(`[data-kc="${part}.bgc"]`).closest(".dc-row").style.opacity = deco[part].bg === "none" ? ".45" : "";
+      });
+      ["border", "twm", "mid"].forEach((g) => {
+        const on = !!deco[g].on;
+        $$(`#tpl-box [data-k^="${g}."]`).forEach((el) => { if (el.type !== "checkbox") el.closest(".dc-row, .field, .seg")?.classList.toggle("dc-off", !on); });
+      });
+      const dots = { tb: partMode("top") === "text" || partMode("bottom") === "text", border: deco.border.on, wm: deco.twm.on || !!cfg.wm_enabled, mid: deco.mid.on };
+      $$("#tpl-tabs [data-tab]").forEach((x) => { const d = $(".tpl-dot", x); if (d) d.hidden = !dots[x.dataset.tab]; });
+    };
+    const q = () => encodeURIComponent(JSON.stringify(deco));
+    let dTimer = null, dSeq = 0;
+    const load = async (url, img, errEl, after) => {
+      const my = ++dSeq;
+      try {
+        const r = await fetch(url);
+        if (!r.ok) { const e = await r.json().catch(() => ({})); throw new Error(e.error || "미리보기를 그리지 못했습니다"); }
+        const blob = await r.blob();
+        if (my < dSeq - 20) return;
+        const old = img.dataset.url;
+        img.dataset.url = URL.createObjectURL(blob);
+        img.src = img.dataset.url;
+        if (old) URL.revokeObjectURL(old);
+        if (errEl) errEl.textContent = "";
+        after?.(r);
+      } catch (err) { if (errEl) errEl.textContent = err.message; }
+    };
+    const decoPrev = (now) => {
+      clearTimeout(dTimer);
+      dTimer = setTimeout(() => {
+        const cur = this._tplTab || "price";
+        if (cur === "border" || cur === "twm" || cur === "wm") {
+          const box = $(`#tpl-box [data-thumb="${cur === "border" ? "border" : "twm"}"]`);
+          if (!box) return;
+          const role = $("[data-role] .on", box)?.dataset.v || "rep";
+          const url = `/api/stores/${s.id}/deco/thumb.jpg?role=${role}&d=${q()}&_=${Date.now()}`;
+          const [big, small] = $$(".dp-img", box);
+          load(url, big, $("[data-err]", box), (r) => {
+            small.src = big.src;
+            $("[data-note]", box).textContent = r.headers.get("X-Deco-Real") === "1" ? "이 스토어 상품 사진으로 그려 본 그림입니다." : "이 스토어 상품 사진이 없어 예시 그림으로 그렸습니다.";
+          });
+        } else if (cur === "tb") {
+          ["top", "bottom"].forEach((part) => {
+            if (partMode(part) !== "text") return;
+            const img = $(`[data-band="${part}"]`), err = $(`[data-err="${part}"]`);
+            if (!deco[part].title && !deco[part].body) { img.removeAttribute("src"); img.hidden = true; err.textContent = "제목이나 본문을 적으면 그림이 만들어집니다 (비어 있으면 아무것도 안 붙음)."; $(`[data-size="${part}"]`).textContent = ""; return; }
+            img.hidden = false;
+            load(`/api/stores/${s.id}/deco/band.jpg?part=${part}&d=${q()}`, img, err, (r) => {
+              const kb = Math.round(+(r.headers.get("X-Deco-Bytes") || 0) / 1024);
+              $(`[data-size="${part}"]`).textContent = `${(r.headers.get("X-Deco-Size") || "").replace("x", " × ")} · JPG ${kb}KB`;
+            });
+          });
+        } else if (cur === "mid") {
+          load(`/api/stores/${s.id}/deco/mid.jpg?d=${q()}`, $("#dc-mid-img"), $('[data-err="mid"]'));
+        }
+      }, now ? 0 : 250);
+    };
+    const onChange = (el) => {
+      const k = el.dataset.k;
+      if (!k) return;
+      if (el.type === "checkbox") setK(k, el.checked);
+      else if (el.type === "range") setK(k, +el.value);
+      else setK(k, el.type === "color" ? el.value.toUpperCase() : el.value);
+      fill(); decoPrev();
+    };
+    body.addEventListener("input", (e) => { if (e.target.dataset?.k) onChange(e.target); });
+    body.addEventListener("change", (e) => { if (e.target.dataset?.k && e.target.type === "checkbox") onChange(e.target); });
+    body.addEventListener("click", (e) => {
+      const sb = e.target.closest(".seg[data-k] button");
+      if (sb) {
+        const k = sb.closest(".seg").dataset.k;
+        setK(k, k.endsWith(".bold") ? sb.dataset.v === "1" : sb.dataset.v);
+        fill(); decoPrev(); return;
+      }
+      const c = e.target.closest("[data-kc] button[data-c]");
+      if (c) { setK(c.closest("[data-kc]").dataset.kc, c.dataset.c); fill(); decoPrev(); return; }
+      const an = e.target.closest("[data-angle]");
+      if (an) { setK("twm.angle", +an.dataset.angle); fill(); decoPrev(); return; }
+      const rb = e.target.closest("[data-role] button");
+      if (rb) { $$("button", rb.parentNode).forEach((x) => x.classList.toggle("on", x === rb)); decoPrev(true); return; }
+      const full = e.target.closest("[data-full]");
+      if (full) {   // 100% 크기 (실제 1000px 그림 그대로, 스크롤)
+        const src = $(".dp-img", full.closest(".dthumb")).src;
+        if (!src) return;
+        const ov = document.createElement("div");
+        ov.className = "tpl-zoom";
+        ov.innerHTML = `<div class="iz-bar"><b>100% 크기 (실제 올라가는 그림)</b><span class="iz-btns"><button type="button" class="btn sm" data-iz="x">닫기 ✕</button></span></div>
+          <div class="iz-img dc-full"><img src="${src}" alt=""></div>`;
+        const close = () => { ov.remove(); document.removeEventListener("keydown", key, true); };
+        const key = (ev) => { if (ev.key === "Escape") { ev.stopPropagation(); close(); } };
+        ov.addEventListener("click", (ev) => { if (ev.target.closest("[data-iz]") || !ev.target.closest(".iz-img img")) close(); });
+        document.addEventListener("keydown", key, true);
+        document.body.appendChild(ov);
+      }
+    });
+    fill();
+    showTab(tab);
     body.addEventListener("click", async (e) => {
       if (e.target.id === "t-addr-load") {
         e.target.disabled = true; e.target.textContent = "불러오는 중";
@@ -843,6 +1072,7 @@ App.page("stores", {
       const inp = e.target.closest("[data-up]");
       if (!inp) return;
       const keep = this._tplSnap(body);
+      this._tplDecoKeep = deco;
       const advice = [];
       // 여러 장을 한 번에 골라도 파일 이름의 숫자 순서대로 (예: 상단_1, 상단_2, … 상단_10) — 올린 순서 = 상세에 붙는 순서
       const files = [...inp.files].sort((a, b) => a.name.localeCompare(b.name, "ko", { numeric: true, sensitivity: "base" }));
@@ -890,6 +1120,7 @@ App.page("stores", {
       if (!d) return;
       const keep = this._tplSnap(body);
       if (!confirm(`이 이미지를 템플릿에서 지울까요?\n(${d.dataset.del})\n\n지운 이미지는 앞으로 올리는 상품부터 빠집니다.`)) return;
+      this._tplDecoKeep = deco;
       try { await App.api(`/api/stores/${s.id}/template/image/${encodeURIComponent(d.dataset.del)}`, { method: "DELETE" }); }
       catch (err) { return App.toast(err.message, true); }
       await this.template(s);

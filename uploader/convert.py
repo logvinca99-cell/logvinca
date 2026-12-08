@@ -10,7 +10,7 @@ import math
 import os
 import re
 
-from . import config
+from . import config, decor
 
 REF = "상세페이지 참조"
 ORIGIN_CODES = {"중국": "0200037"}
@@ -1085,6 +1085,51 @@ def _reorder_top(html, opts):
     return SPACER.join(head) + (SPACER + rest if _text(rest.replace("&nbsp;", " ")) or re.search(r"<(img|table)\b", rest, re.I) else "")
 
 
+def _mid_src(store):
+    """상세 중간 워터마크 그림 주소: 올릴 때는 엔진이 올린 네이버 주소(store['_tpl_mid']),
+    미리보기에서는 이 PC에서 그린 그림 주소. 꺼져 있으면 ''."""
+    if not store or not store.get("id") or not decor.mid_on(store):
+        return ""
+    return store.get("_tpl_mid") or f"/api/stores/{int(store['id'])}/deco/mid.jpg?v={decor.mid_key(store)}"
+
+
+_TAG_RE = re.compile(r"<!--.*?-->|<(/?)([a-zA-Z][a-zA-Z0-9]*)\b[^>]*?(/?)>", re.S)
+_VOID = {"img", "br", "hr", "input", "meta", "source", "wbr", "link", "col", "area", "embed", "param", "track"}
+_MID_OK = {"div", "section", "article", "center", "main", "body"}   # 이 안에서만 끼움 (p·표·링크·글자 꾸밈 안에는 안 끼움)
+
+
+def insert_middle(html, block):
+    """상세 HTML의 가운데쯤 — 사진과 사진 사이(어떤 사진 위에도 겹치지 않게) — 에 block을 끼운다.
+    사진 앞뒤로 '감싼 태그가 다 닫힌 자리'만 고르고, 그중 앞쪽 사진 수가 전체의 절반에 가장 가까운 곳.
+    사진이 없으면 맨 끝, 한 장이면 그 사진 뒤."""
+    stack, imgs, cands = [], 0, []
+    for m in _TAG_RE.finditer(html):
+        if m.group(2) is None:   # 주석
+            continue
+        close, name, selfc = m.group(1), m.group(2).lower(), m.group(3)
+        if close:
+            if name not in stack:
+                continue
+            while stack and stack.pop() != name:
+                pass
+        elif name not in _VOID and not selfc:
+            stack.append(name)
+            continue
+        elif name == "img":
+            imgs += 1
+        if all(a in _MID_OK for a in stack):
+            cands.append((m.end(), imgs, len(stack)))
+    n = imgs
+    if n >= 2:
+        cands = [c for c in cands if 0 < c[1] < n]
+    else:
+        cands = [c for c in cands if c[1] == n] if n else []
+    if not cands:
+        return html + block
+    pos = min(cands, key=lambda c: (abs(c[1] - n / 2), c[2]))[0]
+    return html[:pos] + block + html[pos:]
+
+
 def detail_html(row, cfg, url_map, top="", bottom="", store=None, opt_urls=None):
     """상세설명 (이미지 주소를 네이버 주소로). top/bottom: 스토어 템플릿 상단·하단 HTML을 앞뒤에 붙인다.
     방문 알림은 지우고, 옵션 사진 묶음은 어떤 경우에도 2열 그림으로 (opt_urls: 엔진이 그려 올린 주소).
@@ -1092,6 +1137,9 @@ def detail_html(row, cfg, url_map, top="", bottom="", store=None, opt_urls=None)
     style, color, _ = option_look(cfg, store)
     opts = []
     html = center_media(_layout(detail_source(row, cfg), style, color, opt_urls, hoist=opts)[0])   # 동영상도 이미지처럼 가운데
+    mid = _mid_src(store)
+    if mid:   # 스토어 템플릿 '상세 중간 워터마크': 옵션표·동영상을 뺀 나머지 상세의 가운데쯤 사진과 사진 사이에 띠 그림 1장
+        html = insert_middle(html, SPACER + decor.mid_block(mid) + SPACER)
     html = _reorder_top(html, opts)
 
     def repl(m):

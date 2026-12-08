@@ -390,8 +390,8 @@ def build(db, cid, client, progress=None):
     up = _Up(db, progress)
     if progress:
         progress(0, None, "스토어 상단·하단 이미지 준비")
-    top, bottom = templates.html(db, client, store)
-    st2 = {**store, "_tpl_top": top, "_tpl_bottom": bottom, "tpl_price_pct": 0,
+    top, bottom, mid = templates.html(db, client, store)
+    st2 = {**store, "_tpl_top": top, "_tpl_bottom": bottom, "_tpl_mid": mid, "tpl_price_pct": 0,
            "tpl_ship_addr": c["ship_addr"] or store.get("tpl_ship_addr"),
            "tpl_return_addr": c["return_addr"] or store.get("tpl_return_addr")}
     from concurrent.futures import ThreadPoolExecutor
@@ -399,10 +399,8 @@ def build(db, cid, client, progress=None):
     notes = []
     with ThreadPoolExecutor(4) as pool:
         thumbs = convert.thumbnails(row)[:10]
-        wm = None
-        if watermark.enabled(cfg) and thumbs:
-            marked = set(thumbs if cfg.get("wm_scope") == "all" else thumbs[:1])
-            wm = (marked, lambda data: watermark.apply(data, store, cfg), watermark.signature(cfg, store))
+        from . import decor
+        wm = decor.thumb_plan(cfg, store, thumbs)   # 로고 워터마크 + 테두리·글자 워터마크
         url_map, _, _ = up._images(client, pool, cache, store["id"], thumbs, True, cid, "", None, wm=wm)
         details = convert.detail_images_to_upload(row, cfg)
         dmap, _, failed = up._images(client, pool, cache, engine.DETAIL_SCOPE, details, False, cid, "", None)
