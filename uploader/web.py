@@ -12,7 +12,7 @@ import uuid
 from flask import Flask, Response, jsonify, request, send_from_directory
 
 from . import custom
-from . import VERSION, activity, adopt, baseprice, bulkedit, rename, srcedit, chem, chrome, clean, eye, excel, nvgone, nvstate, srctags, ctxkw, templates, trash, config, convert, engine, inventory, lexicon, naver, optimage, orders, videocheck, watermark
+from . import VERSION, activity, adopt, dups, baseprice, bulkedit, rename, srcedit, chem, chrome, clean, eye, excel, nvgone, nvstate, srctags, ctxkw, templates, trash, config, convert, engine, inventory, lexicon, naver, optimage, orders, videocheck, watermark
 from .db import CAP_LEVELS, CAP_STATE_KEYS, DB
 from .tasks import Tasks
 
@@ -1986,6 +1986,73 @@ def create_app(db=None):
 
     def _trash_top():
         return db.one("SELECT COALESCE(MAX(id), 0) AS n FROM trash")["n"]
+
+    # ── 중복 골라내기: 대표 썸네일·상품명이 같은 원본 묶음 → 하나만 남기고 정리
+
+    @app.get("/api/dups/summary")
+    def dups_summary():
+        return jsonify(dups.summary(db))
+
+    @app.get("/api/dups/groups")
+    def dups_groups():
+        a = request.args
+        kind = a.get("kind") if a.get("kind") in dups.KINDS else "img"
+        return jsonify(dups.page(db, kind, max(0, int(a.get("page") or 0)), max(1, min(int(a.get("size") or 20), 100)),
+                                 show_hidden=a.get("hidden") == "1"))
+
+    @app.post("/api/dups/preview")
+    def dups_preview():
+        b = body()
+        try:
+            out = dups.plan(db, b.get("kind"), b.get("keys"), b.get("keeps"), bool(b.get("all")))
+        except ValueError as e:
+            return fail(str(e))
+        out.pop("ids")
+        return jsonify(out)
+
+    @app.post("/api/dups/clean")
+    def dups_clean():
+        """고른 묶음에서 남길 것 하나만 두고 나머지 원본 정리 (판매 이력·잠금이 있는 원본은 남김).
+        mode: drop(판매 중 복사본은 네이버에서 내리고 같이 정리, 기본) / skip(판매 중 복사본이 있는 원본은 남김) / keep(네이버 상품은 그대로, 업스타에서만 뺌)"""
+        b = body()
+        mode = b.get("mode") if b.get("mode") in ("drop", "skip", "keep") else "drop"
+        try:
+            p = dups.plan(db, b.get("kind"), b.get("keys"), b.get("keeps"), bool(b.get("all")))
+        except ValueError as e:
+            return fail(str(e))
+        ids = p["ids"]
+        if not ids:
+            return jsonify({"trashed": 0, "dropping": 0, "kept_sold": p["locked"], "skipped_live": 0, "groups": p["groups"]})
+        t0 = _trash_top()
+        out = {"groups": p["groups"], "kept_sold": p["locked"], "dropping": 0, "skipped_live": 0, "started": False}
+        if mode == "drop":
+            r = chem.delete_sources_everywhere(db, ids)
+            drop = r.pop("drop_scheduled")
+            out.update(trashed=r["trashed"], dropping=len(drop), busy=r.get("busy", 0), drop_sources=r.get("drop_sources", 0))
+            try:
+                for i in range(0, len(drop), 20000):   # 아주 많으면 나눠 붙임 (첫 묶음이 실행을 시작, 나머지는 그 실행에 더함)
+                    runner.start({"ids": drop[i:i + 20000], "kinds": ["delete"]})
+                    out["started"] = True
+            except (RuntimeError, naver.ApiError) as e:
+                out["error"] = str(e)
+        else:
+            r = trash.trash_sources(db, ids, keep_naver=mode == "keep")
+            out.update(trashed=r["moved"], skipped_live=r["skipped_live"])
+        out.update(trash_from=t0, trash_to=_trash_top())
+        how = {"drop": "판매 중 복사본은 네이버에서 내리고 같이", "skip": "판매 중인 원본은 남김", "keep": "네이버 상품은 그대로, 업스타에서만"}[mode]
+        activity.add(db, "원본", "dups_clean", f"중복 골라내기 · {dups.LABEL.get(b.get('kind'), '')} 묶음 {p['groups']:,}개 정리 ({how})",
+                     count=out["trashed"], result=f"원본 {out['trashed']:,}개 휴지통" + (f" · 판매 중 {out['dropping']:,}건 내리는 중" if out["dropping"] else "")
+                     + (f" · 판매 중이라 남긴 원본 {out['skipped_live']:,}개" if out["skipped_live"] else "")
+                     + (f" · 판매 이력·잠금이라 남김 {out['kept_sold']:,}개" if out["kept_sold"] else ""))
+        return jsonify(out)
+
+    @app.post("/api/dups/ignore")
+    def dups_ignore():
+        b = body()
+        try:
+            return jsonify(dups.ignore(db, b.get("kind"), str(b.get("key") or ""), b.get("on", True) is not False))
+        except ValueError as e:
+            return fail(str(e))
 
     @app.post("/api/listings/delete")
     def listings_delete():

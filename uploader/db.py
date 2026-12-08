@@ -338,6 +338,8 @@ class DB:
         ctxkw.ensure(self)
         activity.ensure(self)
         trash.ensure(self)
+        from . import dups
+        dups.ensure(self)   # 중복 골라내기: 비교 열쇠 열·색인·'중복 아님' 표
         from . import apiuse
         apiuse.ensure(self)
         # 상품 한도는 다섯 가지 중 하나 — 그 밖의 값(예전에 직접 넣은 수)은 '정하지 않음'(0)으로

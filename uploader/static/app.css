@@ -1645,3 +1645,53 @@ body.srv-noreply .task-box, body.srv-noreply .side-prog{opacity:.55}
 .it-tile .sub { white-space: normal; overflow: visible; text-overflow: clip; }
 .it-tile .sub b { white-space: nowrap; }
 @media (max-width: 700px) { .kv { grid-template-columns: 86px minmax(0, 1fr); gap: 6px 10px; } .drawer-body { padding: 14px; } }
+/* ── 중복 골라내기 */
+.dp-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.dp-tile { text-align: left; cursor: pointer; font: inherit; color: inherit; }
+.dp-tile.static { cursor: default; }
+.dp-tile.static:hover { background: var(--panel); }
+.dp-tabs { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.dp-tabs-sep { flex: 1; }
+.dp-list { display: flex; flex-direction: column; gap: 12px; }
+.dp-group { padding: 0; overflow: hidden; }
+.dp-group.sel { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.dp-gh { display: flex; align-items: center; gap: 8px 10px; flex-wrap: wrap; padding: 9px 14px; background: var(--panel-2); border-bottom: 1px solid var(--line-2); }
+.dp-gsel { display: inline-flex; align-items: center; }
+.dp-gsel input { width: 16px; height: 16px; }
+.dp-no { font-weight: 800; white-space: nowrap; }
+.dp-cnt { white-space: nowrap; font-size: 13px; }
+.ktag.dp-k-img { background: var(--info-soft); color: var(--info); }
+.ktag.dp-k-name { background: var(--warn-soft); color: var(--warn); }
+.dp-what { flex: 1 1 200px; min-width: 0; color: var(--muted); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dp-acts { display: inline-flex; gap: 6px; align-items: center; margin-left: auto; flex-wrap: wrap; justify-content: flex-end; }
+.dp-members { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 10px; padding: 12px 14px; }
+.dp-m { border: 1px solid var(--line); border-radius: 10px; padding: 10px; display: flex; flex-direction: column; gap: 7px; min-width: 0; background: var(--panel); }
+.dp-m.keep { border: 2px solid var(--ok); background: var(--ok-soft); padding: 9px; }
+.dp-m.rm { border-style: dashed; }
+.dp-m.rm .dp-body, .dp-m.rm .dp-imp, .dp-m.rm .dp-copies { opacity: .72; }
+.dp-pick { display: flex; align-items: center; gap: 7px; cursor: pointer; font-size: 13px; }
+.dp-pick input { width: 16px; height: 16px; margin: 0; }
+.dp-state { font-weight: 800; border-radius: 6px; padding: 1px 8px; font-size: 12.5px; white-space: nowrap; }
+.dp-state.keep { background: var(--ok-soft); color: var(--ok); }
+.dp-state.rm { background: var(--err-soft); color: var(--err); }
+.dp-state.prot { background: var(--info-soft); color: var(--info); }
+.dp-body { display: flex; gap: 10px; min-width: 0; }
+.dp-thumb { width: 84px; height: 84px; flex: none; }
+.dp-info { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.dp-name { text-align: left; color: var(--text); font-size: 13.5px; font-weight: 700; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; word-break: break-all; }
+.dp-name:hover { color: var(--info); text-decoration: underline; }
+.dp-info .p-sub { display: flex; flex-wrap: wrap; gap: 2px 8px; }
+.dp-tags { display: flex; flex-wrap: wrap; gap: 4px; }
+.dp-imp { color: var(--text-2); line-height: 1.4; overflow-wrap: anywhere; }
+.dp-copies .cslots { flex-wrap: wrap; }
+.dp-flags { display: flex; flex-wrap: wrap; gap: 4px; }
+.dp-flags:empty { display: none; }
+.flag.dp-live { background: var(--ok-soft); color: var(--ok); }
+.dp-sum { display: grid; gap: 6px; margin: 6px 0; }
+.dp-sum > div { display: flex; align-items: baseline; gap: 10px; padding: 7px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); }
+.dp-sum span { flex: 1; min-width: 0; }
+.dp-sum b { font-size: 16px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dp-sum em { font-style: normal; color: var(--muted); font-size: 12px; white-space: nowrap; }
+@media (max-width: 1000px) { .dp-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 700px) { .dp-members { grid-template-columns: minmax(0, 1fr); padding: 10px; } .dp-acts { margin-left: 0; } }
+.dp-more { margin: -4px 14px 12px; }
