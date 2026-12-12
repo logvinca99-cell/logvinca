@@ -2,7 +2,7 @@
 const { chromium } = require('playwright'); const { execFileSync } = require('child_process');
 const fs = require('fs'); const path = require('path');
 const OUT = path.join(__dirname, 'output'), MAX = 2000;
-const jobs = [{ file: 'top.html', out: 'zenith77_top' }, { file: 'bottom.html', out: 'zenith77_bottom' }];
+const jobs = [{ file: 'top_e.html', out: 'zenith77_E_top' }, { file: 'bottom_e.html', out: 'zenith77_E_bottom' }];
 (async () => { const b = await chromium.launch();
   for (const j of jobs) {
     const p = await b.newPage({ viewport: { width: 1000, height: 400 } });
@@ -17,8 +17,8 @@ const jobs = [{ file: 'top.html', out: 'zenith77_top' }, { file: 'bottom.html', 
     for (let i = 0; i < parts.length; i++) {
       const f = path.join(OUT, parts.length === 1 ? `${j.out}.png` : `${j.out}_${String(i + 1).padStart(2, '0')}.png`);
       await p.screenshot({ path: f, clip: { x: 0, y: parts[i][0], width: 1000, height: parts[i][1] - parts[i][0] } });
-      try { execFileSync('pngquant', ['--quality=80-95', '--force', '--ext', '.png', f]); }
-      catch (x) { execFileSync('python3', ['-c', `from PIL import Image;i=Image.open('${f}').convert('RGB');i.quantize(256,method=2,dither=0).save('${f}',optimize=True)`]); }
+      if (fs.statSync(f).size > 1500000) try { execFileSync('pngquant', ['--quality=80-95', '--force', '--ext', '.png', f]); }
+      catch (x) { execFileSync('python3', ['-c', `from PIL import Image;i=Image.open('${f}').convert('RGB');i.quantize(256,method=2).save('${f}',optimize=True)`]); }
       console.log(path.basename(f), parts[i][1] - parts[i][0] + 'px', Math.round(fs.statSync(f).size / 1024) + 'KB');
     }
     await p.close();
