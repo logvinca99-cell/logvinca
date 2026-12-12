@@ -131,7 +131,7 @@ App.page("dups", {
         : `<span class="dp-state rm">정리할 것</span>`;
     return `<div class="dp-m ${isKeep ? "keep" : prot ? "prot" : "rm"}" data-sid="${m.id}">
       <label class="dp-pick">${this.hidden ? "" : `<input type="radio" name="keep-${esc(g.key)}" value="${m.id}" data-keep="${esc(g.key)}" ${isKeep ? "checked" : ""}>`}${state}</label>
-      <div class="dp-body">${img(m.thumb, "thumb dp-thumb")}
+      <div class="dp-body">${img(m.thumb, "thumb dp-thumb zoomable")}
         <div class="dp-info">
           <button class="link-btn dp-name" data-src="${m.id}" title="${esc(m.name)}">${esc(m.name)}</button>
           <div class="p-sub"><span>원본 #${m.id}</span><span>기준 가격 <b>${num(m.price)}원</b></span><span>옵션 ${num(m.option_count)}</span>

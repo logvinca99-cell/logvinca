@@ -223,7 +223,7 @@ def run(db, run_id, store_id, path, filename, opts, progress=None, should_stop=N
     st["rows"] = len(rows)
     strip0 = image_remover(opts.get("remove_imgs"))
     from . import banner
-    rm = banner.Remover(db)   # 기억한 배너도 (주소 열쇠 + 받아 둔 그림 해시, 내 템플릿 이미지는 안 뺌)
+    rm = banner.Remover(db)   # 기억한 배너도 (주소 열쇠 + 받아 둔 그림 해시)
 
     def strip(html):
         h, n = strip0(html)

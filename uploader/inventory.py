@@ -337,7 +337,7 @@ def import_rows(db, rows, file_name, total_hint=0, progress=None, should_stop=No
                (file_name, now, method, file if file is not None else file_name, store_name or "", via or ""))
     stats = {"total": 0, "added": 0, "invalid": 0, "dup": 0, "dup_rows": [], "img_skipped": 0, "rule_imgs": 0}
     from . import banner
-    rm = banner.Remover(db).track()   # 기억한 배너(다른 스토어 상하단) — 넣을 때 원본 상세에서 뺌(배너마다 셈), 내 템플릿 이미지는 안 뺌
+    rm = banner.Remover(db).track()   # 기억한 배너(다른 스토어 상하단) — 넣을 때 원본 상세에서 뺌(배너마다 셈)
     refs = {}
     touched = []
     batch = []

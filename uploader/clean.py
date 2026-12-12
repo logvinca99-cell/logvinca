@@ -196,7 +196,7 @@ def import_excel(db, path, filename, opts=None, progress=None, should_stop=None)
     """셀업 엑셀 → 정리함 새 묶음. 원본 상품에는 아직 안 들어감."""
     opts = opts or {}
     total_hint = excel.count_rows(path, filename)
-    rule_srcs = banner.Remover(db).track()   # 기억한 배너 (주소 열쇠 + 받아 둔 그림 해시, 내 템플릿 이미지는 절대 안 뺌) — 배너마다 셈
+    rule_srcs = banner.Remover(db).track()   # 기억한 배너 (주소 열쇠 + 받아 둔 그림 해시) — 배너마다 셈
     now = time.time()
     bid = db.x("INSERT INTO clean_batch(created_at, file_name, tags, store_tag, eye, mode) VALUES(?,?,?,?,?,?)",
                (now, filename, srctags.join(srctags.parse(opts.get("tags"))), int(opts.get("store_tag", True)),
@@ -478,9 +478,10 @@ def restore_items(db, ids):
 
 # ───────────────────────── ② 공통 이미지
 
-def _batch_images(db, bid, scope="edge"):
-    """묶음의 상품마다 [(주소, 위치)] — scope edge: 위 3장·아래 3장, all: 전부. 위치: 상단/하단/가운데."""
+def _batch_images(db, bid, scope="all"):
+    """묶음의 상품마다 [(주소, 위치, 열쇠)] — scope all: 전부(기본), edge: 위 3장·아래 3장. 위치: 상단/하단/가운데."""
     out = []
+    key_of = {}
     for r in _rows(db, bid):
         srcs = img_srcs(unpack(r["row"]).get("상세설명"))
         n = len(srcs)
@@ -489,7 +490,10 @@ def _batch_images(db, bid, scope="edge"):
             pos = "상단" if j < banner.EDGE_N else "하단" if j >= n - banner.EDGE_N else "가운데"
             if scope == "edge" and pos == "가운데":
                 continue
-            items.append((src, pos))
+            k = key_of.get(src)
+            if k is None:
+                k = key_of[src] = banner.url_key(src)
+            items.append((src, pos, k))
         out.append((r, items))
     return out
 
@@ -499,75 +503,82 @@ def hash_images(db, bid, scope="edge", progress=None, should_stop=None):
     if scope == "edge":   # 위1·아래1 먼저, 그다음 위2·아래2 …
         srcs = banner.edge_order(unpack(r["row"]).get("상세설명") for r in _rows(db, bid))
     else:
-        srcs = [src for _, items in _batch_images(db, bid, scope) for src, _ in items]
+        srcs = [src for _, items in _batch_images(db, bid, scope) for src, _, _ in items]
     st = banner.fetch_hashes(db, srcs, progress, should_stop)
     banner.refresh_rule_hashes(db)
     return {**st, "scope": scope}
 
 
-def hashed_ratio(db, bid, scope="edge"):
-    keys = {banner.url_key(src) for _, items in _batch_images(db, bid, scope) for src, _ in items}
-    keys.discard("")
-    done = 0
-    k = list(keys)
+def _hashed_count(db, keys):
+    done, k = 0, [x for x in keys if x]
     for i in range(0, len(k), 500):
         ch = k[i:i + 500]
         done += db.one(f"SELECT COUNT(*) AS n FROM img_hash WHERE key IN ({','.join('?' * len(ch))})", ch)["n"]
-    return {"keys": len(keys), "hashed": done}
+    return {"keys": len(k), "hashed": done}
 
 
-def common_images(db, bid, min_count=2, limit=150, scope="edge"):
-    """같은 이미지 묶음(주소 열쇠 + 받아 둔 그림 해시로 같은 그림끼리) 중 min_count개 이상 상품에 든 것.
-    → {total, images:[{id, src 대표, srcs 묶인 주소들, n_urls, count 상품 수, pos, rows, remembered, template}], more, hashed}"""
+def hashed_ratio(db, bid, scope="edge"):
+    return _hashed_count(db, {k for _, items in _batch_images(db, bid, scope) for _, _, k in items})
+
+
+def common_images(db, bid, min_count=2, limit=150, scope="all", use_hash=False, offset=0):
+    """같은 이미지 묶음 중 min_count개 이상 상품에 든 것 — 기본은 전체 이미지를 주소 열쇠로만 센다(내려받지 않음, 빠름).
+    use_hash: 받아 둔 그림 해시로 주소가 다른 같은 그림도 한 묶음으로 (정보 적은 해시는 빼고).
+    상품 수 많은 순 그대로(내 템플릿이라고 뒤로 보내지 않음) — limit개씩, offset부터 (더 보기).
+    → {total, images:[{id, src 대표, srcs 묶인 주소들, n_urls, count 상품 수, pos, rows, remembered, tpl_maybe}], more, shown, hashed}
+    tpl_maybe: 내 스토어 템플릿 HTML·올린 템플릿 이미지와 주소가 정확히 같음 (알려 주기만 — 고르고 뺄 수 있음)."""
     data = _batch_images(db, bid, scope)
-    key_src, key_pos = {}, {}
+    keys = {k for _, items in data for _, _, k in items}
+    keys.discard("")
+    hashes = banner.cached(db, keys) if use_hash else {}
+    grp = banner.group_keys(list(keys), hashes) if hashes else {}
+    tpl_keys = banner.template_keys(db)
+    rules = db.q("SELECT key, hash FROM clean_rule WHERE kind='image'")
+    rule_keys = {r["key"] for r in rules}
+    rule_hashes = [r["hash"] for r in rules if banner.informative(r["hash"])] if use_hash else []
+    # 1) 묶음마다 상품 수만 센다 (가벼움 — 1만 상품·20만 장도 금방)
+    cnt, gkeys = {}, {}
     for _, items in data:
-        for src, pos in items:
-            k = banner.url_key(src)
-            if not k:
-                continue
-            key_src.setdefault(k, []).append(src)
-            key_pos.setdefault(k, []).append(pos)
-    hashes = banner.cached(db, key_src)
-    grp = banner.group_keys(list(key_src), hashes)
-    marks = banner.template_marks(db)
-    rule_keys = {r["key"] for r in db.q("SELECT key FROM clean_rule WHERE kind='image'")}
-    rule_hashes = [r["hash"] for r in db.q("SELECT hash FROM clean_rule WHERE kind='image' AND hash!=''")]
-    groups = {}
+        for g in {grp.get(k, k) for _, _, k in items if k}:
+            cnt[g] = cnt.get(g, 0) + 1
+    if grp:
+        for k in keys:
+            gkeys.setdefault(grp.get(k, k), set()).add(k)
+    keys_of = lambda g: gkeys.get(g) or {g}   # noqa: E731
+    need = max(2, int(min_count or 2))
+    picked = [g for g, n in cnt.items() if n >= need or (n and keys_of(g) & rule_keys)]
+    picked.sort(key=lambda g: (-cnt[g], g))   # 상품 수 많은 순 — 잘리는 것은 늘 가장 작은 것
+    offset = max(0, int(offset or 0))
+    page = picked[offset:offset + limit]
+    # 2) 보여 줄 묶음만 주소·자리·행 모으기
+    info = {g: {"srcs": {}, "rows": [], "pos": [0, 0, 0]} for g in page}
     for r, items in data:
         seen = set()
-        for src, pos in items:
-            k = banner.url_key(src)
-            if not k:
+        for src, pos, k in items:
+            g = grp.get(k, k)
+            x = info.get(g)
+            if x is None:
                 continue
-            g = grp[k]
-            x = groups.setdefault(g, {"keys": set(), "srcs": {}, "items": set(), "rows": [], "pos": []})
-            x["keys"].add(k)
-            x["srcs"].setdefault(src, 0)
-            x["srcs"][src] += 1
-            x["pos"].append(pos)
+            x["srcs"][src] = x["srcs"].get(src, 0) + 1
+            x["pos"][0 if pos == "상단" else 1 if pos == "하단" else 2] += 1
             if g not in seen:
                 seen.add(g)
-                x["items"].add(r["id"])
                 if len(x["rows"]) < 5:
                     x["rows"].append(r["ord"])
     out = []
-    for g, x in groups.items():
-        n = len(x["items"])
-        h = next((hashes[k] for k in x["keys"] if k in hashes), "")
-        remembered = bool(x["keys"] & rule_keys) or bool(h and any(banner.ham(h, rh) <= banner.HAM_MAX for rh in rule_hashes))
-        if n < max(2, int(min_count or 2)) and not remembered:
-            continue
-        tpl = any(banner.is_template(k, hashes.get(k), marks) for k in x["keys"])
-        top, bot = x["pos"].count("상단"), x["pos"].count("하단")
+    for g in page:
+        x, ks = info[g], keys_of(g)
+        h = next((hashes[k] for k in ks if k in hashes), "")
+        remembered = bool(ks & rule_keys) or bool(h and banner.informative(h) and any(banner.ham(h, rh) <= banner.HAM_MAX for rh in rule_hashes))
+        top, bot, _ = x["pos"]
         pos = "상단" if top >= bot and top else "하단" if bot else "가운데"
-        srcs = sorted(x["srcs"], key=lambda s: -x["srcs"][s])
-        out.append({"id": g, "src": srcs[0], "srcs": srcs[:200], "keys": sorted(x["keys"])[:400], "n_urls": len(x["keys"]),
-                    "count": n, "pos": pos, "rows": x["rows"], "remembered": remembered, "template": tpl, "by_hash": len(x["keys"]) > 1})
-    out.sort(key=lambda x: (x["template"], -x["count"]))
-    hr = hashed_ratio(db, bid, scope)
-    return {"total": len(data), "images": out[:limit], "more": max(0, len(out) - limit), "hashed": hr, "scope": scope,
-            "auto": auto_images(db, bid, min_count)}
+        srcs = sorted(x["srcs"], key=lambda s_: -x["srcs"][s_])
+        out.append({"id": g, "src": srcs[0], "srcs": srcs[:200], "keys": sorted(ks)[:400], "n_urls": len(ks),
+                    "count": cnt[g], "pos": pos, "rows": x["rows"], "remembered": remembered,
+                    "tpl_maybe": bool(ks & tpl_keys), "by_hash": len(ks) > 1})
+    return {"total": len(data), "images": out, "offset": offset, "shown": offset + len(out), "all": len(picked),
+            "more": max(0, len(picked) - offset - len(out)), "hashed": _hashed_count(db, keys) if use_hash else None,
+            "scope": scope, "use_hash": bool(use_hash), "keys": len(keys), "auto": auto_images(db, bid, min_count) if not offset else []}
 
 
 def auto_images(db, bid, min_count=2):
@@ -590,9 +601,63 @@ def auto_images(db, bid, min_count=2):
     return out
 
 
+# ───────────────────────── ② 중복 썸네일 (대표 썸네일 주소가 같은 상품)
+
+def dup_thumbs(db, bid, same_cat=True, limit=300):
+    """이 묶음 안에서 대표 썸네일 주소(주소 열쇠)가 같은 상품 묶음 + 이미 있는 원본과 대표 썸네일이 같은 것.
+    same_cat: 카테고리까지 같은 것끼리만 (기본). 정리 중·보류 상품만 (지운 것·넣은 것 빼고).
+    → {groups:[{id, thumb, category, items:[{id, ord, name, price, category, status}], existing:[원본 정보], drop:[추천대로 뺄 id]}],
+       n_groups, n_items, n_existing, n_drop}"""
+    from . import inventory
+    rows = db.q(f"SELECT {ITEM_COLS} FROM clean_item WHERE batch_id=? AND status IN ('new','hold') AND thumb!='' ORDER BY ord", (bid,))
+    by = {}
+    for r in rows:
+        k = banner.url_key(r["thumb"])
+        if not k:
+            continue
+        g = (k, str(r["category"] or "").strip()) if same_cat else (k, "")
+        by.setdefault(g, []).append(r)
+    # 이미 있는 원본: 원본 구분값(img_key = 대표 썸네일 주소 지문)이 같은 것 — 이 묶음이 가져온 원본 자신은 빼고
+    fps = {}
+    for g, items in by.items():
+        fps.setdefault(_thumb_fp(items[0]["thumb"]), []).append(g)
+    found = {}
+    fl = list(fps)
+    for i in range(0, len(fl), 900):
+        ch = fl[i:i + 900]
+        for r in db.q(f"SELECT id, name, price, category, img_key FROM sources WHERE img_key IN ({','.join('?' * len(ch))})", ch):
+            for g in fps.get(r["img_key"], []):
+                found.setdefault(g, []).append(r)
+    groups = []
+    for g, items in by.items():
+        own = {it["source_id"] for it in items if it.get("source_id")}
+        ex = [x for x in found.get(g, []) if x["id"] not in own and (not same_cat or str(x["category"] or "").strip() == g[1])]
+        if len(items) < 2 and not ex:
+            continue
+        groups.append({"id": f"{len(groups) + 1}", "key": g[0], "thumb": items[0]["thumb"], "category": g[1] if same_cat else "",
+                       "items": [{k: it[k] for k in ("id", "ord", "name", "price", "category", "status")} for it in items[:200]],
+                       "n_items": len(items), "existing": ex[:20], "n_existing": len(ex),
+                       "drop": [it["id"] for it in items[1:]]})
+    info = inventory.origin_info(db, {x["id"] for gr in groups for x in gr["existing"]})
+    for gr in groups:
+        gr["existing"] = [{"id": x["id"], "name": x["name"], "price": x["price"], "category": x["category"],
+                           "tags": (info.get(x["id"]) or {}).get("tags", []),
+                           "where": inventory.copies_text(info[x["id"]]) if x["id"] in info else "복사 안 함"} for x in gr["existing"]]
+    groups.sort(key=lambda gr: (-(gr["n_items"] + gr["n_existing"]), gr["items"][0]["ord"]))
+    return {"groups": groups[:limit], "more": max(0, len(groups) - limit), "n_groups": len(groups),
+            "n_items": sum(gr["n_items"] for gr in groups), "n_existing": sum(1 for gr in groups if gr["n_existing"]),
+            "n_drop": sum(len(gr["drop"]) for gr in groups), "same_cat": bool(same_cat), "total": len(rows)}
+
+
+def _thumb_fp(thumb):
+    """원본 구분값(sources.img_key)과 같은 방식의 대표 썸네일 지문 (convert.source_fingerprint의 썸네일 쪽)."""
+    import hashlib
+    return hashlib.sha1(("img:" + convert._norm_url(str(thumb or ""))).encode()).hexdigest()[:24]
+
+
 def _expand_keys(db, bid, keys, scope="all"):
     """고른 열쇠들 + 이 묶음 안에서 같은 그림(받아 둔 해시)으로 묶이는 열쇠들."""
-    all_keys = {banner.url_key(src) for _, items in _batch_images(db, bid, scope) for src, _ in items}
+    all_keys = {k for _, items in _batch_images(db, bid, scope) for _, _, k in items}
     all_keys.discard("")
     all_keys |= set(keys)
     hashes = banner.cached(db, all_keys)
@@ -602,7 +667,8 @@ def _expand_keys(db, bid, keys, scope="all"):
 
 
 def remove_common(db, bid, srcs=None, remember=False, keys=None, expand=False, groups=None):
-    """고른 이미지(주소들 또는 열쇠들)를 묶음 상세에서 뺀다. expand: 같은 그림 묶음까지. 내 템플릿 이미지는 빼지 않음.
+    """고른 이미지(주소들 또는 열쇠들)를 묶음 상세에서 뺀다. expand: 같은 그림 묶음까지.
+    원본 상세이므로 내 템플릿과 같아 보이는 이미지도 뺀다 (스토어 템플릿 상단·하단은 올릴 때 뺀 뒤에 따로 붙음).
     groups: 화면에서 고른 묶음마다 열쇠 목록 — 기억할 때 같은 묶음은 한 배너로 (다음 엑셀에서 한 카드로 보여 줌)."""
     keys = {k for k in (keys or []) if k} | {banner.url_key(s) for s in (srcs or []) if s}
     keys.discard("")
@@ -610,12 +676,6 @@ def remove_common(db, bid, srcs=None, remember=False, keys=None, expand=False, g
         raise ValueError("지울 이미지를 골라 주세요.")
     if expand:
         keys = _expand_keys(db, bid, keys)
-    marks = banner.template_marks(db)
-    hashes = banner.cached(db, keys)
-    tpl = {k for k in keys if banner.is_template(k, hashes.get(k), marks)}
-    keys -= tpl
-    if not keys:
-        raise ValueError("고른 것이 모두 내 스토어 템플릿 이미지라 지우지 않습니다.")
     changed, n_img, rep = [], 0, {}
     for r in _rows(db, bid):
         row = unpack(r["row"])
@@ -641,17 +701,17 @@ def remove_common(db, bid, srcs=None, remember=False, keys=None, expand=False, g
             same = banner.group_keys(rest, banner.cached(db, rest))
             grp.update({k: same[k] for k in rest})
         remembered = banner.remember(db, [(rep.get(k, k), k, grp.get(k, k)) for k in keys])
-    return {"items": len(changed), "images": n_img, "remembered": remembered, "keys": len(keys), "template_skipped": len(tpl)}
+    return {"items": len(changed), "images": n_img, "remembered": remembered, "keys": len(keys)}
 
 
 def edges(db, bid, page=1, size=60):
-    """상하단 자리 모아 보기: 상품마다 위 3장·아래 3장. 각 이미지에 열쇠·묶음·내 템플릿 표시·기억함 표시."""
+    """상하단 자리 모아 보기: 상품마다 위 3장·아래 3장. 각 이미지에 열쇠·기억함 표시·내 템플릿과 주소가 같음(알려 주기만)."""
     rows = list(_rows(db, bid))
     total = len(rows)
     page = max(1, int(page or 1))
     size = max(10, min(200, int(size or 60)))
     part = rows[(page - 1) * size: page * size]
-    marks = banner.template_marks(db)
+    tpl_keys = banner.template_keys(db)
     rule_keys = {r["key"] for r in db.q("SELECT key FROM clean_rule WHERE kind='image'")}
     items, keys = [], set()
     for r in part:
@@ -663,7 +723,7 @@ def edges(db, bid, page=1, size=60):
     hashes = banner.cached(db, keys)
     info = {}
     for k in keys:
-        info[k] = {"template": banner.is_template(k, hashes.get(k), marks), "remembered": k in rule_keys, "hashed": k in hashes}
+        info[k] = {"tpl_maybe": k in tpl_keys, "remembered": k in rule_keys, "hashed": k in hashes}
     for it in items:
         for part_ in ("top", "bottom"):
             it[part_] = [{"src": s, "key": banner.url_key(s), **info.get(banner.url_key(s), {})} for s in it[part_]]

@@ -4,8 +4,11 @@
   → 같은 열쇠면 같은 이미지.
 - 그림 해시(dHash 64비트): 이미지를 내려받아 9×8 회색으로 줄여 옆 칸 밝기 비교. 해밍 거리 HAM_MAX 이하면 같은 그림
   (주소·경로가 달라도, 크기가 달라도). 한 번 받은 해시는 img_hash 표에 남겨 다시 받지 않는다.
-- 내 템플릿 이미지(스토어 템플릿 상단·하단 — 이 PC 파일, 네이버에 올린 주소, 템플릿 HTML 안 이미지)는
-  고를 수 없고, 기억 규칙에 들어가지 않고, 자동 빼기에서도 절대 빼지 않는다.
+  흰 바탕 글자 그림처럼 밝기 변화가 거의 없는 그림은 해시가 0에 가까워 서로 다른 그림도 같게 나오므로(정보 적은 해시)
+  그림으로는 묶지 않고 주소로만 본다.
+- 원본 상세에서는 어떤 이미지든 뺄 수 있다 (내 스토어 템플릿과 같아 보여도). 스토어 템플릿 상단·하단은 올릴 때
+  원본 상세에서 빼고 난 뒤에 따로 붙이므로(convert.detail_html) 빼기가 템플릿을 지우는 일은 없다.
+  '내 스토어 템플릿과 같은 그림일 수 있음' 표시는 주소가 정확히 같을 때만(템플릿 HTML·올린 템플릿 이미지 주소) 알려 주기만 한다.
 - 기억한 배너(clean_rule image): 상세 정리 엑셀 올리기·판매 중 상품 연결·수집 상품 넣기(원본에서 뺌)와
   등록·최신화·다시 올리기·네이버 상세 바꾸기(보낼 HTML에서만 뺌 — 원본은 그대로) 때 뺀다. 등록 중엔 새로 내려받지 않고
   이미 받아 둔 해시만 쓴다.
@@ -41,7 +44,6 @@ CREATE TABLE IF NOT EXISTS img_hash (
 _IMG = re.compile(r"<img\b[^>]*>", re.I)
 _SRC = re.compile(r"""\bsrc\s*=\s*(["'])(.*?)\1""", re.I | re.S)
 _PAD = r"(?:\s|<br\s*/?>|&nbsp;)*"
-_EMPTY = re.compile(rf"<(div|p|center|span|a)\b[^>]*>{_PAD}</\1>", re.I)
 
 
 def ensure(db):
@@ -61,6 +63,19 @@ def ensure(db):
 
 # ───────────────────────── 주소 열쇠
 
+def _url_key_slow(s):
+    try:
+        p = urlsplit(s)
+    except ValueError:
+        return s
+    if not p.netloc:
+        return unquote(s.split("?")[0].split("#")[0])
+    return f"{p.netloc.lower()}{unquote(p.path)}"
+
+
+_SCHEME = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*://")
+
+
 def url_key(src):
     s = str(src or "").strip().replace("&amp;", "&")
     if not s:
@@ -70,13 +85,24 @@ def url_key(src):
         return "data:" + hashlib.md5(s.encode("utf-8", "ignore")).hexdigest()
     if s.startswith("//"):
         s = "https:" + s
-    try:
-        p = urlsplit(s)
-    except ValueError:
-        return s
-    if not p.netloc:
-        return unquote(s.split("?")[0].split("#")[0])
-    return f"{p.netloc.lower()}{unquote(p.path)}"
+    # 빠른 길 (1만 상품 전체 이미지 20만 장도 금방): 보통 주소 'scheme://host/path?q' — urlsplit과 같은 결과
+    m = _SCHEME.match(s)
+    if not m or "\t" in s or "\n" in s or "\r" in s or "[" in s:
+        return _url_key_slow(s)
+    rest = s[m.end():]
+    cut = len(rest)
+    for ch in "/?#":
+        i = rest.find(ch)
+        if 0 <= i < cut:
+            cut = i
+    host, path = rest[:cut], rest[cut:]
+    if not host:
+        return _url_key_slow(s)
+    for ch in "?#":
+        i = path.find(ch)
+        if i >= 0:
+            path = path[:i]
+    return host.lower() + (unquote(path) if "%" in path else path)
 
 
 def img_srcs(html):
@@ -96,32 +122,32 @@ def edge_srcs(html, n=EDGE_N):
     return top, bottom
 
 
-def remove_where(html, pred):
-    """pred(src)=True인 <img>를 상세에서 뺀다 (이미지 하나만 감싸던 칸, 비게 된 칸도 같이). (새 HTML, 뺀 수)"""
-    html = str(html or "")
-    n = [0]
+_MARK = "\x00"
+_MARKED = re.compile(rf"<(div|p|center|span|a|figure|section)\b[^>]*>(?:{_PAD}\x00)+{_PAD}</\1>", re.I)
 
-    def wrap(m):
-        s = _SRC.search(m.group(2))
-        if s and pred(s.group(2).strip()):
-            n[0] += 1
-            return ""
-        return m.group(0)
+
+def remove_where(html, pred):
+    """pred(src)=True인 <img>를 상세에서 뺀다 — 뺀 이미지만 들어 있던 칸(겹겹이 싼 div·p도)은 같이 빼고,
+    원래부터 있던 빈 줄·빈 칸은 그대로 둔다. (새 HTML, 뺀 수)"""
+    html = str(html or "")
+    if _MARK in html:
+        html = html.replace(_MARK, "")
+    n = [0]
 
     def one(m):
         s = _SRC.search(m.group(0))
         if s and pred(s.group(2).strip()):
             n[0] += 1
-            return ""
+            return _MARK
         return m.group(0)
 
-    html = re.sub(rf"<(div|p|a|span|center)\b[^>]*>{_PAD}(<img\b[^>]*>){_PAD}</\1>", wrap, html, flags=re.I)
     html = _IMG.sub(one, html)
     if n[0]:
-        for _ in range(3):
-            html, k = _EMPTY.subn("", html)
+        for _ in range(12):   # 안쪽 칸부터 바깥 칸으로 (뺀 이미지만 남은 칸 → 그 칸도 뺀 것으로)
+            html, k = _MARKED.subn(_MARK, html)
             if not k:
                 break
+        html = html.replace(_MARK, "")
     return html, n[0]
 
 
@@ -144,6 +170,22 @@ def dhash(data):
 
 def ham(a, b):
     return bin(int(a, 16) ^ int(b, 16)).count("1")
+
+
+def informative(h):
+    """그림으로 비교해도 되는 해시인가: 흰 바탕에 글자만 있는 안내 그림·단색 그림은 9×8로 줄이면 밝기 변화가 거의 없어
+    해시가 '8080808080c0c0c0'처럼 줄마다 같은 모양(왼쪽 여백 한두 칸만 1)이 된다 → 서로 다른 그림도 해밍 거리 3~5로
+    같게 나온다. 이런 해시(1인 비트가 너무 적거나 많음, 줄 모양이 2가지 이하)는 그림으로 묶지 않는다 (주소가 같을 때만 같음)."""
+    if not h:
+        return False
+    try:
+        v = int(h, 16)
+    except ValueError:
+        return False
+    n = bin(v).count("1")
+    if n < 14 or n > 50:
+        return False
+    return len({(v >> (8 * i)) & 0xFF for i in range(8)}) >= 3
 
 
 def _download(src):
@@ -309,7 +351,7 @@ def group_keys(keys, hashes):
         if ra != rb:
             parent[max(ra, rb)] = min(ra, rb)
 
-    hk = [(k, int(hashes[k], 16)) for k in keys if k in hashes]
+    hk = [(k, int(hashes[k], 16)) for k in keys if informative(hashes.get(k))]
     # 8칸(8비트씩)으로 나눠 한 칸이라도 같은 것끼리만 비교 (해밍 7 이하면 반드시 한 칸은 같음)
     for band in range(8):
         buckets = {}
@@ -332,40 +374,29 @@ def group_keys(keys, hashes):
     return {k: find(k) for k in keys}
 
 
-# ───────────────────────── 내 템플릿 이미지
+# ───────────────────────── 내 스토어 템플릿 (알려 주기만)
 
-def template_marks(db):
-    """(열쇠 set, 해시 list) — 모든 스토어 템플릿 상단·하단 이미지(이 PC 파일·네이버에 올린 주소·템플릿 HTML 안 이미지)."""
-    from . import templates
-    keys, hashes = set(), []
-    for s in db.q("SELECT id, tpl_top_html, tpl_bottom_html FROM stores"):
+def template_keys(db):
+    """모든 스토어 템플릿 상단·하단의 이미지 주소 열쇠 (템플릿 HTML 안 이미지 + 네이버에 올린 템플릿 이미지 주소).
+    알려 주기만 한다('내 스토어 템플릿과 같은 그림일 수 있음') — 고르기·빼기를 막지 않음. 그림 해시로는 판단하지 않음
+    (흰 바탕 글자 그림끼리 해시가 비슷해 다른 스토어 배너를 내 템플릿으로 잘못 보던 일)."""
+    keys = set()
+    for s in db.q("SELECT tpl_top_html, tpl_bottom_html FROM stores"):
         for part in ("top", "bottom"):
             for src in img_srcs(s[f"tpl_{part}_html"]):
                 keys.add(url_key(src))
-            for _, p in templates.images(s["id"], part):
-                try:
-                    with open(p, "rb") as f:
-                        hashes.append(dhash(f.read())[0])
-                except Exception:  # noqa: BLE001
-                    pass
-    for r in db.q("SELECT naver_url FROM images WHERE src LIKE 'tpl:%'"):
+    for r in db.q("SELECT naver_url FROM images WHERE src LIKE 'tpl:%' AND naver_url!=''"):
         keys.add(url_key(r["naver_url"]))
-    hashes += [h for h in cached(db, keys).values()]
-    return keys, list(dict.fromkeys(hashes))
-
-
-def is_template(key, h, marks):
-    keys, hashes = marks
-    if key in keys:
-        return True
-    return bool(h) and any(ham(h, t) <= HAM_MAX for t in hashes)
+    keys.discard("")
+    return keys
 
 
 # ───────────────────────── 기억한 배너 (자동 빼기)
 
 class Remover:
     """기억한 배너를 상세에서 빼는 함수 묶음. 주소 열쇠는 늘, 그림 해시는 캐시에 있는 것만(fetch=False면 새로 안 받음).
-    내 템플릿 이미지는 절대 빼지 않는다.
+    원본 상세에서 빼므로 내 템플릿과 같아 보이는 그림도 뺀다 (스토어 템플릿 상단·하단은 올릴 때 뺀 뒤에 따로 붙음).
+    그림 해시는 정보가 충분한 것(informative)만 쓴다 — 흰 바탕 글자 그림은 주소가 같을 때만.
     기억 규칙은 같은 그림끼리(같이 지운 묶음 grp·그림 해시) 한 배너 묶음으로 본다. track()을 부르면 넣는 동안
     배너 묶음마다 뺀 상품 수·이미지 수·자리·주소 변형을 센다 (report())."""
 
@@ -373,11 +404,10 @@ class Remover:
         self.db = db
         self.fetch = fetch
         rs = db.q("SELECT * FROM clean_rule WHERE kind='image'")
-        self.marks = template_marks(db)
         rs = [dict(r, key=r["key"] or url_key(r["value"])) for r in rs]
-        rs = [r for r in rs if r["key"] and r["key"] not in self.marks[0]]
-        for r in rs:   # 내 템플릿과 같은 그림인 해시는 쓰지 않음 (주소 열쇠로만)
-            if r["hash"] and any(ham(r["hash"], t) <= HAM_MAX for t in self.marks[1]):
+        rs = [r for r in rs if r["key"]]
+        for r in rs:   # 정보 적은 해시(흰 바탕 글자 그림 등)는 그림으로 비교하지 않음 (주소 열쇠로만)
+            if not informative(r["hash"]):
                 r["hash"] = ""
         # 배너 묶음: 같이 지운 묶음(grp) 또는 그림 해시가 같은 규칙끼리
         keys = [r["key"] for r in rs]
@@ -416,12 +446,10 @@ class Remover:
         return self
 
     def _match(self, k, h):
-        if is_template(k, h, self.marks):
-            return None
         g = self.key_grp.get(k)
         if g:
             return g
-        if h:
+        if h and informative(h):
             for rh, g in self.hash_grp:
                 if ham(h, rh) <= HAM_MAX:
                     return g
@@ -505,8 +533,7 @@ def hits_text(report):
 
 def remember(db, items):
     """기억 규칙 더하기: [(대표 주소, 열쇠)] 또는 [(대표 주소, 열쇠, 묶음)] — 같이 지운 같은 그림 묶음은 묶음 값이 같음
-    (다음 엑셀에서 '이미 지우기로 한 이미지' 한 묶음으로 보여 줌). 템플릿 이미지는 넣지 않음. 넣은 수."""
-    marks = template_marks(db)
+    (다음 엑셀에서 '이미 지우기로 한 이미지' 한 묶음으로 보여 줌). 넣은 수."""
     hs = cached(db, [it[1] for it in items])
     n = 0
     now = time.time()
@@ -515,7 +542,7 @@ def remember(db, items):
             src, k = it[0], it[1]
             g = it[2] if len(it) > 2 else ""
             k = k or url_key(src)
-            if not k or is_template(k, hs.get(k), marks):
+            if not k:
                 continue
             if c.execute("SELECT 1 FROM clean_rule WHERE kind='image' AND key=?", (k,)).fetchone():
                 if g:

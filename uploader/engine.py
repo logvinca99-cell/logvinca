@@ -1131,7 +1131,7 @@ class Runner:
         모든 복사본 같은 규칙: 손님 가격 = 기준 가격 × (1 + 그 스토어 가격 차이 %), 옵션 추가금도 같은 %."""
         sid, lid = store["id"], t["id"]
         row = self.db.source_row(t["source_id"])
-        row, _ = self._banner().strip_row(row)   # 기억한 배너(다른 스토어 상하단)는 보낼 상세에서 뺌 — 원본은 그대로, 내 템플릿은 안 뺌
+        row, _ = self._banner().strip_row(row)   # 기억한 배너(다른 스토어 상하단)는 보낼 상세에서 뺌 — 원본은 그대로. 스토어 템플릿 상단·하단은 이 뒤에 붙으므로 빠지지 않음
         row, nv = videocheck.strip_row(self.db, row, cfg)   # 열리지 않는(지워진·막힌) 동영상은 뺌 — 열리는 것·모르는 것은 그대로
         self.__dict__.setdefault("_vid_n", {})[lid] = nv
         cat_id, _ = convert.find_category(row.get("카테고리"), categories, cfg)

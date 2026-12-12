@@ -398,7 +398,13 @@ def create_app(db=None):
     @app.post("/api/clean/<int:bid>/common")
     def clean_common(bid):
         b = body()
-        return jsonify(clean.common_images(db, bid, int(b.get("min") or 2), scope="all" if b.get("scope") == "all" else "edge"))
+        return jsonify(clean.common_images(db, bid, int(b.get("min") or 2), scope="edge" if b.get("scope") == "edge" else "all",
+                                           use_hash=bool(b.get("hash")), offset=int(b.get("offset") or 0)))
+
+    @app.get("/api/clean/<int:bid>/dupthumbs")
+    def clean_dupthumbs(bid):
+        """대표 썸네일이 같은 상품 묶음 (이 묶음 안 + 이미 있는 원본과)."""
+        return jsonify(clean.dup_thumbs(db, bid, same_cat=request.args.get("same_cat", "1") != "0"))
 
     @app.post("/api/clean/<int:bid>/hash")
     def clean_hash(bid):

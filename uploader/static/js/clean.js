@@ -251,13 +251,17 @@ App.page("clean", {
       `<section class="card pad cl-step"><div class="sec-head"><h2>동영상 확인</h2><span class="muted small">수집처에서 지워졌거나 막힌(403·404) 동영상만 올릴 때 뺍니다 — 열리는 것·모르는 것(시간 초과 등)은 그대로</span></div><div id="cl-video"><p class="small muted"><span class="spin"></span> 읽는 중…</p></div></section>`,
       ...(this.isSrc ? [`<section class="card pad cl-step"><div id="cl-sbtags" class="cl-btags small"></div></section>`] : []),
       step(2, "공통 이미지 찾기·제거", `<div class="cl-row">몇 개 이상 상품에 공통이면 보여 줄까요? <input id="cl-min" type="number" min="2" value="2" style="width:70px">
-        <label class="check" title="주소가 달라도 같은 그림이면 한 묶음으로 (상세 이미지를 내려받아 비교 — 한 번 받은 것은 다시 받지 않음)"><input type="checkbox" id="cl-hash" checked><span>그림으로도 비교</span></label>
-        <select id="cl-scope" class="sel" title="비교할 자리"><option value="edge">상하단 자리만 (위 3장·아래 3장, 빠름)</option><option value="all">전체 이미지 (느림)</option></select>
+        <select id="cl-scope" class="sel" title="셀 자리"><option value="all" selected>전체 이미지 (주소로 세기, 빠름)</option><option value="edge">상하단 자리만 (위 3장·아래 3장)</option></select>
+        <label class="check" title="주소가 달라도 같은 그림이면 한 묶음으로 — 상세 이미지를 내려받아 비교하므로 오래 걸림 (한 번 받은 것은 다시 받지 않음)"><input type="checkbox" id="cl-hash"><span>그림으로도 비교 (느림)</span></label>
         <button class="btn" id="cl-common-go">공통 이미지 찾기</button>
         <button class="btn" id="cl-edge-go" title="상품마다 맨 위 3장·맨 아래 3장을 모아 보고 눈으로 골라 지우기">상하단 자리 모아 보기</button></div>
         <div id="cl-common"></div>
         <details class="small" id="cl-rules-box"><summary>다음에도 자동으로 빼는 이미지 (기억한 것)</summary><div id="cl-rules"></div></details>`,
-        "여러 상품에 똑같이 들어간 이미지(다른 스토어 상단·하단 배너 등) — 주소가 달라도 같은 그림이면 묶음. 내 스토어 템플릿 이미지는 고를 수 없음"),
+        "여러 상품에 똑같이 들어간 이미지(다른 스토어 상단·하단 배너 등) — 상품 많은 순. 원본 상세에서는 어떤 이미지든 뺄 수 있음 (내 스토어 템플릿은 올릴 때 따로 붙음)"),
+      step("2-1", "중복 썸네일 찾기", `<div class="cl-row"><button class="btn" id="cl-dupth-go">중복 썸네일 찾기</button>
+        <label class="check" title="대표 썸네일이 같아도 카테고리가 다르면 다른 상품으로 봄"><input type="checkbox" id="cl-dupth-cat" checked><span>같은 카테고리끼리만</span></label>
+        <span class="small muted">대표 썸네일 주소가 똑같은 상품 — 이 묶음 안에서, 그리고 이미 있는 원본과</span></div>
+        <div id="cl-dupth"></div>`),
       step(3, "전화번호 찾기·제거", `<div class="cl-row"><button class="btn" id="cl-phone-go">전화번호 찾기</button>
         <span class="small muted">상세 글자·옵션명·상품명에서 찾음 (이미지 주소 속 숫자는 빼고, <b>사진 속 번호는 못 찾음</b>) · <span class="ph red">빨강</span> = 010형(기본 선택) · <span class="ph yellow">노랑</span> = 의심(치수·날짜일 수 있어 직접 확인)</span></div>
         <div id="cl-phone"></div>`),
@@ -294,6 +298,8 @@ App.page("clean", {
   bind() {
     $("#cl-common-go").addEventListener("click", () => this.findCommon(true));
     $("#cl-edge-go").addEventListener("click", () => this.edgeView(1));
+    $("#cl-dupth-go").addEventListener("click", () => this.findDupThumbs());
+    $("#cl-dupth-cat").addEventListener("change", () => { if ($("#cl-dupth").innerHTML) this.findDupThumbs(); });
     $("#cl-phone-go").addEventListener("click", () => this.findPhones());
     const first = this.isSrc ? 1 : 2;
     $("#cl-ed-go").addEventListener("click", () => this.openEditor(+$("#cl-ord").value || first));
@@ -377,17 +383,38 @@ App.page("clean", {
       App.on("task-done", h);
     });
   },
-  async findCommon(fresh = false) {
-    const scope = $("#cl-scope")?.value || "edge";
+  commonCard(x) {
+    return `<div class="cl-img" data-card="${esc(String(x.id))}">
+        <label class="cl-pick" title="지울 것으로 고르기"><input type="checkbox" data-grp="${esc(String(x.id))}"></label>
+        <img class="zoomable" src="${esc(x.src)}" loading="lazy" referrerpolicy="no-referrer" onerror="onImgError(this)" alt="" title="마우스를 올리면 크게 · 누르면 큰 창"><span><b>${num(x.count)}개</b> 상품 · ${esc(x.pos)}
+        ${x.n_urls > 1 ? `<span class="flag" title="주소가 다른 같은 그림 ${x.n_urls}개를 한 묶음으로">주소 ${num(x.n_urls)}개</span>` : ""}
+        ${x.remembered ? ' <span class="flag">기억함</span>' : ""}
+        ${x.tpl_maybe ? '<span class="flag tpl-maybe" title="내 스토어 템플릿에 같은 주소의 이미지가 있습니다. 원본 상세에서 빼도 올릴 때 스토어 템플릿 상단·하단은 따로 붙으니 괜찮습니다.">내 스토어 템플릿과 같은 그림일 수 있음</span>' : ""}<br>
+        ${x.rows.map((o) => `<a href="#" data-ord="${o}">${this.ol(o)}</a>`).join(" ")}</span></div>`;
+  },
+  async findCommon(fresh = false, offset = 0) {
+    const scope = $("#cl-scope")?.value || "all";
+    const useHash = !!$("#cl-hash")?.checked;
     const min = +$("#cl-min").value || 2;
     try {
-      if (fresh && $("#cl-hash")?.checked) await this._hashFirst(scope);
+      if (fresh && useHash) await this._hashFirst(scope);
     } catch (e) { App.toast(e.message, true); }
     const bid = this.bid;
-    const d = await App.api(`/api/clean/${bid}/common`, { json: { min, scope } });
-    if (bid !== this.bid) return;
     const box = $("#cl-common");
-    const hinfo = d.hashed ? `<span class="muted small">그림 비교: 이미지 ${num(d.hashed.keys)}종 중 ${num(d.hashed.hashed)}종 받음</span>` : "";
+    if (!offset) box.innerHTML = '<p class="small muted"><span class="spin"></span> 상세 이미지를 세는 중…</p>';
+    let d;
+    try { d = await App.api(`/api/clean/${bid}/common`, { json: { min, scope, hash: useHash, offset } }); } catch (e) { box.innerHTML = ""; return App.toast(e.message, true); }
+    if (bid !== this.bid) return;
+    if (offset) {   // 더 보기: 다음 묶음을 이어 붙임
+      d.images.forEach((x) => this._groups.set(String(x.id), x));
+      $(".cl-imgs", box).insertAdjacentHTML("beforeend", d.images.map((x) => this.commonCard(x)).join(""));
+      $("#cl-common-shown").textContent = num(d.shown);
+      const mb = $("#cl-common-more");
+      if (d.more) { mb.textContent = `더 보기 (남은 ${num(d.more)}묶음 중 ${num(Math.min(150, d.more))}묶음)`; mb.dataset.offset = d.shown; } else mb.remove();
+      return;
+    }
+    const hinfo = d.hashed ? `<span class="muted small">그림 비교: 이미지 ${num(d.hashed.keys)}종 중 ${num(d.hashed.hashed)}종 받음</span>`
+      : `<span class="muted small">주소로 셈 (이미지 ${num(d.keys)}종 · 내려받지 않음)</span>`;
     const autoHtml = this.autoImages(d.auto || []);
     const bindAuto = () => $("#cl-auto-rules", box)?.addEventListener("click", (e) => {
       e.preventDefault();
@@ -396,18 +423,18 @@ App.page("clean", {
     });
     if (!d.images.length) { box.innerHTML = `<p class="muted small">상품 ${num(d.total)}개 중 ${num(min)}개 이상에 공통인 이미지가 없습니다. ${hinfo}<br>눈으로 보이는데 안 잡히면 <b>[상하단 자리 모아 보기]</b>에서 직접 고르세요.</p>${autoHtml}`; bindAuto(); return; }
     this._groups = new Map(d.images.map((x) => [String(x.id), x]));
-    box.innerHTML = `<p class="small">상품 ${num(d.total)}개 중 공통 이미지 ${num(d.images.length)}묶음${d.more ? ` (더 있음 ${num(d.more)})` : ""} — 지울 것을 고르세요. ${hinfo}</p>
-      <div class="cl-imgs">${d.images.map((x) => `<label class="cl-img ${x.template ? "tpl" : ""}" ${x.template ? 'title="내 스토어 템플릿 이미지 — 지우지 않습니다"' : ""}>
-        ${x.template ? "" : `<input type="checkbox" data-grp="${esc(String(x.id))}">`}
-        <img src="${esc(x.src)}" loading="lazy" referrerpolicy="no-referrer" onerror="onImgError(this)"><span><b>${num(x.count)}개</b> 상품 · ${esc(x.pos)}
-        ${x.n_urls > 1 ? `<span class="flag" title="주소가 다른 같은 그림 ${x.n_urls}개를 한 묶음으로">주소 ${num(x.n_urls)}개</span>` : ""}
-        ${x.template ? '<span class="flag">내 템플릿 이미지</span>' : ""}${x.remembered ? ' <span class="flag">기억함</span>' : ""}<br>
-        ${x.rows.map((o) => `<a href="#" data-ord="${o}">${this.ol(o)}</a>`).join(" ")}</span></label>`).join("")}</div>
-      <div class="cl-row" style="margin-top:8px"><button class="btn sm" data-all-img="1">전부 선택</button><button class="btn sm" data-all-img="0">전부 해제</button>
+    box.innerHTML = `<p class="small">상품 ${num(d.total)}개 중 공통 이미지 <b>${num(d.all)}묶음</b> (상품 많은 순, <span id="cl-common-shown">${num(d.shown)}</span>묶음 보임) — 지울 것의 <b>네모 칸</b>을 고르세요. 그림에 마우스를 올리면 크게 보입니다. ${hinfo}</p>
+      <div class="cl-imgs">${d.images.map((x) => this.commonCard(x)).join("")}</div>
+      ${d.more ? `<div class="cl-row" style="margin-top:8px"><button class="btn sm" id="cl-common-more" data-offset="${d.shown}">더 보기 (남은 ${num(d.more)}묶음 중 ${num(Math.min(150, d.more))}묶음)</button></div>` : ""}
+      <div class="cl-row" style="margin-top:8px"><button class="btn sm" data-all-img="1">보이는 것 전부 선택</button><button class="btn sm" data-all-img="0">전부 해제</button>
+        <span class="small">고른 것 <b id="cl-pick-n">0</b>묶음</span>
         <label class="check"><input type="checkbox" id="cl-remember" checked><span>다음에도 자동으로 빼기 (수집 상품 넣기·등록할 때도)</span></label>
         <button class="btn primary" id="cl-common-del">고른 이미지 지우기</button></div>${autoHtml}`;
     bindAuto();
-    $$("[data-all-img]", box).forEach((b) => b.addEventListener("click", () => $$("[data-grp]", box).forEach((c) => { c.checked = b.dataset.allImg === "1"; })));
+    const pickN = () => { $("#cl-pick-n").textContent = num($$("[data-grp]:checked", box).length); };
+    box.onchange = (e) => { if (e.target.matches("[data-grp]")) pickN(); };
+    $("#cl-common-more", box)?.addEventListener("click", (e) => this.findCommon(false, +e.currentTarget.dataset.offset));
+    $$("[data-all-img]", box).forEach((b) => b.addEventListener("click", () => { $$("[data-grp]", box).forEach((c) => { c.checked = b.dataset.allImg === "1"; }); pickN(); }));
     $("#cl-common-del").addEventListener("click", async () => {
       const groups = $$("[data-grp]:checked", box).map((c) => this._groups.get(c.dataset.grp)?.keys || []).filter((g) => g.length);
       const keys = groups.flat();
@@ -416,9 +443,52 @@ App.page("clean", {
       if (!await App.yes("공통 이미지 지우기", `고른 이미지 ${num(n)}묶음(주소 ${num(keys.length)}개)을 정리함 상품 상세에서 지웁니다.` + ($("#cl-remember").checked ? "\n다음에도 자동으로 뺍니다(수집 상품 넣기·등록할 때도)." : ""), { label: "지우기", danger: true })) return;
       try {
         const r = await App.api(`/api/clean/${this.bid}/common/remove`, { json: { keys, groups, remember: $("#cl-remember").checked } });
-        App.toast(`상품 ${num(r.items)}개에서 이미지 ${num(r.images)}장을 지웠습니다` + (r.remembered ? ` · ${num(r.remembered)}종은 다음에도 자동으로 뺌` : "") + (r.template_skipped ? ` · 내 템플릿 이미지 ${num(r.template_skipped)}종은 뺐음` : ""));
+        App.toast(`상품 ${num(r.items)}개에서 이미지 ${num(r.images)}장을 지웠습니다` + (r.remembered ? ` · ${num(r.remembered)}종은 다음에도 자동으로 뺌` : ""));
         this.refresh(); this.findCommon(); this.loadRules();
       } catch (e) { App.toast(e.message, true); }
+    });
+  },
+
+  /* 중복 썸네일: 대표 썸네일 주소가 같은 상품 묶음 — 하나만 남기고 나머지는 정리함에서 빼기(지움, 되살리기 가능) */
+  async findDupThumbs() {
+    const bid = this.bid, box = $("#cl-dupth");
+    const cat = $("#cl-dupth-cat").checked;
+    box.innerHTML = '<p class="small muted"><span class="spin"></span> 찾는 중…</p>';
+    let d;
+    try { d = await App.api(`/api/clean/${bid}/dupthumbs?same_cat=${cat ? 1 : 0}`); } catch (e) { box.innerHTML = ""; return App.toast(e.message, true); }
+    if (bid !== this.bid) return;
+    this._dupth = d;
+    if (!d.groups.length) { box.innerHTML = `<p class="muted small">상품 ${num(d.total)}개 중 대표 썸네일이 같은 상품이 없습니다${cat ? " (같은 카테고리끼리)" : ""}.</p>`; return; }
+    const item = (g, it) => `<label class="cl-dt-it"><input type="radio" name="dt-${g.id}" value="${it.id}" data-dtkeep="${g.id}" ${it.id === g.items[0].id ? "checked" : ""}>
+        <span class="cl-dt-st"></span><a href="#" data-ord="${it.ord}">${this.ol(it.ord)}</a> <span class="cl-dt-name" title="${esc(it.name)}">${esc(it.name)}</span>
+        <span class="muted">${num(it.price)}원</span>${it.status === "hold" ? ' <span class="flag">보류</span>' : ""}${cat ? "" : `<span class="muted cl-dt-cat" title="${esc(it.category)}">${esc(String(it.category || "").split(">").slice(-1)[0])}</span>`}</label>`;
+    const ex = (g) => g.existing.length ? `<div class="cl-dt-ex"><b>이미 있는 원본과 같음</b> ${g.existing.map((x) => `<div class="small">원본 #${x.id} · ${esc(x.name)} · ${num(x.price)}원
+        ${x.tags.length ? `<span class="muted">· 출처 ${esc(x.tags.join(", "))}</span>` : ""} <span class="muted">· ${esc(x.where)}</span></div>`).join("")}
+        ${g.n_existing > g.existing.length ? `<div class="small muted">외 ${num(g.n_existing - g.existing.length)}개</div>` : ""}
+        <label class="cl-dt-it"><input type="radio" name="dt-${g.id}" value="0" data-dtkeep="${g.id}"><span>원본만 남기기 (여기 것 모두 빼기)</span></label></div>` : "";
+    box.innerHTML = `<p class="small">대표 썸네일이 같은 묶음 <b>${num(d.n_groups)}개</b> (상품 ${num(d.n_items)}개) · 이미 있는 원본과 같은 것 <b>${num(d.n_existing)}개</b>${d.more ? ` <span class="muted">(${num(d.groups.length)}묶음만 보임)</span>` : ""}
+      — 묶음마다 남길 것 하나를 고르세요 (기본: 맨 앞). 뺀 상품은 원본으로 넣지 않고, 위 <b>'지움'</b>에서 되살릴 수 있습니다.</p>
+      <div class="cl-row"><button class="btn primary" id="cl-dt-all">추천대로 모두 빼기</button></div>
+      <div class="cl-dts">${d.groups.map((g) => `<div class="cl-dt" data-dt="${g.id}">
+        <img class="zoomable cl-dt-thumb" src="${esc(g.thumb)}" loading="lazy" referrerpolicy="no-referrer" onerror="onImgError(this)" alt="" title="마우스를 올리면 크게 · 누르면 큰 창">
+        <div class="cl-dt-body"><div class="small"><b>${num(g.n_items)}개</b>${g.n_existing ? ` + 원본 ${num(g.n_existing)}개` : ""}${g.category ? ` · <span class="muted">${esc(g.category)}</span>` : ""}</div>
+          ${g.items.map((it) => item(g, it)).join("")}${ex(g)}
+          <div class="cl-row" style="margin-top:4px"><button class="btn sm danger" data-dtdrop="${g.id}">나머지 빼기</button></div></div></div>`).join("")}</div>`;
+    const dropOf = (g) => { const k = +($(`[data-dtkeep="${g.id}"]:checked`, box)?.value ?? g.items[0].id); return g.items.filter((it) => it.id !== k).map((it) => it.id); };
+    const paint = () => d.groups.forEach((g) => { const drop = new Set(dropOf(g)); $$(`[data-dt="${g.id}"] [data-dtkeep]`, box).forEach((r) => { const st = r.parentElement.querySelector(".cl-dt-st"); if (st) { st.textContent = drop.has(+r.value) ? "뺌" : "남김"; st.className = "cl-dt-st " + (drop.has(+r.value) ? "rm" : "keep"); } }); });
+    paint();
+    box.onchange = (e) => { if (e.target.matches("[data-dtkeep]")) paint(); };
+    $$("[data-dtdrop]", box).forEach((b) => b.addEventListener("click", async () => {
+      const g = d.groups.find((x) => x.id === b.dataset.dtdrop);
+      const ids = dropOf(g);
+      if (!ids.length) return;
+      if (await this.del(ids)) this.findDupThumbs();
+    }));
+    $("#cl-dt-all").addEventListener("click", async () => {
+      const ids = d.groups.flatMap(dropOf);
+      if (!ids.length) return App.toast("뺄 상품이 없습니다.", true);
+      if (!await App.yes("추천대로 모두 빼기", `대표 썸네일이 같은 ${num(d.groups.length)}묶음에서 남길 것 하나씩만 두고 상품 ${num(ids.length)}개를 정리함에서 뺍니다 (원본으로 넣지 않음).\n위 '지움'에서 되살릴 수 있습니다.`, { label: `${num(ids.length)}개 빼기`, danger: true })) return;
+      if (await this.del(ids)) this.findDupThumbs();
     });
   },
 
@@ -430,7 +500,7 @@ App.page("clean", {
       <p class="small muted" style="margin:4px 0 0">이 묶음을 넣을 때 기억한 배너를 자동으로 뺀 것입니다 — 확인만 하세요 (고를 필요 없음).
         <a href="#" id="cl-auto-rules">기억한 이미지 보기·그만 빼기 ›</a></p>
       <div class="cl-imgs">${list.map((x) => `<div class="cl-img auto" title="${esc(tip(x))}">
-        <img src="${esc(x.src)}" loading="lazy" referrerpolicy="no-referrer" onerror="onImgError(this)"><span><b>${num(x.count)}개</b> 상품 · ${esc(x.pos)}
+        <img class="zoomable" src="${esc(x.src)}" loading="lazy" referrerpolicy="no-referrer" onerror="onImgError(this)" alt=""><span><b>${num(x.count)}개</b> 상품 · ${esc(x.pos)}
         ${x.n_urls > 1 ? `<span class="flag" title="주소가 다른 같은 그림 ${x.n_urls}개">주소 ${num(x.n_urls)}개</span>` : ""}
         <span class="cl-auto-why">${x.still ? "이미 지우기로 한 이미지 — 넣을 때 자동으로 뺐어요 (올릴 때도 빠짐)" : "넣을 때 자동으로 뺐어요 — 지금은 기억에서 지워 다음부터는 안 뺌"}</span></span></div>`).join("")}</div></details>`;
   },
@@ -444,10 +514,9 @@ App.page("clean", {
     if (bid !== this.bid) return;
     this._edgePick = this._edgePick || new Set();
     const pages = Math.max(1, Math.ceil(d.total / d.size));
-    const cell = (x) => x.template
-      ? `<span class="cl-edge-img tpl" title="내 스토어 템플릿 이미지 — 지우지 않습니다"><img src="${esc(x.src)}" loading="lazy" referrerpolicy="no-referrer" onerror="onImgError(this)"><i>내 템플릿</i></span>`
-      : `<button type="button" class="cl-edge-img ${this._edgePick.has(x.src) ? "on" : ""}" data-esrc="${esc(x.src)}" title="눌러서 고르기${x.remembered ? " · 기억한 배너" : ""}"><img src="${esc(x.src)}" loading="lazy" referrerpolicy="no-referrer" onerror="onImgError(this)">${x.remembered ? "<i>기억함</i>" : ""}</button>`;
-    box.innerHTML = `<p class="small">상품 ${num(d.total)}개 · 맨 위 3장 | 맨 아래 3장 — 다른 스토어 배너·전화번호 그림을 눌러 고르세요 (빨간 테두리).</p>
+    const cell = (x) => `<span class="cl-edge-img ${this._edgePick.has(x.src) ? "on" : ""}" title="${x.tpl_maybe ? "내 스토어 템플릿과 같은 그림일 수 있음 (빼도 올릴 때 템플릿은 따로 붙음) · " : ""}${x.remembered ? "기억한 배너 · " : ""}네모 칸을 눌러 고르기 · 그림에 마우스를 올리면 크게">
+        <input type="checkbox" data-esrc="${esc(x.src)}" ${this._edgePick.has(x.src) ? "checked" : ""}><img class="zoomable" src="${esc(x.src)}" loading="lazy" referrerpolicy="no-referrer" onerror="onImgError(this)" alt="">${x.remembered ? "<i>기억함</i>" : x.tpl_maybe ? "<i>내 템플릿?</i>" : ""}</span>`;
+    box.innerHTML = `<p class="small">상품 ${num(d.total)}개 · 맨 위 3장 | 맨 아래 3장 — 다른 스토어 배너·전화번호 그림의 <b>네모 칸</b>을 눌러 고르세요 (빨간 테두리) · 그림에 마우스를 올리면 크게.</p>
       <div class="cl-edges">${d.items.map((it) => `<div class="cl-edge-row"><a href="#" data-ord="${it.ord}" class="cl-edge-no">${this.ol(it.ord)}</a>
         <div class="cl-edge-set">${it.top.map(cell).join("") || '<span class="muted small">이미지 없음</span>'}</div><span class="cl-edge-sep">|</span>
         <div class="cl-edge-set">${it.bottom.map(cell).join("")}</div></div>`).join("")}</div>
@@ -460,10 +529,10 @@ App.page("clean", {
         <button class="btn sm" id="cl-eclear">고른 것 풀기</button>
         <button class="btn primary" id="cl-edel">고른 이미지 지우기</button>
         <button class="btn sm" id="cl-eback">공통 이미지 목록으로</button></div>`;
-    $$("[data-esrc]", box).forEach((b) => b.addEventListener("click", () => {
+    $$("[data-esrc]", box).forEach((b) => b.addEventListener("change", () => {
       const v = b.dataset.esrc;
-      if (this._edgePick.has(v)) this._edgePick.delete(v); else this._edgePick.add(v);
-      $$(`[data-esrc="${CSS.escape(v)}"]`, box).forEach((x) => x.classList.toggle("on", this._edgePick.has(v)));
+      if (b.checked) this._edgePick.add(v); else this._edgePick.delete(v);
+      $$(`[data-esrc="${CSS.escape(v)}"]`, box).forEach((x) => { x.checked = b.checked; x.parentElement.classList.toggle("on", b.checked); });
       $("#cl-epick-n").textContent = num(this._edgePick.size);
     }));
     $$("[data-epg]", box).forEach((b) => b.addEventListener("click", () => this.edgeView(+b.dataset.epg)));
@@ -476,7 +545,7 @@ App.page("clean", {
       if (!await App.yes("고른 이미지 지우기", `고른 이미지 ${num(srcs.length)}장` + (exp ? "과 같은 그림" : "") + "을 정리함 상품 상세에서 지웁니다." + (rem ? "\n다음에도 자동으로 뺍니다(수집 상품 넣기·등록할 때도)." : ""), { label: "지우기", danger: true })) return;
       try {
         const r = await App.api(`/api/clean/${this.bid}/common/remove`, { json: { srcs, expand: exp, remember: rem } });
-        App.toast(`상품 ${num(r.items)}개에서 이미지 ${num(r.images)}장을 지웠습니다` + (r.remembered ? ` · ${num(r.remembered)}종은 다음에도 자동으로 뺌` : "") + (r.template_skipped ? ` · 내 템플릿 이미지 ${num(r.template_skipped)}종은 뺐음` : ""));
+        App.toast(`상품 ${num(r.items)}개에서 이미지 ${num(r.images)}장을 지웠습니다` + (r.remembered ? ` · ${num(r.remembered)}종은 다음에도 자동으로 뺌` : ""));
         this._edgePick.clear();
         this.refresh(); this.loadRules(); this.edgeView(page);
       } catch (e) { App.toast(e.message, true); }

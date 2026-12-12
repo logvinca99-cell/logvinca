@@ -884,7 +884,9 @@ textarea.memo-big { width: 100%; min-height: 55vh; resize: vertical; padding: 12
 /* 상품 이미지 크게 보기 */
 .img-zoom { position: fixed; z-index: 60; width: 360px; height: 360px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 12px 32px rgba(16, 24, 40, .22); padding: 6px; pointer-events: none; }
 .img-zoom img { width: 100%; height: 100%; object-fit: contain; border-radius: 8px; }
-table.grid img.thumb { cursor: zoom-in; }
+table.grid img.thumb, img.zoomable { cursor: zoom-in; }
+.img-big { text-align: center; background: #f3f4f6; border-radius: 8px; padding: 8px; }
+.img-big img { max-width: 100%; max-height: 70vh; object-fit: contain; }
 /* 바로 가기 칸 (줄마다 같은 자리) */
 th.w-links, td.w-links { width: 112px; }
 .go-links { display: flex; flex-direction: column; gap: 4px; align-items: stretch; }
@@ -1019,16 +1021,18 @@ tr.copy-row.k-del .copy-name { text-decoration: line-through; text-decoration-co
 /* 상세 정리 */
 .cl-step { margin-top: 14px; }
 .cl-step h2 { display: flex; align-items: center; gap: 8px; }
-.cl-n { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--accent); color: #fff; font-size: 13px; font-weight: 700; }
+.cl-n { display: inline-grid; place-items: center; min-width: 24px; padding: 0 5px; box-sizing: border-box; height: 24px; border-radius: 12px; background: var(--accent); color: #fff; font-size: 13px; font-weight: 700; }
 .cl-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .cl-row input[type=number] { padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px; }
 .cl-drop { padding: 22px 16px; cursor: pointer; }
 .cl-drop:hover { border-color: var(--accent); }
 .cl-imgs { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin-top: 8px; }
 .cl-img { display: flex; flex-direction: column; gap: 4px; padding: 6px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); font-size: 12px; position: relative; }
-.cl-img input { position: absolute; top: 8px; left: 8px; width: 18px; height: 18px; }
+.cl-img .cl-pick { position: absolute; top: 4px; left: 4px; z-index: 1; padding: 4px; background: rgba(255,255,255,.9); border-radius: 6px; line-height: 0; cursor: pointer; }
+.cl-img .cl-pick input { width: 18px; height: 18px; margin: 0; cursor: pointer; }
+.cl-img .flag.tpl-maybe { background: #fff7e6; color: #8a5a00; border-color: #f0d9a8; }
 .cl-img img { width: 100%; height: 120px; object-fit: contain; background: #f3f4f6; border-radius: 4px; }
-.cl-img:has(input:checked) { border-color: var(--err); box-shadow: 0 0 0 1px var(--err); }
+.cl-img:has(.cl-pick input:checked) { border-color: var(--err); box-shadow: 0 0 0 1px var(--err); }
 .cl-list { display: flex; flex-direction: column; gap: 2px; max-height: 320px; overflow: auto; padding: 4px 0; }
 .cl-editor { border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: #fff; }
 .cl-editor iframe { width: 100%; height: 640px; border: 0; display: block; }
@@ -1247,7 +1251,6 @@ body.eye-open .tasks { display: none; }
 .rn-manual { margin-top: 6px; display: flex; flex-direction: column; gap: 4px; }
 
 /* 상세 정리: 상하단 자리 모아 보기 · 내 템플릿 이미지 */
-.cl-img.tpl { opacity: .55; border-style: dashed; }
 /* 이미 지우기로 한 이미지 (넣을 때 기억한 배너를 자동으로 뺌 — 보기만): 연한 그림·회색 점선, 고르기 없음 */
 .cl-auto { margin-top: 12px; }
 .cl-auto > summary { cursor: pointer; font-weight: 600; font-size: 13px; color: var(--text-2); }
@@ -1259,10 +1262,23 @@ body.eye-open .tasks { display: none; }
 .cl-edge-no { font-size: 12px; min-width: 52px; }
 .cl-edge-set { display: flex; gap: 4px; flex-wrap: wrap; min-width: 0; }
 .cl-edge-sep { color: var(--muted); }
-.cl-edge-img { position: relative; width: 92px; height: 70px; padding: 0; border: 2px solid transparent; border-radius: 6px; background: #f3f4f6; cursor: pointer; overflow: hidden; }
+.cl-edge-img { position: relative; width: 92px; height: 70px; padding: 0; border: 2px solid transparent; border-radius: 6px; background: #f3f4f6; cursor: default; overflow: hidden; display: inline-block; flex: none; }
 .cl-edge-img img { width: 100%; height: 100%; object-fit: contain; display: block; }
 .cl-edge-img.on { border-color: var(--err); box-shadow: 0 0 0 1px var(--err); }
-.cl-edge-img.tpl { cursor: default; opacity: .55; border-style: dashed; border-color: var(--line); }
+.cl-edge-img input { position: absolute; top: 2px; left: 2px; z-index: 1; width: 16px; height: 16px; margin: 0; cursor: pointer; }
+.cl-dts { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 10px; margin-top: 8px; }
+.cl-dt { display: flex; gap: 10px; padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); font-size: 12px; min-width: 0; }
+.cl-dt-thumb { width: 96px; height: 96px; flex: none; object-fit: contain; background: #f3f4f6; border-radius: 6px; }
+.cl-dt-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.cl-dt-it { display: flex; align-items: center; gap: 5px; min-width: 0; cursor: pointer; }
+.cl-dt-it input { margin: 0; flex: none; }
+.cl-dt-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cl-dt-cat { max-width: 90px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cl-dt-st { flex: none; font-size: 11px; padding: 0 5px; border-radius: 4px; }
+.cl-dt-st.keep { background: #e6f4ea; color: #1e6b34; }
+.cl-dt-st.rm { background: #fdecec; color: #a12622; }
+.cl-dt-ex { margin-top: 4px; padding: 6px; border-radius: 6px; background: #fff7e6; border: 1px solid #f0d9a8; }
+@media (max-width: 700px) { .cl-dts { grid-template-columns: 1fr; } }
 .cl-edge-img i { position: absolute; left: 2px; bottom: 2px; font-size: 10px; font-style: normal; background: rgba(0,0,0,.6); color: #fff; padding: 0 3px; border-radius: 3px; }
 @media (max-width: 700px) { .cl-edge-img { width: 70px; height: 54px; } }
 

@@ -1888,12 +1888,23 @@ const App = {
       const b = e.target.closest("[data-stop-task]");
       if (b) { await this.api(`/api/tasks/${b.dataset.stopTask}/stop`, { method: "POST" }); this.toast("중단을 요청했습니다."); }
     });
-    // 목록의 상품 이미지에 마우스를 올리면 크게 보기
+    // 목록의 상품 이미지·상세 정리 이미지 카드(img.zoomable)에 마우스를 올리면 크게 보기, 누르면 큰 창으로
+    const ZOOM = "table.grid img.thumb, img.zoomable";
     const zoom = document.createElement("div");
     zoom.className = "img-zoom"; zoom.hidden = true;
     document.body.appendChild(zoom);
+    document.addEventListener("click", (e) => {
+      const im = e.target.closest?.("img.zoomable");
+      if (!im || !im.src || im.dataset.broken || e.target.closest("#modal")) return;
+      e.preventDefault(); e.stopPropagation();
+      zoom.hidden = true;
+      const src = im.dataset.full || im.src;
+      this.openModal({ title: "이미지 크게 보기", wide: true,
+        body: `<div class="img-big"><img referrerpolicy="no-referrer" src="${esc(src)}" alt="" onerror="onImgError(this)"></div>
+          <p class="small muted" style="margin:6px 0 0;word-break:break-all">${esc(src)}</p>`, buttons: [{ label: "닫기" }] });
+    }, true);
     document.addEventListener("mouseover", (e) => {
-      const im = e.target.closest?.("table.grid img.thumb");
+      const im = e.target.closest?.(ZOOM);
       if (!im || !im.src || im.dataset.broken) return;
       zoom.innerHTML = `<img referrerpolicy="no-referrer" src="${esc(im.src)}" alt="">`;
       const r = im.getBoundingClientRect(), W = 360;
@@ -1902,7 +1913,7 @@ const App = {
       zoom.style.top = `${Math.max(8, Math.min(innerHeight - W - 8, r.top + r.height / 2 - W / 2))}px`;
       zoom.hidden = false;
     });
-    document.addEventListener("mouseout", (e) => { if (e.target.closest?.("table.grid img.thumb")) zoom.hidden = true; });
+    document.addEventListener("mouseout", (e) => { if (e.target.closest?.(ZOOM)) zoom.hidden = true; });
     window.addEventListener("scroll", () => { zoom.hidden = true; }, { passive: true });
     // 화면 맨 위 제목·조작 줄은 스크롤해도 붙어 있다. 그 높이만큼 목록 막대·설정 탭을 아래에 붙인다.
     const head = () => $("#view .page-head");
