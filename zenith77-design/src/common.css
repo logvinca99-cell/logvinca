@@ -1,0 +1,6 @@
+@import url(../fonts/gothic-a1/500.css);@import url(../fonts/gothic-a1/700.css);@import url(../fonts/gothic-a1/800.css);@import url(../fonts/gothic-a1/900.css);
+@import url(../fonts/space-grotesk/500.css);@import url(../fonts/space-grotesk/700.css);
+:root{--bk:#111214;--ch:#1E2024;--g1:#2E3136;--g5:#8A8D93;--g7:#C7C9CD;--g8:#DDDEE1;--g9:#EEEFF1;--wh:#fff}
+*{margin:0;padding:0;box-sizing:border-box}
+body{width:1000px;font-family:'Gothic A1',sans-serif;color:var(--bk);-webkit-font-smoothing:antialiased;word-break:keep-all;letter-spacing:-.035em}
+.en{font-family:'Space Grotesk',sans-serif;letter-spacing:.02em}

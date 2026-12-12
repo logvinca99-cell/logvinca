@@ -1,0 +1,39 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><link rel="stylesheet" href="common.css"><style>
+.top{position:relative;height:860px;overflow:hidden;background:radial-gradient(ellipse 80% 70% at 50% 34%,#2A2D33 0%,#17181B 55%,#0D0E10 100%);color:#fff}
+.top::after{content:"";position:absolute;inset:0;opacity:.08;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E")}
+svg.sky{position:absolute;left:0;top:0}
+.eyebrow{position:absolute;top:64px;left:0;right:0;text-align:center;font-size:20px;font-weight:500;letter-spacing:.5em;color:#A9ACB2;padding-left:.5em}
+.name{position:absolute;top:470px;left:0;right:0;text-align:center}
+.name b{display:block;font-size:76px;font-weight:700;letter-spacing:.32em;padding-left:.32em;line-height:1;background:linear-gradient(180deg,#fff 30%,#B9BCC2);-webkit-background-clip:text;color:transparent}
+.name small{display:block;margin-top:20px;font-size:26px;font-weight:700;letter-spacing:.5em;padding-left:.5em;color:#C7C9CD}
+.info{position:absolute;left:64px;right:64px;bottom:64px;display:grid;grid-template-columns:1fr 1fr 1fr;border-top:1px solid rgba(255,255,255,.22);border-bottom:1px solid rgba(255,255,255,.22)}
+.info div{text-align:center;padding:26px 0 24px;position:relative}
+.info div+div::before{content:"";position:absolute;left:0;top:28px;bottom:28px;width:1px;background:rgba(255,255,255,.22)}
+.info i{display:block;font-style:normal;font-size:20px;color:#A9ACB2;font-weight:700;letter-spacing:.02em}
+.info b{display:block;margin-top:8px;font-size:28px;font-weight:800}
+</style></head><body><section class="top">
+<svg class="sky" width="1000" height="860" id="sky"></svg>
+<div class="eyebrow en">CONSTELLATION No.77</div>
+<div class="name"><b class="en">ZENITH</b><small>제니스 77</small></div>
+<div class="info"><div><i>배송 기간</i><b>주문일로부터 약 2주</b></div><div><i>발송 기준</i><b>옵션명 기준</b></div><div><i>문의</i><b>문자 전용</b></div></div>
+</section><script>
+const s=document.getElementById('sky');let h='';
+// 결정적 난수
+let seed=77;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+for(let i=0;i<120;i++){const x=rnd()*1000,y=rnd()*640,r=rnd()<.85?rnd()*1.1+.4:rnd()*1.4+1.2,o=.25+rnd()*.6;
+ if(Math.abs(x-500)<300&&y>130&&y<440&&rnd()<.6)continue;if(Math.abs(x-500)<240&&y>440)continue;h+=`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r.toFixed(2)}" fill="#fff" opacity="${o.toFixed(2)}"/>`}
+// 별자리 77
+const seven=(x,y)=>[[x,y],[x+86,y+4],[x+172,y],[x+128,y+120],[x+92,y+220],[x+62,y+300]];
+const A=seven(305,140),B=seven(525,140);
+const line=p=>`<polyline points="${p.map(q=>q.join(',')).join(' ')}" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="1.6"/>`;
+h+=line(A)+line(B);
+const star=(x,y,r)=>`<circle cx="${x}" cy="${y}" r="${r*4.5}" fill="url(#g)"/><circle cx="${x}" cy="${y}" r="${r}" fill="#fff"/>`;
+[...A,...B].forEach((p,i)=>h+=star(p[0],p[1],[5,3.5,5,3.5,4,5.5][i%6]));
+// 가장 밝은 별 (천정)
+const sp=(x,y,R)=>`<path d="M${x} ${y-R} C${x+R*.12} ${y-R*.12} ${x+R*.12} ${y-R*.12} ${x+R} ${y} C${x+R*.12} ${y+R*.12} ${x+R*.12} ${y+R*.12} ${x} ${y+R} C${x-R*.12} ${y+R*.12} ${x-R*.12} ${y+R*.12} ${x-R} ${y} C${x-R*.12} ${y-R*.12} ${x-R*.12} ${y-R*.12} ${x} ${y-R}Z" fill="#fff"/>`;
+h+=`<circle cx="697" cy="140" r="60" fill="url(#g)"/>`+sp(697,140,30);
+// 원호 (관측 궤도)
+
+s.innerHTML=`<defs><radialGradient id="g"><stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset=".35" stop-color="#DDE3F0" stop-opacity=".18"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient></defs>`+h;
+document.fonts.ready.then(()=>document.body.dataset.done=1);
+</script></body></html>
