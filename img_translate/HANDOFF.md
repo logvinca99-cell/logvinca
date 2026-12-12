@@ -40,3 +40,11 @@
 허용된 이미지 호스트: img.alicdn.com, shop-phinf.pstatic.net, file.percenty.co.kr, p.tcdn.co.kr, file.pick2sell.kr,
 huggingface.co(+cdn-lfs.hf.co, cdn-lfs-us-1.hf.co, cas-bridge.xethub.hf.co), api.commerce.naver.com.
 다운로드 시 Referer `https://smartstore.naver.com/` 헤더 사용.
+
+## 진행 방법 (대량 번역)
+- 사용자가 대표이미지(추가 사진 포함) **전부 번역**을 선택함.
+- `tools/needed.py`로 실제로 그려질 문장만 추림 → `tools/chunks.py split`으로 500개씩 묶음 →
+  보조 작업자(Sonnet 서브에이전트)가 `TRANSLATION_GUIDE.md`에 따라 `cNNNN.out.tsv` 작성 →
+  `tools/chunks.py merge`로 `tr/ko.json`에 합침.
+- 중간 결과는 `tools/checkpoint.sh <scratch>`가 `data/`에 압축해 커밋·푸시
+  (`*_det.json.gz`, `ko.json.gz`, `chunks.tgz`). 새 컨테이너에서는 이걸 풀어서 이어 하면 됨.

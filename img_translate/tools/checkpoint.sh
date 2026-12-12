@@ -6,6 +6,7 @@ mkdir -p "$R/img_translate/data"
 for f in "$S"/full/*_det.json "$S"/tr/*.json "$S"/full/*_urls.json; do
   [ -f "$f" ] && gzip -c "$f" > "$R/img_translate/data/$(basename "$f").gz"
 done
+[ -d "$S/chunks" ] && tar czf "$R/img_translate/data/chunks.tgz" -C "$S" chunks
 cd "$R" && git add img_translate/data && \
   git commit -qm "작업 중간 저장: 감지·번역 결과
 
