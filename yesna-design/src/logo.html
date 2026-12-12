@@ -1,0 +1,45 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8">
+<style>
+@font-face{font-family:PT;font-weight:600;src:url(../fonts/Pretendard-SemiBold.otf)}
+@font-face{font-family:PT;font-weight:700;src:url(../fonts/Pretendard-Bold.otf)}
+@font-face{font-family:PT;font-weight:800;src:url(../fonts/Pretendard-ExtraBold.otf)}
+@font-face{font-family:PT;font-weight:900;src:url(../fonts/Pretendard-Black.otf)}
+:root{--ink:#1F2630;--blue:#BFD0E0;--beige:#E8D9C7;--ivory:#F6F4EF;--mist:#D4DCE3;--ac:#3D5A80}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{background:transparent;font-family:PT,sans-serif;-webkit-font-smoothing:antialiased}
+.w{display:inline-block;padding:14px}
+/* B 이중 테두리 라벨 */
+.b{display:flex;align-items:center;gap:22px;background:var(--ivory);border:4px solid var(--ac);outline:1.5px solid var(--ac);outline-offset:-12px;border-radius:999px;padding:26px 48px 26px 30px}
+.b .mk{width:74px;height:74px;border-radius:50%;background:var(--ac);display:grid;place-items:center;color:#fff;font-weight:900;font-size:40px;letter-spacing:-.02em;box-shadow:0 0 0 4px var(--ivory),0 0 0 5.5px var(--ac)}
+.b b{font-size:54px;font-weight:900;color:var(--ac);letter-spacing:.06em;line-height:1}
+.b .dv{width:7px;height:46px;border-left:1.5px solid var(--ac);border-right:1.5px solid var(--ac)}
+.b small{font-size:24px;font-weight:700;color:var(--ink);letter-spacing:.12em}
+/* D 그리드 */
+.d{padding:9px;border:3.5px solid var(--ac);background:#fff}
+.d .in{border:1.5px solid var(--ac);padding:8px;display:grid;grid-template-columns:repeat(2,96px);gap:8px;background:#fff}
+.d .in div{height:96px;display:grid;place-items:center;font-size:64px;font-weight:900;color:var(--ac);line-height:1}
+.d .cap{margin-top:8px;text-align:center;font-size:19px;font-weight:800;color:var(--ac);letter-spacing:.5em;padding-left:.5em;border-top:1.5px solid var(--ac);border-bottom:1.5px solid var(--ac);padding-top:5px;padding-bottom:5px}
+</style></head><body><div class="w" id="r"></div><script>
+const v=new URLSearchParams(location.search).get('v');
+const R={
+/* A 인라인 이중선 워드마크 */
+A:`<svg width="560" height="210" viewBox="0 0 560 210">
+<g font-family="PT" font-weight="900" font-size="132" letter-spacing="6" text-anchor="middle">
+<text x="280" y="128" fill="none" stroke="#fff" stroke-width="26" stroke-linejoin="round">YSNA</text>
+<text x="280" y="128" fill="none" stroke="#3D5A80" stroke-width="18" stroke-linejoin="round">YSNA</text>
+<text x="280" y="128" fill="none" stroke="#fff" stroke-width="9" stroke-linejoin="round">YSNA</text>
+<text x="280" y="128" fill="#3D5A80">YSNA</text></g>
+<g stroke="#3D5A80" stroke-width="2"><path d="M70 176h110M70 183h110M380 176h110M380 183h110"/></g>
+<rect x="190" y="160" width="180" height="40" rx="20" fill="#fff"/>
+<text x="280" y="188" text-anchor="middle" font-family="PT" font-weight="800" font-size="24" fill="#3D5A80" letter-spacing="6">와이에스나</text></svg>`,
+B:`<div class="b"><div class="mk">Y</div><b>YSNA</b><div class="dv"></div><small>와이에스나</small></div>`,
+/* C 폴더 탭 엠블럼 */
+C:`<svg width="520" height="250" viewBox="0 0 520 250">
+<path id="f" d="M14 40 q0-24 24-24 h120 q16 0 24 14 l10 16 h290 q24 0 24 24 v136 q0 24-24 24 h-444 q-24 0-24-24z" fill="#BFD0E0" stroke="#3D5A80" stroke-width="5"/>
+<path d="M26 42 Q26 28 40 28 H154 Q163 28 168 36 L180 58 H480 Q494 58 494 72 V204 Q494 218 480 218 H40 Q26 218 26 204 Z" fill="none" stroke="#3D5A80" stroke-width="1.8"/>
+<text x="62" y="52" font-family="PT" font-weight="800" font-size="19" fill="#3D5A80" letter-spacing="3">와이에스나</text>
+<text x="260" y="168" text-anchor="middle" font-family="PT" font-weight="900" font-size="104" fill="#3D5A80" letter-spacing="14">YSNA</text></svg>`,
+D:`<div class="d"><div class="in"><div style="background:var(--blue)">Y</div><div style="background:var(--beige)">S</div><div style="background:var(--beige)">N</div><div style="background:var(--blue)">A</div></div><div class="cap">와이에스나</div></div>`};
+document.getElementById('r').innerHTML=R[v];
+document.fonts.ready.then(()=>document.body.dataset.done=1);
+</script></body></html>

@@ -1,0 +1,7 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+*{margin:0;box-sizing:border-box}body{width:1000px;height:1000px;position:relative;background:linear-gradient(160deg,#F3F1EC,#DFE4E9);font-family:sans-serif}
+.p{position:absolute;left:300px;top:330px;width:400px;height:420px;border-radius:40px;background:#fff;box-shadow:0 30px 60px rgba(30,40,60,.12);display:grid;place-items:center;color:#aab;font-size:30px}
+.f1{position:absolute;inset:22px;border:10px solid #3D5A80}.f2{position:absolute;inset:44px;border:3px solid #3D5A80}
+img{position:absolute;left:66px;top:66px}
+</style></head><body><div class="p">상품 이미지</div><div class="f1"></div><div class="f2"></div><img id="l"></body>
+<script>const q=new URLSearchParams(location.search);const i=document.getElementById('l');i.src='../output/ysna_thumb_logo_'+q.get('v')+'.png';i.style.width=q.get('w')+'px';i.onload=()=>document.body.dataset.done=1</script></html>
