@@ -52,3 +52,8 @@ huggingface.co(+cdn-lfs.hf.co, cdn-lfs-us-1.hf.co, cas-bridge.xethub.hf.co), api
 ## 업로드·엑셀
 - `tools/upload_naver.py <렌더링폴더> <urls.json>` — 10장씩 업로드, 이어하기 지원, 토큰 자동 갱신. pip: bcrypt requests
 - `tools/build_xlsx.py <원본.xlsx> <새.xlsx> <urls.json> [html_text_tr.json]` — 지정 이미지 주소만 교체(검증: 빈 맵이면 원본과 셀 단위 동일)
+
+## 상태 (2026-12-12 18:45 UTC)
+- 대표이미지 감지 완료: 34,921장 → 렌더 대상 18,886장, 박스 95,171, 고유 문장 71,419.
+- 번역 사전 `data/ko.json.gz` 71,872개 — 대표이미지 필요 문장 누락 0. 한자 잔존 제거, 프로모션 문구 DEL 정리 완료.
+- 다음: 새 세션(네이버 키 보임)에서 썸네일 재다운로드 → render → upload_naver → build_xlsx.
