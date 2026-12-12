@@ -35,6 +35,11 @@ def detect(path):
             boxes.append({"text": text, "score": round(float(score), 3), "box": b})
     return {"size": [arr.shape[1], h], "boxes": boxes}
 
+def save(data, out):
+    tmp = out + ".tmp"
+    json.dump(data, open(tmp, "w"), ensure_ascii=False)
+    os.replace(tmp, out)  # atomic: readers never see a half-written file
+
 if __name__ == "__main__":
     src, out = sys.argv[1], sys.argv[2]
     data = json.load(open(out)) if os.path.exists(out) else {}
@@ -48,6 +53,6 @@ if __name__ == "__main__":
         except Exception as e:
             data[k] = {"error": str(e)}
         if i % 10 == 0:
-            json.dump(data, open(out, "w"), ensure_ascii=False)
+            save(data, out)
             print(i, len(files), flush=True)
-    json.dump(data, open(out, "w"), ensure_ascii=False)
+    save(data, out)
