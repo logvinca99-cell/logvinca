@@ -1,0 +1,90 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>미스터오렌지 상단 (국내)</title>
+<link rel="stylesheet" href="common.css"><script src="char.js"></script>
+<style>
+body{background:#fff}
+.page{position:relative;height:1550px;overflow:hidden;background:var(--cream)}
+.abs{position:absolute}
+.c{left:0;right:0;text-align:center}
+.slice{position:absolute;border-radius:50%;background:#FFE9D4}
+.sub{top:57px;font-size:22px;font-weight:600;color:var(--brown)}
+.title{left:272px;top:116px;font-size:96px;font-weight:900;color:#FF7C1D;letter-spacing:-.045em;line-height:1.1;white-space:nowrap}
+.dots{left:272px;top:108px;width:458px;display:flex;justify-content:space-around;padding:0 10px}
+.dots i{width:12px;height:12px;border-radius:50%;background:#FF7C1D}
+.en{top:236px;left:406px;font-size:20px;font-weight:800;color:#FF7C1D;letter-spacing:.42em}
+.notice{top:294px;font-size:29px;font-weight:600}
+.notice span{position:relative;display:inline-block;padding:0 10px;z-index:0}
+.notice span::before{content:"";position:absolute;left:0;right:0;bottom:4px;height:15px;background:var(--peach);z-index:-1}
+.notice b{font-weight:800}
+.box{left:44px;top:420px;width:760px;height:348px;border:3px solid var(--or);border-radius:24px;overflow:hidden;background:#fff}
+.pill{top:398px;left:325px;width:198px;height:48px;border:3px solid var(--or);border-radius:30px;background:#fff;display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:800;z-index:3}
+.steps{top:476px;left:81px;width:686px;display:flex;justify-content:space-between}
+.st{position:relative;width:100px;text-align:center}
+.st .ci{width:100px;height:100px;border-radius:50%;background:var(--cream);border:3px solid var(--line);display:grid;place-items:center}
+.st.on .ci{background:var(--or);border-color:var(--or)}
+.st .n{position:absolute;left:-4px;top:-8px;width:30px;height:30px;border-radius:50%;background:var(--or);color:#fff;font-size:16px;font-weight:800;display:grid;place-items:center}
+.st.on .n{background:var(--ink)}
+.st p{margin-top:14px;font-size:19px;font-weight:700;white-space:nowrap;margin-left:-20px;margin-right:-20px}
+.dash{top:526px;left:181px;width:486px;border-top:2px dashed #F8CBA6}
+.orp{left:44px;top:644px;width:760px;height:124px;background:var(--or);border-radius:0 0 22px 22px;color:#fff;text-align:center;padding-top:24px}
+.orp small{display:block;font-size:19px;font-weight:600}
+.orp b{display:block;margin-top:4px;font-size:28px;font-weight:800;letter-spacing:-.035em}
+.orp b em{font-style:normal;background:#fff;color:var(--or);border-radius:5px;padding:0 8px;margin:0 2px}
+.dl{top:812px;font-size:27px;font-weight:800;white-space:nowrap}
+.dl .big{font-size:56px;font-weight:900;color:var(--or);margin:0 6px;letter-spacing:-.04em;vertical-align:-4px}
+.dl small{font-size:19px;font-weight:600;color:var(--brown)}
+.dlsub{top:888px;font-size:17px;font-weight:500;color:var(--brown)}
+.tri{left:0;top:975px;width:848px;height:347px;background:var(--or);clip-path:polygon(510px 120px,848px 0,848px 347px,0 347px,0 120px)}
+.light{left:0;top:975px;width:848px;height:120px;background:#FFEEDF;clip-path:polygon(0 0,848px 0,848px 0,510px 120px,0 120px)}
+.bandt{left:44px;top:1015px;font-size:36px;font-weight:900;color:var(--or);letter-spacing:-.04em}
+.bt1{top:1138px;font-size:24px;font-weight:600;color:#fff}
+.bdots{top:1186px;display:flex;justify-content:center;gap:24px}.bdots i{width:9px;height:9px;border-radius:50%;background:#fff}
+.bbox{top:1203px;left:133px;width:582px;height:60px;background:#fff;border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:33px;font-weight:800;color:var(--or);letter-spacing:-.04em}
+.foot{left:0;top:1322px;width:848px;height:228px;background:#fff}
+.f1{top:1368px;font-size:22px;font-weight:600}.f1 i{display:inline-block;width:2px;height:20px;background:#D9C9BB;margin:0 12px;vertical-align:-2px}
+.f2{top:1412px;font-size:32px;font-weight:800;letter-spacing:-.035em}.f2 em{font-style:normal;color:var(--or);font-size:37px;font-weight:900;margin:0 4px}
+.f3{top:1467px;font-size:20px;font-weight:600;color:var(--brown)}
+</style></head><body><div class="page">
+<div class="slice" style="left:590px;top:-75px;width:310px;height:310px;background:#FFE9D4"></div>
+<svg class="abs" style="left:590px;top:-75px" width="310" height="310" viewBox="0 0 310 310"><circle cx="155" cy="155" r="128" fill="none" stroke="#FFF5EB" stroke-width="0"/><g stroke="#FFF5EB" stroke-width="9" opacity=".75">${''}</g></svg>
+<div class="abs" id="slices"></div>
+<div class="abs c sub">합리적인 가격으로! 꼼꼼하게!</div>
+<div class="abs" style="left:122px;top:116px" id="ch"></div>
+<div class="abs dots"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+<div class="abs title">미스터오렌지</div>
+<div class="abs en">MR. ORANGE</div>
+<div class="abs c notice"><span>본 상품은 <b>주문일로부터 약 2주</b> 소요되는 상품입니다.</span></div>
+<div class="abs box"></div>
+<div class="abs pill">배송 진행 순서</div>
+<div class="abs dash"></div>
+<div class="abs steps" id="steps"></div>
+<div class="abs orp"><small>옵션 선택, 헷갈리셨죠?</small><b>대표 사진이 아닌 <em>옵션명과 옵션 이미지</em>를 꼭 확인해 주세요</b></div>
+<div class="abs c dl">주문일로부터 수령까지<span class="big">약 2주</span>소요됩니다.</div>
+<div class="abs c dlsub">(단, 명절 · 천재지변 · 택배사 사정 등으로 인해 배송이 지연될 수 있습니다.)</div>
+<div class="abs light"></div>
+<div class="abs tri"></div>
+<div class="abs bandt">합리적인 쇼핑 미스터오렌지</div>
+<svg class="abs" style="left:650px;top:1018px" width="136" height="88" viewBox="0 0 136 88" id="truck"><path fill="#fff" d="M4 10h78v58H4zM86 28h26l20 22v18H86z"/><circle cx="28" cy="72" r="13" fill="#fff" stroke="#FF7A1A" stroke-width="6"/><circle cx="108" cy="72" r="13" fill="#fff" stroke="#FF7A1A" stroke-width="6"/><path d="M94 34h16l14 16H94z" fill="#FF7A1A" opacity=".9"/></svg>
+<div class="abs c bt1">미스터오렌지의 모든 상품은</div>
+<div class="abs bdots" style="left:0;right:0"><i></i><i></i><i></i></div>
+<div class="abs bbox">출고 전 꼼꼼히 검수 후 발송합니다.</div>
+<div class="abs foot"></div>
+<div class="abs c f1">상품문의<i></i>교환·반품 접수는</div>
+<div class="abs c f2">고객센터<em>010-5934-5488</em>문자로 연락 바랍니다.</div>
+<div class="abs c f3">전화 상담은 운영하지 않습니다 (문자로 남겨주세요)</div>
+</div>
+<script>
+function slice(cx,cy,r,clip){const n=8;let s=`<svg class="abs" style="left:${cx-r}px;top:${cy-r}px;overflow:visible" width="${2*r}" height="${2*r}"><circle cx="${r}" cy="${r}" r="${r}" fill="#FFE9D4"/><circle cx="${r}" cy="${r}" r="${r*.82}" fill="#FFDDBF"/>`;
+for(let i=0;i<n;i++){const a=i*Math.PI/n*2+Math.PI/8;s+=`<line x1="${r}" y1="${r}" x2="${r+Math.cos(a)*r*.82}" y2="${r+Math.sin(a)*r*.82}" stroke="#FFE9D4" stroke-width="${r*.07}" stroke-linecap="round"/>`}
+s+=`<circle cx="${r}" cy="${r}" r="${r*.1}" fill="#FFE9D4"/></svg>`;return s}
+document.getElementById('slices').outerHTML=slice(748,82,160)+`<div class="abs" style="left:-130px;top:265px;width:260px;height:110px;overflow:hidden">${slice(130,130,125).replace('class="abs" style="left:5px;top:5px;','style="position:absolute;left:5px;top:5px;')}</div>`;
+document.getElementById('ch').innerHTML=orangeChar(128);
+const I={cart:'<path d="M14 18h6l6 22h22l5-16H24" stroke="#2A1E16"/><circle cx="29" cy="47" r="3" fill="#2A1E16"/><circle cx="45" cy="47" r="3" fill="#2A1E16"/><path d="M31 30l5 5 9-9" stroke="#FF7A1A"/>',
+house:'<path d="M14 30L32 17l18 13v20H14z" stroke="#2A1E16"/><rect x="21" y="34" width="22" height="16" fill="#2A1E16" stroke="none"/><path d="M24 39h16M24 44h16" stroke="#FF7A1A"/>',
+clip:'<rect x="17" y="17" width="30" height="34" rx="4" stroke="#2A1E16"/><rect x="26" y="13" width="12" height="7" rx="2" fill="#FF7A1A" stroke="#2A1E16" stroke-width="2"/><path d="M22 28l3 3 5-5M22 40l3 3 5-5" stroke="#FF7A1A"/><path d="M34 29h8M34 41h8" stroke="#2A1E16"/>',
+box:'<path d="M14 24l18-8 18 8v20l-18 8-18-8z" stroke="#2A1E16"/><path d="M14 24l18 8 18-8M32 32v20" stroke="#2A1E16"/><path d="M23 20l18 8v7" stroke="#FF7A1A"/>',
+doc:'<path d="M18 14h22l6 6v14" stroke="#2A1E16"/><path d="M18 14v34h14" stroke="#2A1E16"/><path d="M24 24h14M24 31h10" stroke="#2A1E16"/><circle cx="40" cy="41" r="7" stroke="#FF7A1A"/><path d="M45 46l5 5" stroke="#FF7A1A"/>',
+truck:'<path d="M12 21h24v20H12zM36 27h8l7 7v7H36z" fill="#fff" stroke="#fff" stroke-width="2"/><circle cx="21" cy="44" r="5" fill="#FF7A1A" stroke="#fff"/><circle cx="43" cy="44" r="5" fill="#FF7A1A" stroke="#fff"/>'};
+const S=[['cart','주문·결제'],['house','발주'],['clip','상품 검수'],['box','안전 포장'],['doc','송장 등록'],['truck','배송']];
+document.getElementById('steps').innerHTML=S.map(([k,t],i)=>`<div class="st ${i==5?'on':''}"><div class="ci"><svg width="${i==5?64:56}" height="${i==5?64:56}" viewBox="8 8 48 48" fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">${I[k]}</svg></div><span class="n">${i+1}</span><p>${t}</p></div>`).join('');
+document.fonts.ready.then(()=>document.body.dataset.done=1);
+</script></body></html>

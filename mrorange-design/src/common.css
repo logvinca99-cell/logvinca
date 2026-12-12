@@ -1,0 +1,8 @@
+@font-face{font-family:PT;font-weight:500;src:url(../fonts/Pretendard-Medium.otf)}
+@font-face{font-family:PT;font-weight:600;src:url(../fonts/Pretendard-SemiBold.otf)}
+@font-face{font-family:PT;font-weight:700;src:url(../fonts/Pretendard-Bold.otf)}
+@font-face{font-family:PT;font-weight:800;src:url(../fonts/Pretendard-ExtraBold.otf)}
+@font-face{font-family:PT;font-weight:900;src:url(../fonts/Pretendard-Black.otf)}
+*{box-sizing:border-box;margin:0;padding:0}
+:root{--or:#FF7A1A;--cream:#FFF5EB;--ink:#2A1E16;--brown:#675243;--peach:#FFEACD;--line:#FCE3CC}
+body{width:848px;font-family:PT,sans-serif;-webkit-font-smoothing:antialiased;letter-spacing:-.02em;color:var(--ink);word-break:keep-all}

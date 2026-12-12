@@ -1,0 +1,28 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><link rel="stylesheet" href="common.css"><script src="char.js"></script>
+<style>
+html,body{background:transparent;width:auto}
+.w{display:inline-block;padding:16px}
+/* A 알약 배지 */
+.a{display:flex;align-items:center;gap:14px;background:var(--or);border:5px solid #fff;border-radius:999px;padding:12px 34px 12px 14px;box-shadow:0 6px 16px rgba(120,50,0,.22)}
+.a .cw{width:84px;height:84px;border-radius:50%;background:#fff;display:grid;place-items:center}
+.a b{display:block;font-size:44px;font-weight:900;color:#fff;letter-spacing:.02em;line-height:1}
+.a small{display:block;margin-top:6px;font-size:19px;font-weight:800;color:#FFE3CC;letter-spacing:.18em}
+/* B 원형 스탬프 */
+.b{position:relative;width:400px;height:400px}
+/* C 워드마크 */
+.c{display:flex;align-items:center;gap:18px}
+.c .t b{display:block;font-size:76px;font-weight:900;color:#FF7C1D;letter-spacing:-.045em;line-height:1;-webkit-text-stroke:0;paint-order:stroke fill}
+.c .t small{display:block;margin-top:8px;font-size:21px;font-weight:800;color:#FF7C1D;letter-spacing:.42em}
+.stroke b{-webkit-text-stroke:8px #fff!important;paint-order:stroke fill}.stroke small{-webkit-text-stroke:5px #fff;paint-order:stroke fill}
+</style></head><body><div class="w" id="r"></div><script>
+const v=new URLSearchParams(location.search).get('v');
+const R={
+A:`<div class="a"><div class="cw">${orangeChar(70)}</div><div><b>MR. ORANGE</b><small>미스터오렌지</small></div></div>`,
+B:`<div class="b"><svg width="400" height="400" viewBox="0 0 400 400"><defs><path id="ring" d="M200 200 m-150 0 a150 150 0 1 1 300 0 a150 150 0 1 1 -300 0"/></defs>
+<circle cx="200" cy="200" r="192" fill="#FF7A1A" stroke="#fff" stroke-width="8"/><circle cx="200" cy="200" r="118" fill="#FFF5EB"/>
+<text font-family="PT" font-weight="900" font-size="34" fill="#fff" ><textPath href="#ring" startOffset="0" textLength="930" lengthAdjust="spacing">MR. ORANGE · 미스터오렌지 · MR. ORANGE · 미스터오렌지 · </textPath></text></svg>
+<div style="position:absolute;left:105px;top:100px">${orangeChar(190)}</div></div>`,
+C:`<div class="c stroke"><div style="filter:drop-shadow(0 0 0 #fff) drop-shadow(3px 0 0 #fff) drop-shadow(-3px 0 0 #fff) drop-shadow(0 3px 0 #fff) drop-shadow(0 -3px 0 #fff)">${orangeChar(104)}</div><div class="t"><b>미스터오렌지</b><small>MR. ORANGE</small></div></div>`};
+document.getElementById('r').innerHTML=R[v];
+document.fonts.ready.then(()=>document.body.dataset.done=1);
+</script></body></html>
