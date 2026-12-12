@@ -93,7 +93,6 @@ class Finder:
 
     def __init__(self, keys):
         self.keys = set(keys)
-        self._memo = {}
         hosts, self.any_data, self.full = {}, False, False
         for k in self.keys:
             if k.startswith("data:"):
@@ -125,34 +124,6 @@ class Finder:
             if k in self.keys and k not in out:
                 out[k] = "상단" if j < banner.EDGE_N else "하단" if j >= n - banner.EDGE_N else "가운데"
         return out
-
-    def in_raw(self, raw):
-        """압축 푼 원본 JSON → {열쇠: 자리} (없으면 빈 dict)."""
-        if self.full or (self.any_data and b"data:" in raw):
-            try:
-                row = json.loads(raw)
-            except ValueError:
-                return {}
-            return self.found((row or {}).get("상세설명") or "")
-        if not self.rx:
-            return {}
-        out, n, memo = {}, None, self._memo
-        for m in self.rx.finditer(raw):
-            b = m.group(1)
-            k = memo.get(b)
-            if k is None:
-                k = memo[b] = banner.url_key("https://" + b.decode("utf-8", "ignore")) if len(memo) < 100000 else ""
-                if not k:
-                    k = banner.url_key("https://" + b.decode("utf-8", "ignore"))
-            if k not in self.keys or k in out:
-                continue
-            if n is None:
-                n = raw.count(b"<img") + raw.count(b"<IMG")
-            i = m.start()
-            j = raw.count(b"<img", 0, i) + raw.count(b"<IMG", 0, i) - 1   # 몇 번째 이미지인가 (자리 표시용)
-            out[k] = "상단" if 0 <= j < banner.EDGE_N else "하단" if j >= n - banner.EDGE_N else "가운데"
-        return out
-
 
 # ───────────────────────── 범위
 
