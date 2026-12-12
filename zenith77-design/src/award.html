@@ -1,0 +1,61 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><link rel="stylesheet" href="common.css"><script src="laurel.js"></script><style>
+section{position:relative;overflow:hidden}
+svg{position:absolute;left:0;top:0}
+.c{position:absolute;left:0;right:0;text-align:center}
+.mt{background:linear-gradient(180deg,#FFFFFF 0%,#E6E8EB 38%,#8E939A 52%,#E9EBEE 70%,#B5B9BF 100%);-webkit-background-clip:text;color:transparent;filter:drop-shadow(0 2px 0 rgba(0,0,0,.55))}
+.gd{background:linear-gradient(180deg,#FFF6D6 0%,#F1D894 38%,#A57D2A 52%,#F6E2A6 70%,#C9A24A 100%);-webkit-background-clip:text;color:transparent;filter:drop-shadow(0 2px 0 rgba(0,0,0,.6))}
+.dark{background:radial-gradient(ellipse 60% 75% at 50% 18%,#3B3E44 0%,#1C1D20 55%,#0E0E10 100%);color:#fff}
+.stud{background:radial-gradient(ellipse 70% 60% at 50% 30%,#F4F5F6,#D3D5D9 70%,#BFC2C7);color:var(--bk)}
+.rib{display:inline-block;position:relative;background:#111214;color:#fff;font-size:26px;font-weight:800;letter-spacing:.4em;padding:14px 40px 14px calc(40px + .4em);border-top:2px solid #C7CAD0;border-bottom:2px solid #C7CAD0}
+.rib::before,.rib::after{content:"";position:absolute;top:10px;width:46px;height:100%;background:#0A0A0B;z-index:-1;border-top:2px solid #8E939A;border-bottom:2px solid #8E939A}
+.rib::before{left:-34px;clip-path:polygon(0 0,100% 0,100% 100%,0 100%,26% 50%)}.rib::after{right:-34px;clip-path:polygon(0 0,100% 0,74% 50%,100% 100%,0 100%)}
+</style></head><body><div id="r"></div><script>
+const v=new URLSearchParams(location.search).get('v');
+const T={
+/* A 월계관 엠블럼 (실버) */
+A:()=>`<section class="dark" style="height:720px"><svg width="1000" height="720"><defs>${defs('silver')}</defs>${wreath(500,372,250,'silver',146,15,64,21)}${ribbon(500,560,300,62,'silver','제니스 77',26,'#fff')}</svg>
+<div class="c en" style="top:176px;font-size:26px;font-weight:700;letter-spacing:.6em;padding-left:.6em;color:#C7CAD0">ZENITH</div>
+<div class="c en mt" style="top:206px;font-size:300px;font-weight:700;letter-spacing:-.05em;line-height:1">77</div></section>`,
+/* B 트로피 스튜디오 */
+B:()=>{const m='silver';return `<section class="stud" style="height:860px"><svg width="1000" height="860"><defs>${defs(m)}
+<radialGradient id="sh"><stop offset="0" stop-color="#000" stop-opacity=".35"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient></defs>
+<ellipse cx="500" cy="618" rx="230" ry="26" fill="url(#sh)"/>
+${branch(500,330,250,100,215,14,56,19,m)}${branch(500,330,250,80,-35,14,56,19,m)}
+<path d="M392 196 C312 196 314 318 414 330" fill="none" stroke="url(#ch-${m})" stroke-width="16" stroke-linecap="round"/>
+<path d="M608 196 C688 196 686 318 586 330" fill="none" stroke="url(#ch-${m})" stroke-width="16" stroke-linecap="round"/>
+<path d="M376 150 H624 L612 262 Q596 372 500 396 Q404 372 388 262 Z" fill="url(#ch-${m})"/>
+<path d="M376 150 H624 L622 166 H378 Z" fill="#fff" opacity=".55"/>
+${star5(500,258,44,'url(#chv-'+m+')')}<path d="${''}" />
+<rect x="486" y="394" width="28" height="56" fill="url(#ch-${m})"/><ellipse cx="500" cy="420" rx="34" ry="12" fill="url(#ch-${m})"/>
+<path d="M446 450 H554 L572 490 H428 Z" fill="url(#ch-${m})"/>
+<rect x="400" y="490" width="200" height="118" rx="6" fill="#141517"/><rect x="430" y="520" width="140" height="58" rx="3" fill="url(#ch-${m})"/>
+<text x="500" y="558" text-anchor="middle" font-family="Space Grotesk" font-weight="700" font-size="28" fill="#1A1B1E" letter-spacing="3">NO.77</text></svg>
+<div class="c en" style="top:668px;font-size:64px;font-weight:700;letter-spacing:.2em;padding-left:.2em;line-height:1">ZENITH 77</div>
+<div class="c" style="top:752px;font-size:28px;font-weight:700;color:#2E3136">제니스 77을 찾아 주셔서 감사합니다</div></section>`},
+/* C 가지 사이 문구 */
+C:()=>`<section class="dark" style="height:620px"><svg width="1000" height="620"><defs>${defs('silver')}</defs>
+${branch(500,330,330,140,215,12,58,20,'silver')}${branch(500,330,330,40,-35,12,58,20,'silver')}</svg>
+<div class="c en" style="top:150px;font-size:24px;font-weight:700;letter-spacing:.6em;padding-left:.6em;color:#AEB2B8">ZENITH 77</div>
+<div class="c mt" style="top:206px;font-size:66px;font-weight:900;letter-spacing:-.04em;line-height:1.3">고객님의 선택에<br>감사드립니다</div>
+<div class="c" style="top:420px;display:flex;justify-content:center;gap:18px;align-items:center"><svg style="position:static" width="200" height="40"><defs>${defs('silver')}</defs>${star5(20,20,14,'url(#chv-silver)')}${star5(60,20,14,'url(#chv-silver)')}${star5(100,20,14,'url(#chv-silver)')}${star5(140,20,14,'url(#chv-silver)')}${star5(180,20,14,'url(#chv-silver)')}</svg></div>
+<div class="c" style="top:478px;font-size:26px;font-weight:700;color:#C7CAD0;letter-spacing:.3em;padding-left:.3em">제니스 77</div></section>`,
+/* D 메달 */
+D:()=>{const m='silver';return `<section class="stud" style="height:840px"><svg width="1000" height="840"><defs>${defs(m)}
+<radialGradient id="md" cx=".42" cy=".38"><stop offset="0" stop-color="#FAFBFC"/><stop offset=".55" stop-color="#BFC3C9"/><stop offset=".8" stop-color="#8A8F96"/><stop offset="1" stop-color="#D5D8DC"/></radialGradient>
+<radialGradient id="sh2"><stop offset="0" stop-color="#000" stop-opacity=".28"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient></defs>
+<path d="M360 0 H460 L540 300 H440 Z" fill="#1B1C1F"/><path d="M640 0 H540 L460 300 H560 Z" fill="#2E3136"/>
+<path d="M385 0 H405 L485 300 H465 Z" fill="#9EA2A8"/><path d="M615 0 H595 L515 300 H535 Z" fill="#9EA2A8"/>
+<rect x="452" y="286" width="96" height="26" rx="6" fill="url(#ch-${m})"/>
+<ellipse cx="500" cy="660" rx="150" ry="22" fill="url(#sh2)"/>
+<circle cx="500" cy="470" r="172" fill="url(#ch-${m})"/><circle cx="500" cy="470" r="156" fill="url(#md)"/><circle cx="500" cy="470" r="156" fill="none" stroke="#6E737A" stroke-width="2" stroke-opacity=".5"/>
+${wreath(500,476,118,m,136,11,36,13)}
+<text x="500" y="436" text-anchor="middle" font-family="Space Grotesk" font-weight="700" font-size="22" fill="#3A3D43" letter-spacing="7">ZENITH</text>
+<text x="500" y="530" text-anchor="middle" font-family="Space Grotesk" font-weight="700" font-size="104" fill="#2A2C30" letter-spacing="-4" style="filter:drop-shadow(0 1.5px 0 rgba(255,255,255,.8))">77</text></svg>
+<div class="c" style="top:712px;font-size:44px;font-weight:900;letter-spacing:-.03em">제니스 77</div></section>`},
+/* E 월계관 엠블럼 (블랙+골드) */
+E:()=>`<section class="dark" style="height:720px"><svg width="1000" height="720"><defs>${defs('gold')}</defs>${wreath(500,372,250,'gold',146,15,64,21)}${ribbon(500,560,300,62,'gold','제니스 77',26,'#F6E2A6')}</svg>
+<div class="c en" style="top:176px;font-size:26px;font-weight:700;letter-spacing:.6em;padding-left:.6em;color:#E3C67A">ZENITH</div>
+<div class="c en gd" style="top:206px;font-size:300px;font-weight:700;letter-spacing:-.05em;line-height:1">77</div></section>`};
+document.getElementById('r').innerHTML=T[v]();
+document.fonts.ready.then(()=>document.body.dataset.done=1);
+</script></body></html>
