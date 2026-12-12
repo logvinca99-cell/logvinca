@@ -1,0 +1,41 @@
+# 작업 인수인계: 업스타 엑셀 이미지 중국어 → 한국어
+
+## 목표
+업스타 업로드용 엑셀(상품 7,298개, 시트 `전체선택`)의 대표이미지(`썸네일` 열, 파이썬 리스트 문자열)와
+상세이미지(`상세설명` 열 HTML 안의 `<img src>`) 속 중국어를 자연스러운 한국어로 바꾼 이미지로 교체하고,
+같은 양식의 새 엑셀을 만든다. 업스타는 그 엑셀(HTML 포함)을 그대로 가져간다.
+
+- 원본 엑셀: 사용자가 업로드한 `breezemood_7298_업스타_업로드할_거셀업_수집본.xlsx`
+  (새 세션에서는 사용자에게 다시 첨부를 요청해야 함. 저장소에는 넣지 않음)
+- 비용 없이 Claude 요금제 + 무료 오픈소스로만 처리하기로 결정.
+
+## 결정된 방식
+1. 다운로드: `tools/fetch.py <xlsx> <out> thumbs|detail|all` (이어받기 지원)
+2. 감지: `tools/detect.py` — RapidOCR(rapidocr-onnxruntime, 모델 내장. PaddleOCR 모델 서버는 막혀 있음)
+3. 번역(A 방식 선택): 무료 NLLB-200-distilled-600M을 CTranslate2 int8로 변환해 CPU에서 번역
+   (`ct2-transformers-converter --model facebook/nllb-200-distilled-600M --quantization int8`),
+   자주 나오는 문구 상위 수천 개는 Claude가 직접 다듬어 덮어쓴다.
+   - `"<DEL>"` = 지우기만: 중국 공장/매장명, 타오바오 쿠폰·할인·면이자, 发票/开票, 小红书,
+     중국 택배·반품 규정, 江浙沪 배송 등 한국 판매에 맞지 않는 문구
+   - `""` = 손대지 않기: OCR 오인식(예: 한국어 "님"을 "台"로 읽은 리뷰어 아이디)
+   - 상담·대량구매 유도 문구는 지우면 빈 뱃지가 남으므로 "상담 문의 환영" 등으로 번역
+   - 샘플 번역 663개: `tr/sample_ko.json` (말투 기준으로 사용)
+4. 렌더링: `tools/render.py` — LaMa(simple-lama-inpainting 가중치, CPU로 직접 로드) + Pretendard
+   (npm `pretendard@1.3.9` 패키지의 static otf). 획 두께로 굵기 자동 선택,
+   제품 몸체에 인쇄된 작은 저대비 라벨은 원본 유지.
+5. 업로드: 네이버 커머스 API `POST /external/v1/product-images/upload` (한 번에 최대 10장)
+   - 인증: 환경변수 `NAVER_CLIENT_ID`, `NAVER_CLIENT_SECRET` (Default 환경에 저장됨)
+   - 토큰: `POST /external/v1/oauth2/token`, client_secret_sign = base64(bcrypt(client_id + "_" + timestamp_ms, client_secret)), grant_type=client_credentials, type=SELF
+   - 키 값은 절대 출력·로그·커밋하지 말 것
+6. 엑셀 생성: 중국어가 있던 이미지 URL만 새 pstatic URL로 바꾸고 나머지는 그대로. HTML 본문에 중국어가 있는 1개 상품은 텍스트 번역.
+
+## 순서
+대표이미지(약 3.5만 장) 먼저 → 결과 보여주고 확인 → 상세이미지(약 19만 장).
+
+## 성능 (CPU 4코어, GPU 없음)
+감지 약 0.4초/장, 렌더링 약 1.5초/장. 샘플에서 이미지의 약 60%에 중국어.
+
+## 네트워크
+허용된 이미지 호스트: img.alicdn.com, shop-phinf.pstatic.net, file.percenty.co.kr, p.tcdn.co.kr, file.pick2sell.kr,
+huggingface.co(+cdn-lfs.hf.co, cdn-lfs-us-1.hf.co, cas-bridge.xethub.hf.co), api.commerce.naver.com.
+다운로드 시 Referer `https://smartstore.naver.com/` 헤더 사용.
