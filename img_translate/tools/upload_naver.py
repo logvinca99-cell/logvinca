@@ -1,5 +1,5 @@
 """Upload rendered images to Naver Commerce image hosting (resumable).
-Usage: upload_naver.py <rendered_dir> <urls.json>
+Usage: upload_naver.py <rendered_dir> <urls.json>   |   upload_naver.py --check
 Reads NAVER_CLIENT_ID / NAVER_CLIENT_SECRET from the environment. Never prints them.
 urls.json: {image_key (file name without extension): "https://shop-phinf.pstatic.net/..."}"""
 import sys, os, json, time, base64, glob
@@ -49,6 +49,8 @@ def save(d, p):
     os.replace(p + ".tmp", p)
 
 if __name__ == "__main__":
+    if sys.argv[1:2] == ["--check"]:  # only test that this machine's IP may call the API
+        token(); print("token ok"); sys.exit(0)
     src, out_p = sys.argv[1:3]
     urls = json.load(open(out_p)) if os.path.exists(out_p) else {}
     todo = sorted(p for p in glob.glob(os.path.join(src, "*.jpg"))
