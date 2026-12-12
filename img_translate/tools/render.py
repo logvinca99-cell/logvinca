@@ -214,5 +214,6 @@ for _k, (name, info) in enumerate(DET.items()):
     for (b, (color, font, bgc)), room in zip(keep, rooms([b for b, _ in keep], W)):
         draw_text(pil, b["box"], room, TR[b["text"]].strip(), color, font, bgc)
     base = os.path.splitext(name)[0]
-    pil.save(os.path.join(out_dir, base + ".jpg"), quality=92)
+    pil.save(os.path.join(out_dir, base + ".jpg.tmp"), "JPEG", quality=92)
+    os.replace(os.path.join(out_dir, base + ".jpg.tmp"), os.path.join(out_dir, base + ".jpg"))
     print("done", name, len(boxes), flush=True)
