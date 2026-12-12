@@ -1,0 +1,87 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><link rel="stylesheet" href="common.css"><style>
+.t{position:relative;overflow:hidden}
+.grain::after{content:"";position:absolute;inset:0;pointer-events:none;opacity:.09;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)'/%3E%3C/svg%3E")}
+svg.abs{position:absolute;left:0;top:0}
+.c{position:absolute;left:0;right:0;text-align:center}
+.silver{background:linear-gradient(180deg,#fff 25%,#A9ADB4);-webkit-background-clip:text;color:transparent}
+/* A */
+.A{height:780px;background:#0A0B0D;color:#fff}
+/* B */
+.B{height:700px;background:linear-gradient(180deg,#EFF0F2,#E1E2E5);color:var(--bk)}
+.B .ey{top:84px;font-size:24px;font-weight:800;letter-spacing:.6em;padding-left:.6em}
+.B .big{top:150px;font-size:252px;font-weight:700;letter-spacing:-.045em;line-height:1}
+.B .big sup{position:relative;top:-118px;margin-left:6px;display:inline-block;width:64px;height:64px}
+.B .rule{left:72px;right:72px;top:470px;height:2px;background:var(--bk)}
+.B .fn{top:510px;font-size:30px;font-weight:800;line-height:1.5}
+.B .fn i{display:inline-block;width:22px;height:22px;margin-right:12px;vertical-align:1px}
+.B .fn small{display:block;margin-top:6px;font-size:24px;font-weight:600;color:#45484D}
+/* C */
+.C{height:720px;background:radial-gradient(ellipse 80% 80% at 50% 45%,#E4E5E8,#C3C5CA);color:var(--bk)}
+.C .row{top:232px;display:flex;justify-content:center;align-items:center;gap:6px;font-weight:700}
+.C .row b{font-size:104px;letter-spacing:-.04em;line-height:1}
+.C .row .p{font-size:190px;font-weight:500;color:#7C8087;line-height:1;margin-top:-22px}
+.C .cap{width:230px;height:128px;border-radius:64px;background:radial-gradient(ellipse at 50% 45%,#3A3D43,#0E0F11 70%);display:grid;place-items:center;margin:0 4px;box-shadow:inset 0 2px 0 rgba(255,255,255,.12),0 18px 30px -12px rgba(0,0,0,.45)}
+.C .wel{top:452px;font-size:34px;font-weight:800;letter-spacing:-.04em}
+.C .k{position:absolute;font-size:22px;font-weight:700;letter-spacing:.04em;color:#26282C}
+.C .k.l{left:56px}.C .k.r{right:56px;text-align:right}.C .k.t{top:52px}.C .k.b{bottom:52px}
+.C .line{position:absolute;left:56px;right:56px;height:1.5px;background:#26282C;opacity:.5}
+/* D */
+.D{height:740px;background:radial-gradient(ellipse 70% 80% at 50% 30%,#2B2E34,#121316 75%);color:#fff}
+.D .ey{top:92px;font-size:22px;letter-spacing:.5em;padding-left:.5em;color:#A9ACB2}
+.D h2{top:150px;font-size:54px;font-weight:800;line-height:1.38;letter-spacing:-.045em}
+.D .btn{top:350px;display:flex;justify-content:center}
+.D .btn div{display:flex;align-items:center;gap:16px;background:linear-gradient(180deg,#fff,#D9DBDF);color:var(--bk);border-radius:999px;padding:26px 60px;font-size:36px;font-weight:900;box-shadow:0 20px 40px -10px rgba(0,0,0,.6),0 0 0 8px rgba(255,255,255,.08)}
+.D .sub{top:520px;font-size:28px;font-weight:600;color:#D4D6DA;line-height:1.6}
+.D .ft{bottom:56px;font-size:23px;font-weight:600;color:#9EA1A7}
+/* E */
+.E{height:800px;background:linear-gradient(115deg,#F4F5F6 0%,#CDD0D4 28%,#F1F2F3 46%,#BFC2C7 68%,#E9EAEC 86%,#C9CCD0 100%);color:var(--bk)}
+.E h2{top:540px;font-size:52px;font-weight:900;letter-spacing:-.045em}
+.E p{top:618px;font-size:28px;font-weight:700;color:#2E3136}
+/* F */
+.F{height:700px;background:linear-gradient(180deg,#1A1B1E,#0B0B0C);color:#fff}
+.F .num{top:40px;font-family:'Space Grotesk';font-weight:700;font-size:640px;letter-spacing:-.07em;line-height:.9;background:linear-gradient(180deg,#F2F3F5 10%,rgba(160,164,170,.55) 55%,rgba(30,31,34,0) 88%);-webkit-background-clip:text;color:transparent}
+.F .nm{top:470px;font-size:46px;font-weight:700;letter-spacing:.5em;padding-left:.5em}
+.F .kr{top:536px;font-size:26px;font-weight:700;letter-spacing:.5em;padding-left:.5em;color:#C7C9CD}
+.F .ft{bottom:52px;font-size:24px;font-weight:600;color:#B5B8BD}
+</style></head><body><div id="r"></div><script>
+const v=new URLSearchParams(location.search).get('v');
+const sp=(x,y,R,f='#fff',k=.12)=>`<path d="M${x} ${y-R}C${x+R*k} ${y-R*k} ${x+R*k} ${y-R*k} ${x+R} ${y}C${x+R*k} ${y+R*k} ${x+R*k} ${y+R*k} ${x} ${y+R}C${x-R*k} ${y+R*k} ${x-R*k} ${y+R*k} ${x-R} ${y}C${x-R*k} ${y-R*k} ${x-R*k} ${y-R*k} ${x} ${y-R}Z" fill="${f}"/>`;
+const glow=`<radialGradient id="gl"><stop offset="0" stop-color="#fff" stop-opacity=".7"/><stop offset=".3" stop-color="#fff" stop-opacity=".18"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>`;
+let seed=77;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+const stars=(w,h,n,skip)=>{let s='';for(let i=0;i<n;i++){const x=rnd()*w,y=rnd()*h,r=rnd()*1.1+.35,o=.2+rnd()*.55;if(skip&&skip(x,y))continue;s+=`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r.toFixed(2)}" fill="#fff" opacity="${o.toFixed(2)}"/>`}return s};
+const T={
+A:()=>{const cx=500,cy=380,R=210,a=-0.72,fx=cx+R*Math.cos(a),fy=cy+R*Math.sin(a);
+return `<section class="t A grain"><svg class="abs" width="1000" height="780"><defs>${glow}
+<radialGradient id="co"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".6" stop-color="#fff" stop-opacity="0"/><stop offset=".615" stop-color="#E8ECF4" stop-opacity=".55"/><stop offset=".68" stop-color="#C9D0DC" stop-opacity=".16"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+<path id="rt" d="M${cx-262} ${cy} A262 262 0 0 1 ${cx+262} ${cy}"/><path id="rb" d="M${cx-284} ${cy} A284 284 0 0 0 ${cx+284} ${cy}"/></defs>
+${stars(1000,780,90,(x,y)=>Math.hypot(x-cx,y-cy)<330)}
+<circle cx="${cx}" cy="${cy}" r="345" fill="url(#co)"/>
+<circle cx="${cx}" cy="${cy}" r="${R}" fill="#0A0B0D"/>
+<circle cx="${cx}" cy="${cy}" r="${R}" fill="none" stroke="#fff" stroke-opacity=".5" stroke-width="1.4"/>
+<circle cx="${fx}" cy="${fy}" r="120" fill="url(#gl)"/>${sp(fx,fy,46)}${sp(fx,fy,16,'#fff',.3)}
+<text font-family="Gothic A1" font-weight="700" font-size="21" fill="#B9BCC2" letter-spacing="5.2"><textPath href="#rt" startOffset="50%" text-anchor="middle">배송 기간 · 주문일로부터 약 2주</textPath></text>
+<text font-family="Space Grotesk" font-weight="700" font-size="21" fill="#7E8288" letter-spacing="9"><textPath href="#rb" startOffset="50%" text-anchor="middle">ZENITH 77 · NO.77</textPath></text>
+</svg><div class="c" style="top:322px"><b class="en silver" style="display:block;font-size:62px;font-weight:700;letter-spacing:.24em;padding-left:.24em;line-height:1">ZENITH</b><div style="margin-top:18px;font-size:24px;font-weight:800;letter-spacing:.5em;padding-left:.5em;color:#C7C9CD">제니스 77</div></div></section>`},
+B:()=>`<section class="t B grain"><div class="c ey">제니스 77</div><div class="c big en">ZENITH<sup><svg width="64" height="64">${sp(32,32,32,'#111214',.14)}</svg></sup></div><div class="c rule" style="position:absolute"></div>
+<div class="c fn"><i><svg width="22" height="22">${sp(11,11,11,'#111214',.14)}</svg></i>모든 상품은 주문일로부터 약 2주 뒤 받아보실 수 있습니다.<small>영업일 기준 7~15일 · 주말과 공휴일은 포함되지 않습니다</small></div></section>`,
+C:()=>`<section class="t C grain"><div class="k l t en">ZENITH 77</div><div class="k r t">제니스 77</div><div class="line" style="top:96px"></div><div class="line" style="bottom:96px"></div>
+<div class="k l b">배송 · 주문일로부터 약 2주</div><div class="k r b en">No.77</div>
+<div class="c row"><b class="en">ZENITH</b><span class="p en">(</span><span class="cap"><svg width="120" height="120"><defs>${glow}</defs><circle cx="60" cy="60" r="58" fill="url(#gl)"/>${sp(60,60,40)}</svg></span><span class="p en">)</span><b class="en">77</b></div>
+<div class="c wel">제니스 77에 오신 것을 환영합니다.</div></section>`,
+D:()=>`<section class="t D grain"><svg class="abs" width="1000" height="740">${stars(1000,740,90,(x,y)=>Math.abs(x-500)<380&&y>120&&y<640)}<defs>${glow}</defs><circle cx="742" cy="368" r="70" fill="url(#gl)"/>${sp(742,368,28)}</svg>
+<div class="c ey en">ZENITH 77</div><h2 class="c">스토어를 찜해 두시면<br>새 상품 소식을 먼저 받아보실 수 있습니다</h2>
+<div class="c btn"><div><svg width="40" height="40" viewBox="0 0 24 24"><path d="M12 21s-7.5-4.6-9.6-9.3C.9 8.2 3 4.5 6.6 4.5c2.1 0 3.6 1.2 5.4 3.1 1.8-1.9 3.3-3.1 5.4-3.1 3.6 0 5.7 3.7 4.2 7.2C19.5 16.4 12 21 12 21z" fill="#111214"/></svg>스토어 찜하기</div></div>
+<div class="c sub">상단의 찜 버튼을 한 번만 눌러 주십시오.</div>
+<div class="c ft">제니스 77 · 모든 상품은 주문일로부터 약 2주 뒤 도착합니다</div></section>`,
+E:()=>{const cx=500,cy=278;return `<section class="t E grain"><svg class="abs" width="1000" height="800"><defs><path id="sr" d="M${cx} ${cy} m-158 0 a158 158 0 1 1 316 0 a158 158 0 1 1 -316 0"/>
+<radialGradient id="sd" cx=".4" cy=".35"><stop offset="0" stop-color="#3A3D43"/><stop offset="1" stop-color="#0F1012"/></radialGradient></defs>
+<circle cx="${cx}" cy="${cy+10}" r="200" fill="#000" opacity=".12" filter="blur(14px)" style="filter:blur(14px)"/>
+<circle cx="${cx}" cy="${cy}" r="196" fill="url(#sd)"/><circle cx="${cx}" cy="${cy}" r="184" fill="none" stroke="#C7CAD0" stroke-width="2.5"/><circle cx="${cx}" cy="${cy}" r="128" fill="none" stroke="#C7CAD0" stroke-width="1.5"/>
+<text font-family="Space Grotesk" font-weight="700" font-size="26" fill="#E6E8EB" letter-spacing="7.4"><textPath href="#sr" textLength="985" lengthAdjust="spacing">CHECKED BEFORE SHIPPING · ZENITH 77 ·</textPath></text>
+${sp(cx,cy-22,58,'#F2F3F5',.13)}<text x="${cx}" y="${cy+82}" text-anchor="middle" font-family="Space Grotesk" font-weight="700" font-size="44" fill="#F2F3F5" letter-spacing="4">77</text></svg>
+<h2 class="c">출고 전, 한 번 더 확인합니다</h2><p class="c">제니스 77 · 주문일로부터 약 2주 뒤 받아보실 수 있습니다</p></section>`},
+F:()=>`<section class="t F grain"><div class="c num">77</div><svg class="abs" width="1000" height="700"><defs>${glow}</defs><circle cx="826" cy="92" r="110" fill="url(#gl)"/>${sp(826,92,44)}</svg>
+<div class="c nm en">ZENITH</div><div class="c kr">제니스 77</div><div class="c ft">주문일로부터 약 2주 뒤 받아보실 수 있습니다</div></section>`};
+document.getElementById('r').innerHTML=T[v]();
+document.fonts.ready.then(()=>document.body.dataset.done=1);
+</script></body></html>
