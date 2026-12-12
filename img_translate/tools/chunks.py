@@ -37,9 +37,9 @@ elif cmd == "merge":
         src = dict(l.rstrip("\n").split("\t", 1) for l in open(fin, encoding="utf-8"))
         got = {}
         for l in open(fout, encoding="utf-8"):
-            m = re.match(r"^(\d+)\t(.*)$", l.rstrip("\n"))
+            m = re.match(r"^(\d+)(?:\t(.*))?$", l.rstrip("\n"))  # bare index = empty value
             if m:
-                got[m.group(1)] = m.group(2).strip()
+                got[m.group(1)] = (m.group(2) or "").strip()
         miss = [k for k in src if k not in got]
         if miss:
             bad.append((os.path.basename(fin), len(miss)))
