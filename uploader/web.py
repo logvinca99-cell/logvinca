@@ -13,12 +13,12 @@ from flask import Flask, Response, jsonify, request, send_from_directory
 
 from . import custom
 from . import decor, imgfix   # 스토어 꾸미기 (썸네일 테두리·글자 워터마크·상하단 글·상세 중간 워터마크)
-from . import VERSION, activity, adopt, dups, baseprice, bulkedit, rename, srcedit, chem, chrome, clean, eye, excel, nvgone, nvstate, srctags, ctxkw, templates, trash, config, convert, engine, inventory, lexicon, naver, optimage, orders, videocheck, watermark
+from . import VERSION, activity, adopt, slowlog, dups, baseprice, bulkedit, rename, srcedit, chem, chrome, clean, eye, excel, nvgone, nvstate, srctags, ctxkw, templates, trash, config, convert, engine, inventory, lexicon, naver, optimage, orders, videocheck, watermark
 from .db import CAP_LEVELS, CAP_STATE_KEYS, DB
 from .tasks import Tasks
 
 STATIC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
-FILTER_KEYS = ("q", "status", "stop_at", "category", "ai", "chem", "src_tag", "eye", "adopted", "store_missing", "store_has", "import_id", "max_listings", "price_min", "price_max", "copies",
+FILTER_KEYS = ("q", "status", "stop_at", "category", "ai", "chem", "src_tag", "src_tag_mode", "eye", "adopted", "store_missing", "store_has", "import_id", "max_listings", "price_min", "price_max", "copies",
                "min_names", "store_id", "plan_id", "op", "age_days", "sold", "locked", "nv", "next_name", "wait", "len_min", "len_max", "sort")
 STORE_FIELDS = ("name", "code", "client_id", "client_secret", "store_url", "as_phone", "capacity", "enabled", "memo", "wm_text", "importer",
                 "business_id", "chrome_profile")
@@ -26,6 +26,8 @@ STORE_FIELDS = ("name", "code", "client_id", "client_secret", "store_url", "as_p
 
 def _filter_from(src):
     f = {k: src.get(k) for k in FILTER_KEYS if src.get(k) not in (None, "")}
+    if hasattr(src, "getlist") and len(src.getlist("src_tag")) > 1:   # ?src_tag=a&src_tag=b 도 (쉼표로 이은 것과 같음)
+        f["src_tag"] = ",".join(src.getlist("src_tag"))
     if "ids" in src and src["ids"] is not None:
         ids = src["ids"]
         # 빈 목록이 오면 '전부'가 아니라 '아무것도 아님' (고른 것 없이 지우기 등이 전체로 번지지 않게)
@@ -106,6 +108,7 @@ def create_app(db=None):
         orders.recount_sold(db)
         db.x("PRAGMA user_version=3")
     tasks = Tasks(*activity.task_hooks(db))
+    slowlog.install(app, tasks, runner)   # 10초 넘는 요청·전체 멈춤 → 느림 기록 (감시는 __main__에서 켬)
 
     def _store_names(b, va):
         """요청이 다룬 스토어 이름 (작업 기록용): 주소·본문의 스토어, 아니면 고른 복사본들의 스토어 (최대 3곳)."""

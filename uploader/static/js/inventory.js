@@ -120,7 +120,7 @@ App.page("inventory", {
         <select id="i-chem" class="sel" title="생활화학·살생물제 인증 판정">
           <option value="">생활화학 전체</option><option value="hold">생활화학 보류 (화학제품·애매)</option><option value="chemical">화학제품</option>
           <option value="unclear">애매</option><option value="tool">물건 (인증 대상 아님)</option><option value="drop">판매 중 내리고 지우는 중</option></select>
-        <select id="i-tag" class="sel" title="출처 태그 (어디서·언제 가져온 원본)"><option value="">출처 태그 전체</option></select>
+        <span id="i-tag"></span>
         <button class="btn ghost" id="i-reset">조건 지우기</button>
       </div>
       <div class="listbar" id="i-bar"></div>
@@ -145,6 +145,8 @@ App.page("inventory", {
     $("#i-next").value = this.f.next_name || "";
     $("#i-chem").value = this.f.chem || "";
     $("#i-q").value = this.f.q || "";
+    this.tp = new SrcTagPick($("#i-tag"), { onChange: (v, m) => this.setFilter({ src_tag: v, src_tag_mode: m }) });   // 출처 태그 여러 개
+    this.tp.set(this.f.src_tag, this.f.src_tag_mode);
     this.bind();
     this.loadTags(true);
     this.onDone = (t) => {
@@ -158,21 +160,15 @@ App.page("inventory", {
 
   async loadTags(force) {
     const d = await App.srcTags(force);
-    const cur = this.f.src_tag || "";
-    const has = d.tags.some((t) => t.tag === cur);
-    const opt = (t) => `<option value="${esc(t.tag)}">${esc(t.tag)} (${num(t.count)})</option>`;
-    const tags = d.tags.filter((t) => t.kind === "tag"), dates = d.tags.filter((t) => t.kind === "date");
-    $("#i-tag").innerHTML = '<option value="">출처 태그 전체</option>'
-      + (tags.length ? `<optgroup label="스토어·루트">${tags.map(opt).join("")}</optgroup>` : "")
-      + (dates.length ? `<optgroup label="가져온 날">${dates.map(opt).join("")}</optgroup>` : "")
-      + `<option value="__none__">태그 없는 원본 (${num(d.none)})</option>`
-      + (cur && !has && cur !== "__none__" ? `<option value="${esc(cur)}">${esc(cur)} (0)</option>` : "");
-    $("#i-tag").value = cur;
+    if (!this.tp || !$("#i-tag")) return;
+    this.tp.setData(d);
+    this.tp.set(this.f.src_tag, this.f.src_tag_mode);
   },
 
   query() {
     const f = { ...this.f };
     Object.keys(f).forEach((k) => (f[k] === "" || f[k] == null) && delete f[k]);
+    if (!f.src_tag || f.src_tag_mode !== "all") delete f.src_tag_mode;   // 출처 태그: 기본은 '하나라도 있음'
     return f;
   },
 
@@ -315,14 +311,13 @@ App.page("inventory", {
     $("#i-missing").addEventListener("change", (e) => this.setFilter({ store_missing: e.target.value }));
     $("#i-ai").addEventListener("change", (e) => this.setFilter({ ai: e.target.value }));
     $("#i-chem").addEventListener("change", (e) => this.setFilter({ chem: e.target.value }));
-    $("#i-tag").addEventListener("change", (e) => this.setFilter({ src_tag: e.target.value }));
     $("#i-bp").addEventListener("click", () => App.basePrice({ after: () => this.load() }));
     $("#i-tagman").addEventListener("click", () => this.tagManager());
     $("#i-eye").addEventListener("click", () => Eye.open({ kind: "source", storeName: "원본 상품", filter: this.query(), after: () => this.load() }));
     $("#i-reset").addEventListener("click", () => {
-      $("#i-q").value = $("#i-pmin").value = $("#i-pmax").value = $("#i-lmin").value = $("#i-lmax").value = $("#i-sort").value = ""; $("#i-missing").value = ""; $("#i-ai").value = ""; $("#i-next").value = ""; $("#i-chem").value = ""; $("#i-tag").value = "";
+      $("#i-q").value = $("#i-pmin").value = $("#i-pmax").value = $("#i-lmin").value = $("#i-lmax").value = $("#i-sort").value = ""; $("#i-missing").value = ""; $("#i-ai").value = ""; $("#i-next").value = ""; $("#i-chem").value = ""; this.tp.set("", "");
       this.tile = "all";
-      this.setFilter({ status: "", copies: "", q: "", price_min: "", price_max: "", len_min: "", len_max: "", sort: "", store_missing: "", ai: "", next_name: "", chem: "", src_tag: "", eye: "", adopted: "" });
+      this.setFilter({ status: "", copies: "", q: "", price_min: "", price_max: "", len_min: "", len_max: "", sort: "", store_missing: "", ai: "", next_name: "", chem: "", src_tag: "", src_tag_mode: "", eye: "", adopted: "" });
     });
     $("#i-rows").addEventListener("click", (e) => {
       const cr = e.target.closest("tr[data-copy]");
@@ -394,7 +389,7 @@ App.page("inventory", {
     });
     $("#tm-box").addEventListener("click", async (e) => {
       const g = e.target.closest("[data-go-tag]");
-      if (g) { e.preventDefault(); App.closeModal(); this.f.src_tag = g.dataset.goTag; await this.loadTags(); this.setFilter({ src_tag: g.dataset.goTag }); return; }
+      if (g) { e.preventDefault(); App.closeModal(); this.f.src_tag = g.dataset.goTag; this.f.src_tag_mode = ""; await this.loadTags(); this.setFilter({ src_tag: g.dataset.goTag }); return; }
       const rn = e.target.closest("[data-ren]"), dl = e.target.closest("[data-del]");
       if (rn || dl) {
         const old = (rn || dl).dataset.ren || (dl && dl.dataset.del);
@@ -404,7 +399,7 @@ App.page("inventory", {
         try {
           const r = await App.api("/api/srctags/rename", { json: { old, new: (nw || "").trim() } });
           App.toast(`원본 ${num(r.count)}개에서 '${old}' → ${nw ? `'${nw.trim()}'` : "뺌"}`);
-          if (this.f.src_tag === old) this.f.src_tag = "";
+          this.f.src_tag = SrcTagPick.parse(this.f.src_tag).filter((t) => t !== old).join(",");   // 고른 태그에서 그 태그만 뺌
           await this.loadTags(true); this.load(); this.tagManager();
         } catch (err) { App.toast(err.message, true); }
       }

@@ -101,7 +101,7 @@ class Tasks:
             if self.on_end:
                 self.on_end(t)
 
-        threading.Thread(target=run, daemon=True).start()
+        threading.Thread(target=run, daemon=True, name=f"task-{tid}-{kind}").start()   # 느림 기록에서 어떤 작업인지 보이게
         return tid
 
     def stop(self, tid):

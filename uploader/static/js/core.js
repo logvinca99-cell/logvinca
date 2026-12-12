@@ -221,6 +221,103 @@ function fitNums(root = document) {
 function srcTagChips(tags, rm = false) {
   return (tags || []).map((t) => `<span class="stag ${/^\d{4}-\d{2}-\d{2}$/.test(t) ? "date" : ""}" title="출처 태그">${esc(t)}${rm ? `<button type="button" class="stag-x" data-rm-tag="${esc(t)}" title="이 태그 빼기">✕</button>` : ""}</span>`).join("");
 }
+/* 출처 태그 여러 개 고르기 칸 (원본 상품·복사본 거르기): 버튼 + 펼침 목록 (찾기 · 스토어·루트 / 가져온 날 · 태그 없는 원본 · 하나라도/모두 있음).
+   값은 쉼표로 이은 글자 ('a,b' — 태그에는 쉼표가 들어갈 수 없음). 목록을 닫을 때(바깥 누름·Esc·[적용]) 바뀌었으면 onChange(값, 'all'|'') */
+class SrcTagPick {
+  static parse(v) { return [...new Set(String(v || "").split(",").map((x) => x.trim()).filter(Boolean))]; }
+  static label(tags, mode) {
+    if (!tags.length) return "출처 태그 전체";
+    if (tags.length === 1) return tags[0] === "__none__" ? "태그 없는 원본" : tags[0];
+    return `출처 태그 ${tags.length}개${mode === "all" ? " · 모두" : ""}`;
+  }
+  constructor(host, { unit = "", onChange } = {}) {
+    this.host = host; this.unit = unit; this.onChange = onChange;
+    this.tags = []; this.mode = ""; this.d = { tags: [], none: 0 }; this.q = "";
+    host.classList.add("tp");
+    host.innerHTML = `<button type="button" class="sel tp-btn"><span class="tp-lbl"></span><span class="tp-car">▾</span></button>
+      <div class="tp-pop" hidden>
+        <div class="tp-mode" role="group" title="여러 태그를 고르면: 하나라도 있는 원본 / 고른 태그가 모두 있는 원본">
+          <button type="button" data-mode="">하나라도 있음</button><button type="button" data-mode="all">모두 있음</button></div>
+        <input class="tp-q" placeholder="태그 찾기" autocomplete="off">
+        <div class="tp-list"></div>
+        <div class="tp-foot"><span class="muted small tp-n"></span><button type="button" class="btn sm ghost tp-clear">모두 해제</button><button type="button" class="btn sm primary tp-ok">적용</button></div>
+      </div>`;
+    this.btn = $(".tp-btn", host); this.pop = $(".tp-pop", host);
+    this.btn.addEventListener("click", () => (this.pop.hidden ? this.open() : this.close()));
+    $(".tp-q", host).addEventListener("input", (e) => { this.q = e.target.value.trim().toLowerCase(); this.paintList(); });
+    $(".tp-q", host).addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); this.close(); } });
+    this.pop.addEventListener("change", (e) => {
+      const t = e.target.dataset?.t;
+      if (t == null) return;
+      this.draft = e.target.checked ? [...this.draft.filter((x) => x !== t), t] : this.draft.filter((x) => x !== t);
+      this.paintFoot();
+    });
+    this.pop.addEventListener("click", (e) => {
+      const m = e.target.closest("[data-mode]");
+      if (m) { this.draftMode = m.dataset.mode; this.paintFoot(); return; }
+      if (e.target.closest(".tp-clear")) { this.draft = []; this.paintList(); return; }
+      if (e.target.closest(".tp-ok")) this.close();
+    });
+    this._out = (e) => { if (!document.body.contains(host)) return this.unlisten(); if (!host.contains(e.target)) this.close(); };
+    this._key = (e) => { if (e.key === "Escape" && !this.pop.hidden) { e.stopPropagation(); this.close(); } };
+    this.paintBtn();
+  }
+  set(value, mode) { this.tags = SrcTagPick.parse(value); this.mode = mode === "all" ? "all" : ""; this.paintBtn(); }
+  setData(d) { this.d = d || { tags: [], none: 0 }; if (!this.pop.hidden) this.paintList(); }
+  value() { return this.tags.join(","); }
+  paintBtn() {
+    this.btn.classList.toggle("on", this.tags.length > 0);
+    $(".tp-lbl", this.host).textContent = SrcTagPick.label(this.tags, this.mode);
+    this.btn.title = this.tags.length > 1
+      ? `출처 태그가 ${this.mode === "all" ? "모두 있는" : "하나라도 있는"} 원본: ${this.tags.map((t) => (t === "__none__" ? "태그 없는 원본" : t)).join(", ")}`
+      : "출처 태그 (어디서·언제 가져온 원본) — 여러 개 고를 수 있음 · 다른 거르기와 함께 씀";
+  }
+  open() {
+    this.draft = [...this.tags]; this.draftMode = this.mode; this.q = "";
+    $(".tp-q", this.host).value = "";
+    this.pop.hidden = false;
+    const r = this.host.getBoundingClientRect();
+    this.pop.classList.toggle("right", r.left + 340 > window.innerWidth);
+    this.paintList();
+    document.addEventListener("mousedown", this._out, true);
+    document.addEventListener("keydown", this._key, true);
+    setTimeout(() => { $(".tp-q", this.host)?.focus({ preventScroll: true }); this.pop.scrollIntoView({ block: "nearest" }); }, 0);   // 화면 아래로 잘리면 보이게
+  }
+  unlisten() { document.removeEventListener("mousedown", this._out, true); document.removeEventListener("keydown", this._key, true); }
+  close() {
+    if (this.pop.hidden) return;
+    this.pop.hidden = true;
+    this.unlisten();
+    const nv = this.draft.join(","), nm = this.draftMode === "all" ? "all" : "";
+    const same = nv === this.value() && (nm === this.mode || this.draft.length < 2);
+    this.tags = [...this.draft]; this.mode = nm;
+    this.paintBtn();
+    if (!same && this.onChange) this.onChange(this.value(), this.mode);
+  }
+  paintFoot() {
+    $$(".tp-mode button", this.pop).forEach((b) => b.classList.toggle("on", b.dataset.mode === (this.draftMode || "")));
+    const n = this.draft.length;
+    const bad = this.draftMode === "all" && n > 1 && this.draft.includes("__none__");
+    $(".tp-n", this.pop).innerHTML = bad ? `<span class="c-err">'모두 있음'에서는 태그 없는 원본과 다른 태그를 함께 고를 수 없어요</span>`
+      : n ? `${n}개 고름${n > 1 ? ` · ${this.draftMode === "all" ? "모두 있는" : "하나라도 있는"} 원본` : ""}` : "고르지 않으면 전체";
+  }
+  paintList() {
+    const q = this.q, d = this.d, sel = new Set(this.draft), unit = this.unit;
+    const known = new Set(d.tags.map((t) => t.tag));
+    const it = (tag, label, n, cls = "") => `<label class="tp-it ${cls}"><input type="checkbox" data-t="${esc(tag)}" ${sel.has(tag) ? "checked" : ""}>
+      <span class="tp-t">${esc(label)}</span>${n != null ? `<span class="tp-c">${unit}${num(n)}</span>` : ""}</label>`;
+    const hit = (t) => !q || t.tag.toLowerCase().includes(q);
+    const tags = d.tags.filter((t) => t.kind === "tag" && hit(t)), dates = d.tags.filter((t) => t.kind === "date" && hit(t));
+    const gone = this.draft.filter((t) => t !== "__none__" && !known.has(t));
+    const grp = (title, rows) => (rows.length ? `<div class="tp-g">${title} <span class="muted">${num(rows.length)}</span></div>${rows.join("")}` : "");
+    const html = grp("고른 태그 (지금 원본 없음)", gone.map((t) => it(t, t, 0)))
+      + grp("스토어·루트", tags.map((t) => it(t.tag, t.tag, t.count)))
+      + grp("가져온 날", dates.map((t) => it(t.tag, t.tag, t.count)))
+      + (!q || "태그 없는 원본".includes(q) ? `<div class="tp-g">태그 없음</div>${it("__none__", "태그 없는 원본", d.none, "none")}` : "");
+    $(".tp-list", this.pop).innerHTML = html || '<p class="muted small" style="margin:8px">맞는 태그가 없습니다.</p>';
+    this.paintFoot();
+  }
+}
 /* 적는 대로 저장하는 메모 칸: ta(textarea)·st(저장 표시)·save(text) → {at} */
 function autoSaveMemo(ta, st, save, minH = 90) {   // minH = null이면 칸 높이를 늘리지 않음
   let t = null;

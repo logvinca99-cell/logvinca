@@ -80,6 +80,34 @@ def for_row(row, tags, with_store):
     return out
 
 
+def wanted(v):
+    """거르기 값 → 태그 목록. 'a,b' 글자·목록 모두 받음 ('__none__' = 태그 없는 원본). 태그에는 쉼표가 들어갈 수 없어 쉼표로 이어 보냄."""
+    items = v if isinstance(v, (list, tuple)) else str(v or "").split(",")
+    out = []
+    for t in items:
+        t = str(t or "").strip()
+        if t and t not in out:
+            out.append(t)
+    return out
+
+
+def where(f, col="src_tags"):
+    """출처 태그 거르기 → (SQL 조건 또는 None, 값들). f의 src_tag(여러 개) · src_tag_mode('any' 하나라도 / 'all' 모두).
+    '__none__'(태그 없는 원본)은 '하나라도'에서 다른 태그와 '또는'으로 묶임 ('모두'에서 다른 태그와 함께면 맞는 것 없음)."""
+    tags = wanted((f or {}).get("src_tag"))
+    if not tags:
+        return None, []
+    none = "__none__" in tags
+    tags = [t for t in tags if t != "__none__"]
+    parts = [f"instr({col}, ?)>0" for _ in tags]
+    args = [f"|{t}|" for t in tags]
+    if (f or {}).get("src_tag_mode") == "all" and len(tags) + none > 1:
+        return ("0" if none else "(" + " AND ".join(parts) + ")"), ([] if none else args)
+    if none:
+        parts.insert(0, f"{col}=''")
+    return ("(" + " OR ".join(parts) + ")" if len(parts) > 1 else parts[0]), args
+
+
 def today():
     return time.strftime("%Y-%m-%d")
 

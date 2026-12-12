@@ -43,6 +43,27 @@ function actStores(r) {
     ${s.fail ? `<span class="st-fail">실패 ${num(s.fail)}</span>` : ""}${s.held ? ` <span class="st-held">한도 ${num(s.held)}</span>` : ""}`).join(" · ")}${bad.length > 12 ? ` 외 ${bad.length - 12}곳` : ""}</div>`;
 }
 
+/* 느렸던 순간 (10초 넘은 화면 요청 · 프로그램 전체 멈춤) — 무엇이 돌고 있었는지 */
+function slowWhat(e) {
+  if (e.kind === "stall") return `프로그램 전체가 ${num(Math.round(e.sec))}초 멈춤`;
+  const p = String(e.path || "").replace(/^(GET|POST|PUT|DELETE) /, "");
+  return `화면 요청이 ${e.done ? "" : "적어도 "}${num(Math.round(e.sec))}초 걸림 <span class="muted small">${esc(p)}</span>`;
+}
+function slowModal(d) {
+  const evs = d.events || [];
+  App.openModal({
+    title: `느렸던 순간 ${num(evs.length)}번`, wide: true,
+    body: `<p class="muted small" style="margin:0 0 8px">화면 요청이 ${num(d.limit)}초 넘게 걸리거나 프로그램 전체가 멈췄던 때입니다 (최근 50번, 새것 먼저).
+        이 내용은 기록 폴더의 uploader.log에도 있어요 — 문제를 알릴 때 그 파일을 같이 보내 주세요.</p>
+      <div class="slow-list">${evs.map((e) => `<div class="slow-ev"><div class="se-head"><span class="nowrap">${stamp(e.at)}</span><span class="se-what">${slowWhat(e)}</span></div>
+        <div class="small">그때 돌던 작업: ${e.active?.length ? e.active.map((a) => `<b>${esc(a.title || a.kind)}</b>${a.total ? ` (${num(a.done || 0)}/${num(a.total)})` : ""}${a.message ? ` <span class="muted">${esc(a.message)}</span>` : ""}`).join(" · ") : '<span class="muted">없음</span>'}</div>
+        ${e.plain?.length ? `<ul>${e.plain.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
+        ${e.raw ? `<details class="small"><summary>자세한 기록 (프로그램 안쪽 위치)</summary><pre>${esc(e.raw)}</pre></details>`
+          : '<div class="muted small">바로 앞에 자세한 기록을 남겨서 이번엔 짧게만 적었어요 (1분에 한 번).</div>'}</div>`).join("")}</div>`,
+    buttons: [{ label: "닫기" }],
+  });
+}
+
 App.page("runs", {
   af: { grp: "", days: "", q: "", st: "", page: 0 },
 
@@ -85,7 +106,7 @@ App.page("runs", {
       ].map(([l, v]) => `<div class="tile static"><div class="t-label">${l}</div><div class="t-num">${v}</div></div>`).join("")}</div>
       <p class="muted small" style="margin:0">1건당 시간은 여러 스토어를 나란히 돌린 실제 벽시계 시간 기준입니다.</p>
       <section class="card table-card" id="act-sec"><div class="sec-head pad-x"><h2>작업 기록</h2>
-        <span class="muted small">프로그램에서 실행한 모든 작업과 설정 변경 (껐다 켜도 남음)</span></div>
+        <span class="muted small">프로그램에서 실행한 모든 작업과 설정 변경 (껐다 켜도 남음)<span id="slow-line"></span></span></div>
         <div class="act-filter pad-x">
           <select id="act-grp" class="sel"><option value="">모든 작업</option></select>
           <select id="act-st" class="sel" title="상태로 걸러 보기">${ACT_ST_FILTER.map(([k, l]) => `<option value="${k}">${l}</option>`).join("")}</select>
@@ -141,6 +162,12 @@ App.page("runs", {
     onTyped($("#act-q"), (v) => { f.q = v.trim(); f.page = 0; this.loadActivity(); });
     $("#act-days").value = f.days;
     $("#act-q").value = f.q;
+    App.api("/api/slow").then((d) => {
+      const sl = $("#slow-line");
+      if (!sl || !d.count) return;
+      sl.innerHTML = ` · <span class="slow-line" title="화면 요청이 ${num(d.limit)}초 넘게 걸리거나 프로그램 전체가 멈췄던 때">느렸던 순간 ${num(d.count)}번</span> <button class="link-btn" id="slow-open">보기</button>`;
+      $("#slow-open").addEventListener("click", async () => slowModal(await App.api("/api/slow")));
+    }).catch(() => {});
     await this.loadActivity();
     this.onDone = () => this.loadActivity();
     App.on("task-done", this.onDone);

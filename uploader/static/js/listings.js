@@ -96,7 +96,7 @@ App.page("listings", {
       <div class="filters-row">
         <div class="search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></svg>
           <input id="l-q" placeholder="상품명·관리코드·상품번호 검색"></div>
-        <select id="l-srctag" class="sel" title="출처 태그 (어디서·언제 가져온 원본) — 다른 거르기와 함께 씀"><option value="">출처 태그 전체</option></select>
+        <span id="l-srctag"></span>
         <select id="l-age" class="sel"><option value="">올린 날 전체</option><option value="7">올린 지 7일 넘음</option>
           <option value="30">30일 넘음</option><option value="60">60일 넘음</option><option value="90">90일 넘음</option></select>
         <span class="price-range" title="복사본 상품명(등록 상품명) 글자 수 (띄어쓰기 포함)">상품명 길이 <input id="l-lmin" type="number" min="0" step="1" placeholder="최소">자 ~
@@ -204,6 +204,7 @@ App.page("listings", {
     const f = { ...this.f };
     Object.keys(f).forEach((k) => (f[k] === "" || f[k] == null) && delete f[k]);
     if (f.status === "all" || f.status === "custom") delete f.status;
+    if (!f.src_tag || f.src_tag_mode !== "all") delete f.src_tag_mode;   // 출처 태그: 기본은 '하나라도 있음'
     return f;
   },
 
@@ -211,18 +212,9 @@ App.page("listings", {
   async loadSrcTags(force) {
     let d;
     try { d = await App.srcTags(force); } catch (e) { return; }
-    const sel = $("#l-srctag");
-    if (!sel) return;
-    const cur = this.f.src_tag || "";
-    const has = d.tags.some((t) => t.tag === cur);
-    const opt = (t) => `<option value="${esc(t.tag)}">${esc(t.tag)} (원본 ${num(t.count)})</option>`;
-    const tags = d.tags.filter((t) => t.kind === "tag"), dates = d.tags.filter((t) => t.kind === "date");
-    sel.innerHTML = '<option value="">출처 태그 전체</option>'
-      + (tags.length ? `<optgroup label="스토어·루트">${tags.map(opt).join("")}</optgroup>` : "")
-      + (dates.length ? `<optgroup label="가져온 날">${dates.map(opt).join("")}</optgroup>` : "")
-      + `<option value="__none__">태그 없는 원본</option>`
-      + (cur && !has && cur !== "__none__" ? `<option value="${esc(cur)}">${esc(cur)}</option>` : "");
-    sel.value = cur;
+    if (!this.tp || !$("#l-srctag")) return;
+    this.tp.setData(d);
+    this.tp.set(this.f.src_tag, this.f.src_tag_mode);
   },
 
   async load() {
@@ -278,7 +270,9 @@ App.page("listings", {
     }
     const active = this.f.eye ? `eye_${this.f.eye}` : this.f.nv === "bad" ? "nv_bad" : this.f.wait && this.f.wait !== "push" ? "pending" : this.f.status;
     this.paintWait();
-    { const st = $("#l-srctag"); if (st && st.value !== (this.f.src_tag || "")) st.value = this.f.src_tag || ""; }   // 다른 칸을 눌러 거르기가 바뀌면 출처 태그 칸도 맞춤
+    if (this.tp && $("#l-srctag") && (this.tp.value() !== SrcTagPick.parse(this.f.src_tag).join(",") || this.tp.mode !== (this.f.src_tag_mode === "all" ? "all" : ""))) {
+      this.tp.set(this.f.src_tag, this.f.src_tag_mode);   // 다른 칸을 눌러 거르기가 바뀌면 출처 태그 칸도 맞춤
+    }
     setHtml($("#l-tiles"), tilesHtml(LST_TILES.filter((t) => !t.only || this.counts[t.key] || active === t.key), { ...this.counts, all: this.counts.all_ }, active));
     // 맞춤 상품 칸: 복사본 목록 대신 이 스토어 맞춤 상품 목록 (들어올 때 한 번 그림 — 주기 갱신으로 다시 그리지 않음)
     const cust = this.f.status === "custom";
@@ -1447,7 +1441,8 @@ App.page("listings", {
       $("#l-lmin").addEventListener("input", (e) => lenSet("len_min", e.target.value));
       $("#l-lmax").addEventListener("input", (e) => lenSet("len_max", e.target.value)); }
     $("#l-sort").addEventListener("change", (e) => { this.f.sort = e.target.value; this.page = 0; this.load(); });
-    $("#l-srctag").addEventListener("change", (e) => { this.f.src_tag = e.target.value; this.page = 0; this.clearSel(); this.load(); });
+    this.tp = new SrcTagPick($("#l-srctag"), { unit: "원본 ", onChange: (v, m) => { this.f.src_tag = v; this.f.src_tag_mode = m; this.page = 0; this.clearSel(); this.load(); } });
+    this.tp.set(this.f.src_tag, this.f.src_tag_mode);
     this.loadSrcTags();
     $("#l-rows").addEventListener("click", (e) => {
       if (e.target.closest("a")) return;   // 새 상품 ↗ · 원본 ↗ 는 새 창

@@ -596,12 +596,10 @@ def source_where(f):
         w.append("eye_at IS NOT NULL")
     elif f.get("eye") == "todo":                # 아직 눈검수 안 한 원본
         w.append("eye_at IS NULL")
-    tg = f.get("src_tag") or ""
-    if tg == "__none__":                        # 출처 태그 없는 원본
-        w.append("src_tags=''")
-    elif tg:
-        w.append("instr(src_tags, ?)>0")
-        a.append(f"|{tg}|")
+    tw, ta = srctags.where(f)                   # 출처 태그 (여러 개 · 하나라도/모두 · 태그 없는 원본)
+    if tw:
+        w.append(tw)
+        a += ta
     ch = f.get("chem") or ""
     if ch in ("tool", "chemical", "unclear"):   # 생활화학 판정
         w.append("chem_judge=?")
@@ -1938,12 +1936,10 @@ def listing_where(f):
             w.append(f"length(l.name){op}?")
             a.append(int(f[k]))
     q = (f.get("q") or "").strip()
-    tg = str(f.get("src_tag") or "").strip()
-    if tg == "__none__":   # 출처 태그 없는 원본의 복사본
-        w.append("s.src_tags=''")
-    elif tg:               # 출처 태그(어디서·언제 가져온 원본)가 이것인 복사본 — 원본 상품 화면과 같은 거르기
-        w.append("instr(s.src_tags, ?)>0")
-        a.append(f"|{tg}|")
+    tw, ta = srctags.where(f, "s.src_tags")   # 출처 태그(어디서·언제 가져온 원본) — 원본 상품 화면과 같은 거르기 (여러 개·하나라도/모두)
+    if tw:
+        w.append(tw)
+        a += ta
     if q:
         w.append("(l.name LIKE ? OR l.seller_code LIKE ? OR s.seller_code LIKE ? OR l.channel_no=? OR l.origin_no=?)")
         a += [f"%{q}%"] * 3 + [q, q]
