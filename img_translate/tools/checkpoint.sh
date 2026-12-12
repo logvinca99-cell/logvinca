@@ -11,6 +11,6 @@ cd "$R" && git add img_translate/data && \
   git commit -qm "작업 중간 저장: 감지·번역 결과
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
-Claude-Session: https://claude.ai/code/session_01PE2ziSihBVccUSSQrq7UH9" 2>/dev/null && \
+Claude-Session: https://claude.ai/code/session_01PE2ziUbkGkekuAkVLbcVqR" 2>/dev/null && \
   for i in 1 2 3 4; do git push -q origin claude/compassionate-tesla-t3zvx1 && break; sleep $((i*5)); done
 date

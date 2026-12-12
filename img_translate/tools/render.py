@@ -8,7 +8,7 @@ try:
     import torch
     from simple_lama_inpainting.utils.util import download_model, prepare_img_and_mask
     from simple_lama_inpainting.models.model import LAMA_MODEL_URL
-    torch.set_num_threads(4)
+    torch.set_num_threads(int(os.environ.get("RENDER_THREADS", "4")))
     _lama = torch.jit.load(download_model(LAMA_MODEL_URL), map_location="cpu").eval()
 
     def LAMA(image, mask):
@@ -91,9 +91,16 @@ def fit(draw, text, font, w, h, vertical):
         size -= 1
     return ImageFont.truetype(font, 9)
 
-def draw_text(pil, b, room, text, color, font):
+def draw_text(pil, b, room, text, color, font, bgc=None):
     d = ImageDraw.Draw(pil)
     x0, y0, x1, y1 = b; h = y1 - y0
+    under = np.array(pil.crop((x0, y0, x1, y1))).reshape(-1, 3).astype(np.float32)
+    sk = {}
+    if len(under) and np.abs(under.mean(0) - np.array(color)).mean() < 90:
+        lum = 0.299 * color[0] + 0.587 * color[1] + 0.114 * color[2]
+        sf = bgc if bgc is not None and np.abs(np.array(bgc) - np.array(color)).mean() >= 60 else \
+            ((0, 0, 0) if lum > 128 else (255, 255, 255))
+        sk = {"stroke_width": max(1, int(h * 0.05)), "stroke_fill": tuple(int(c) for c in sf)}
     cx, w = (room[0] + room[1]) / 2, room[1] - room[0]
     vertical = h > (x1 - x0) * 2.2 and len(text.replace(" ", "")) > 1
     if vertical:
@@ -101,7 +108,7 @@ def draw_text(pil, b, room, text, color, font):
         f = fit(d, text, font, w, h, True); s = f.size
         y = y0 + (h - s * 1.05 * len(text)) / 2
         for ch in text:
-            d.text((cx, y), ch, font=f, fill=color, anchor="mt"); y += s * 1.05
+            d.text((cx, y), ch, font=f, fill=color, anchor="mt", **sk); y += s * 1.05
         return
     f = fit(d, text, font, w, h, False)
     if f.size < h * 0.55 and " " in text:  # too small on one line: try two lines
@@ -115,18 +122,18 @@ def draw_text(pil, b, room, text, color, font):
                 break
             size -= 1
         if size > f.size:
-            d.multiline_text((cx, y0 + h / 2), two, font=f2, fill=color, anchor="mm", align="center", spacing=2)
+            d.multiline_text((cx, y0 + h / 2), two, font=f2, fill=color, anchor="mm", align="center", spacing=2, **sk)
             return
-    d.text((cx, y0 + h / 2), text, font=f, fill=color, anchor="mm")
+    d.text((cx, y0 + h / 2), text, font=f, fill=color, anchor="mm", **sk)
 
 def rooms(boxes, W):
-    """Horizontal space each box may use: its own width, widened by up to 15% into free space,
+    """Horizontal space each box may use: its own width, widened by up to 3% each side into free space,
     but never past the midpoint to a neighbouring box on the same line."""
     out = []
     for i, b in enumerate(boxes):
         x0, y0, x1, y1 = b["box"]; w = x1 - x0
         m = 0.04 * W  # keep a side margin
-        lo, hi = max(min(x0, m), x0 - 0.06 * w), min(max(x1, W - m), x1 + 0.06 * w)
+        lo, hi = max(min(x0, m), x0 - 0.03 * w), min(max(x1, W - m), x1 + 0.03 * w)
         for j, o in enumerate(boxes):
             if i == j:
                 continue
@@ -141,7 +148,11 @@ def rooms(boxes, W):
         out.append((cx - half, cx + half))
     return out
 
-for name, info in DET.items():
+# RENDER_SHARD=i/n renders every n-th image starting at i (run n processes side by side)
+_si, _sn = (int(v) for v in os.environ.get("RENDER_SHARD", "0/1").split("/"))
+for _k, (name, info) in enumerate(DET.items()):
+    if _k % _sn != _si or os.path.exists(os.path.join(out_dir, os.path.splitext(name)[0] + ".jpg")):
+        continue  # other shard, or already rendered (resume)
     W0 = info["size"][0]
     cand = [b for b in info.get("boxes", []) if TR.get(b["text"], "").strip() and b["score"] >= 0.5]
     if not cand:
@@ -160,16 +171,25 @@ for name, info in DET.items():
             continue
         color, font, contrast, bgc = analyse(img, b["box"])
         # small, low-contrast text sitting on a busy photo = label printed on the product: leave it
-        if h < 0.033 * W0 and contrast < 120 and busyness(img, b["box"], [o["box"] for o in info["boxes"]]) > 35:
+        if h < 0.033 * W0 and contrast < 85 and busyness(img, b["box"], [o["box"] for o in info["boxes"]]) > 35:
             continue
-        boxes.append(b); styles.append((color, font)); bgs.append((bgc, contrast))
+        boxes.append(b); styles.append((color, font, bgc)); bgs.append((bgc, contrast))
     if not boxes:
         continue
     mask = np.zeros((H, W), np.uint8)
     for b, (bgc, contrast) in zip(boxes, bgs):
         x0, y0, x1, y1 = b["box"]; h = y1 - y0
         p = max(4, int(0.12 * h))
-        mask[max(0, y0 - p):y1 + p, max(0, x0 - p):x1 + p] = 255
+        # erase what is not background (glyphs, outlines, shadows) and keep the badge / banner behind them;
+        # if most of the box differs from the background colour (text on a photo), erase the whole box
+        X0, Y0, X1, Y1 = max(0, x0 - p), max(0, y0 - p), min(W, x1 + p), min(H, y1 + p)
+        notbg = (np.abs(img[Y0:Y1, X0:X1].astype(np.int16) - np.array(bgc, np.int16)).mean(axis=2)
+                 > max(25, 0.3 * contrast)).astype(np.uint8)
+        if notbg[y0 - Y0:y1 - Y0, x0 - X0:x1 - X0].mean() > 0.6:
+            mask[Y0:Y1, X0:X1] = 255
+        else:
+            k = 2 * (int(0.1 * h) + 3) + 1
+            mask[Y0:Y1, X0:X1] = np.maximum(mask[Y0:Y1, X0:X1], cv2.dilate(notbg, np.ones((k, k), np.uint8)) * 255)
         # strokes that stick out of the OCR box: text-coloured pixels just around it
         q = int(0.35 * h)
         X0, Y0, X1, Y1 = max(0, x0 - q), max(0, y0 - q), min(W, x1 + q), min(H, y1 + q)
@@ -182,10 +202,17 @@ for name, info in DET.items():
         sel = np.isin(lab, ok).astype(np.uint8) * 255
         sel = cv2.dilate(sel, np.ones((5, 5), np.uint8))
         mask[Y0:Y1, X0:X1] = np.maximum(mask[Y0:Y1, X0:X1], sel)
+    # a few extra pixels so JPEG ringing / anti-aliased edges around the glyphs are erased too;
+    # left in, LaMa extends them into text-like smudges
+    mask = cv2.dilate(mask, np.ones((9, 9), np.uint8))
     pil = Image.fromarray(inpaint(img, mask))
+    if os.environ.get("RENDER_DEBUG"):
+        b0 = os.path.splitext(name)[0]
+        cv2.imwrite(os.path.join(out_dir, b0 + "_mask.png"), mask)
+        pil.save(os.path.join(out_dir, b0 + "_clean.jpg"))
     keep = [(b, s) for b, s in zip(boxes, styles) if TR[b["text"]].strip() != "<DEL>"]
-    for (b, (color, font)), room in zip(keep, rooms([b for b, _ in keep], W)):
-        draw_text(pil, b["box"], room, TR[b["text"]].strip(), color, font)
+    for (b, (color, font, bgc)), room in zip(keep, rooms([b for b, _ in keep], W)):
+        draw_text(pil, b["box"], room, TR[b["text"]].strip(), color, font, bgc)
     base = os.path.splitext(name)[0]
     pil.save(os.path.join(out_dir, base + ".jpg"), quality=92)
     print("done", name, len(boxes), flush=True)
