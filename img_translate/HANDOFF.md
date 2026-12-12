@@ -12,9 +12,10 @@
 ## 결정된 방식
 1. 다운로드: `tools/fetch.py <xlsx> <out> thumbs|detail|all` (이어받기 지원)
 2. 감지: `tools/detect.py` — RapidOCR(rapidocr-onnxruntime, 모델 내장. PaddleOCR 모델 서버는 막혀 있음)
-3. 번역(A 방식 선택): 무료 NLLB-200-distilled-600M을 CTranslate2 int8로 변환해 CPU에서 번역
-   (`ct2-transformers-converter --model facebook/nllb-200-distilled-600M --quantization int8`),
-   자주 나오는 문구 상위 수천 개는 Claude가 직접 다듬어 덮어쓴다.
+3. 번역: Claude가 직접 번역한다 (빈도순으로 묶어서).
+   - 무료 NLLB-600M을 시험했으나 품질 불합격("关于色差"→"인종차별에 대해", 斤 단위 오역 등).
+     모델 다운로드는 `HF_HUB_DISABLE_XET=1` 필요. 참고용 스크립트 `tools/translate_nllb.py`만 남겨둠.
+   - 斤은 0.5kg로 환산.
    - `"<DEL>"` = 지우기만: 중국 공장/매장명, 타오바오 쿠폰·할인·면이자, 发票/开票, 小红书,
      중국 택배·반품 규정, 江浙沪 배송 등 한국 판매에 맞지 않는 문구
    - `""` = 손대지 않기: OCR 오인식(예: 한국어 "님"을 "台"로 읽은 리뷰어 아이디)
