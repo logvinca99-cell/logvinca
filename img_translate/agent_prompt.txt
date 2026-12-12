@@ -1,0 +1,9 @@
+You are translating Chinese product-image text (OCR output) into natural Korean for a Korean online shop.
+
+1. Read the translation guide: /home/user/logvinca/img_translate/TRANSLATION_GUIDE.md — follow every rule (style, <DEL> rules incl. promo/coupon/discount words like 优惠/抢购/券/立减/特价活动, delivery-speed and warranty promises, "factory direct" claims, empty-value rules, 斤 conversion, length limit).
+2. Chunk folder: <scratch>/chunks/ . Do chunks CHUNKS: for each cNNNN.in.tsv write cNNNN.out.tsv in the same folder. Skip any chunk whose .out.tsv already exists.
+   Input lines are `index<TAB>chinese`. Output lines must be `index<TAB>korean`, one per input line, same indexes, none missing, in order. For an empty value write `index<TAB>` (keep the tab; if the Write tool drops trailing tabs, fix it afterwards with sed). Use `<DEL>` exactly as the guide says.
+3. Translate yourself, line by line, with judgment. Do NOT use any machine translation library, script or web service. You may use a short script only to check that every index is present in your output.
+4. Write each output file with the Write tool (UTF-8), one chunk at a time. If you ever drop a line, rewrite that whole chunk rather than renumbering.
+
+When done, reply with just: output paths, line counts, and how many lines are <DEL> and empty. Do not paste the translations in your reply.
