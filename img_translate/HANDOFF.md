@@ -48,3 +48,7 @@ huggingface.co(+cdn-lfs.hf.co, cdn-lfs-us-1.hf.co, cas-bridge.xethub.hf.co), api
   `tools/chunks.py merge`로 `tr/ko.json`에 합침.
 - 중간 결과는 `tools/checkpoint.sh <scratch>`가 `data/`에 압축해 커밋·푸시
   (`*_det.json.gz`, `ko.json.gz`, `chunks.tgz`). 새 컨테이너에서는 이걸 풀어서 이어 하면 됨.
+
+## 업로드·엑셀
+- `tools/upload_naver.py <렌더링폴더> <urls.json>` — 10장씩 업로드, 이어하기 지원, 토큰 자동 갱신. pip: bcrypt requests
+- `tools/build_xlsx.py <원본.xlsx> <새.xlsx> <urls.json> [html_text_tr.json]` — 지정 이미지 주소만 교체(검증: 빈 맵이면 원본과 셀 단위 동일)
