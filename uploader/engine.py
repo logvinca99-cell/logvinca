@@ -1394,7 +1394,7 @@ def push_details(db, lids=None, store_id=None, progress=None, should_stop=None):
                     info = {"model": ns.get("modelName") or model, "brand": ns.get("brandName") or brand, "maker": ns.get("manufacturerName") or maker}
                 client.update_detail(t["origin_no"], body["originProduct"]["detailContent"], info=info, images=images)
                 josa = "를" if what.endswith("상세") else "을"
-                db.set_listing(lid, None, detail_push=None, push_opt="",
+                db.set_listing(lid, None, detail_push=None, push_opt="", detail_at=time.time(),   # 네이버 상세를 마지막으로 바꾼 때 (뺀 상하단 조사)
                                message=(f"{OVERWRITE} — " if "img" in opt else "") + f"네이버 {what}{josa} 업스타 내용으로 바꿈 "
                                f"({time.strftime('%m-%d %H:%M')}, 상품번호·리뷰 그대로)")
                 out["ok"] += 1

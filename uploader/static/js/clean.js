@@ -20,7 +20,8 @@ App.page("clean", {
     el.innerHTML = `<div class="page">
       <header class="page-head"><h1>상세 정리</h1>
         <div class="head-actions"><select id="cl-batch" class="sel" title="진행 중인 묶음 (올린 엑셀·원본에서 가져온 것마다 하나)"></select>
-          <button class="btn sm" id="cl-past" title="다 넣었거나·다 반영했거나·[묶음 끝내기]를 누른 묶음 (보기만, 다시 열 수 있음)">지난 묶음</button></div></header>
+          <button class="btn sm" id="cl-past" title="다 넣었거나·다 반영했거나·[묶음 끝내기]를 누른 묶음 (보기만, 다시 열 수 있음)">지난 묶음</button>
+          <button class="btn sm" id="cl-audit" title="빼고 기억한 다른 스토어 상하단 배너가 원본에 남았는지 · 네이버에 이미 올라갔을 가능성 · 빼고 네이버 반영">뺀 상하단 전수 조사</button></div></header>
       <div id="cl-cur" class="cl-cur"></div>
       <p class="muted small" style="margin:0">셀업 엑셀을 올려 정리한 뒤 <b>원본 상품으로 넣기</b>를 누르면 원본이 됩니다 → 이어서 상품명 변경 → 복사·등록.
         정리하는 동안은 원본에 들어가지 않습니다. 방문 알림·http 동영상 빼기, PC 폭 맞추기, 옵션표 2열 그림은 올릴 때 자동으로 합니다.</p>
@@ -40,6 +41,7 @@ App.page("clean", {
     App.api("/api/clean/last_tags").then((d) => { const i = $("#cl-tags"); if (i && d.tags?.length) i.value = d.tags.join(", "); }).catch(() => {});   // 지난번 태그 (날짜는 오늘)
     $("#cl-batch").addEventListener("change", (e) => this.openBatch(+e.target.value || null));
     $("#cl-past").addEventListener("click", () => this.showPast());
+    $("#cl-audit").addEventListener("click", () => App.go("#bannerscan" + (this.bid ? `?batch_id=${this.bid}` : "")));
     $("#cl-sum").addEventListener("click", (e) => { if (e.target.closest("[data-filter=deleted]")) this.showDeleted(); });
     this.onDone = (t) => {
       if (t.status !== "done") return;
@@ -256,7 +258,7 @@ App.page("clean", {
         <button class="btn" id="cl-common-go">공통 이미지 찾기</button>
         <button class="btn" id="cl-edge-go" title="상품마다 맨 위 3장·맨 아래 3장을 모아 보고 눈으로 골라 지우기">상하단 자리 모아 보기</button></div>
         <div id="cl-common"></div>
-        <details class="small" id="cl-rules-box"><summary>다음에도 자동으로 빼는 이미지 (기억한 것)</summary><div id="cl-rules"></div></details>`,
+        <details class="small" id="cl-rules-box"><summary>다음에도 자동으로 빼는 이미지 (기억한 것)</summary><p class="small" style="margin:6px 0"><a href="#bannerscan">뺀 상하단 전수 조사 ›</a> 원본에 남았나 · 네이버에 이미 올라갔을 가능성</p><div id="cl-rules"></div></details>`,
         "여러 상품에 똑같이 들어간 이미지(다른 스토어 상단·하단 배너 등) — 상품 많은 순. 원본 상세에서는 어떤 이미지든 뺄 수 있음 (내 스토어 템플릿은 올릴 때 따로 붙음)"),
       step("2-1", "중복 썸네일 찾기", `<div class="cl-row"><button class="btn" id="cl-dupth-go">중복 썸네일 찾기</button>
         <label class="check" title="대표 썸네일이 같아도 카테고리가 다르면 다른 상품으로 봄"><input type="checkbox" id="cl-dupth-cat" checked><span>같은 카테고리끼리만</span></label>

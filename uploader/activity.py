@@ -31,7 +31,7 @@ CREATE INDEX IF NOT EXISTS activity_started ON activity(started_at);
 COUNT_COLS = {"n_ok": "INTEGER", "n_fail": "INTEGER", "n_held": "INTEGER", "stores_json": "TEXT NOT NULL DEFAULT ''"}
 
 # 오래 걸리는 작업 종류 → 묶음
-TASK_GROUP = {"srctags": "원본", "baseprice": "원본", "adopt": "원본", "adopt_check": "원본", "clean_import": "상세 정리", "clean_hash": "상세 정리", "clean_chem": "상세 정리", "clean_send": "상세 정리", "clean_from": "상세 정리", "clean_video": "상세 정리", "chem": "원본", "rename": "상품명", "names": "상품명", "ctxkw": "AI 키워드", "plan": "복사·등록", "import": "원본", "custom": "맞춤 상품",
+TASK_GROUP = {"srctags": "원본", "baseprice": "원본", "adopt": "원본", "adopt_check": "원본", "clean_import": "상세 정리", "clean_hash": "상세 정리", "clean_chem": "상세 정리", "clean_send": "상세 정리", "clean_from": "상세 정리", "clean_video": "상세 정리", "banner_strip": "상세 정리", "banner_sample": "상세 정리", "chem": "원본", "rename": "상품명", "names": "상품명", "ctxkw": "AI 키워드", "plan": "복사·등록", "import": "원본", "custom": "맞춤 상품",
               "revalidate": "원본", "orders": "주문", "nvcheck": "복사·등록", "kipris": "금지어·사전",
               "dictfile": "금지어·사전"}
 

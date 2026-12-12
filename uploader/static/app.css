@@ -1838,3 +1838,19 @@ body.srv-noreply .task-box, body.srv-noreply .side-prog{opacity:.55}
 .slow-ev .se-what { font-weight: 700; }
 .slow-ev ul { margin: 6px 0 0; padding-left: 18px; font-size: 13px; }
 .slow-ev pre { max-height: 260px; overflow: auto; font-size: 11px; background: var(--panel-2); padding: 8px; border-radius: 6px; white-space: pre; }
+
+/* 뺀 상하단 전수 조사 */
+.bs-scope { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.bs-tiles { margin: 4px 0 6px; max-width: 640px; }
+.bs-grid td { vertical-align: middle; }
+.bs-grid tbody tr { cursor: default; }
+.bs-thumb { width: 120px; height: 64px; object-fit: contain; background: var(--panel-2); border: 1px solid var(--line); border-radius: 6px; display: block; }
+.bs-ok { color: var(--ok); font-weight: 600; white-space: nowrap; }
+.bs-warn { color: var(--warn); font-weight: 700; white-space: nowrap; }
+.bs-acts { white-space: nowrap; text-align: right; }
+.bs-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 10px; padding: 8px 10px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; }
+.bs-vhead { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
+.bs-sample { margin-top: 12px; }
+.bs-sample h3 { font-size: 14px; margin: 0 0 6px; }
+.bs-sub td { background: var(--panel-2); line-height: 1.8; }
+@media (max-width: 720px) { .bs-thumb { width: 80px; height: 44px; } }

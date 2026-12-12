@@ -84,6 +84,8 @@ def ensure(db):
                     c.execute(f"ALTER TABLE {t} ADD COLUMN {name} {decl}")
     banner.ensure(db)   # 그림 해시 캐시·기억 규칙 열쇠
     videocheck.ensure(db)   # 동영상 열림 확인 기록
+    from . import bannerscan
+    bannerscan.ensure(db)   # 뺀 상하단 전수 조사: 복사본 '네이버 상세 바꾼 때'
 
 
 # ───────────────────────── 이미지·글자 다루기

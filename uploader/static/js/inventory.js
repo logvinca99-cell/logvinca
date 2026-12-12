@@ -91,6 +91,7 @@ App.page("inventory", {
           <button class="btn" id="i-tagman" title="출처 태그(어디서·언제 가져왔는지) 모아 보기·이름 바꾸기·예전 원본에 채우기">출처 태그</button>
           <button class="btn" id="i-catmap" title="엑셀 카테고리를 스마트스토어 카테고리에 맞추기">카테고리 맞추기</button>
           <button class="btn ghost" id="i-revalidate" title="설정이나 카테고리가 바뀐 뒤 전체를 다시 검사">다시 검사</button>
+          <a class="btn ghost" href="#bannerscan" id="i-bscan" title="상세 정리에서 빼고 기억한 다른 스토어 상하단 배너가 원본에 남았는지 · 네이버에 이미 올라갔을 가능성">뺀 상하단 전수 조사</a>
         </div></header>
       <div class="put-row">
         <label class="btn primary" title="셀업 등으로 수집한 다른 스토어 상품 — 상품명(타스토어 원본 상품명)은 그대로 두고 업스타에서 ai상품명을 만들어 올림">
@@ -293,6 +294,10 @@ App.page("inventory", {
     $("#i-next").addEventListener("change", (e) => this.setFilter({ next_name: e.target.value }));
     $("#i-catmap").addEventListener("click", () => this.catMap());
     $("#i-revalidate").addEventListener("click", () => App.startTask(App.api("/api/sources/revalidate", { json: {} })));
+    $("#i-bscan").addEventListener("click", (e) => {   // 출처 태그로 거르고 있으면 그 태그로 조사
+      const t = [].concat(this.f.src_tag || []).join(",").split(",").filter((x) => x && x !== "__none__")[0];
+      if (t) { e.preventDefault(); App.go(`#bannerscan?tag=${encodeURIComponent(t)}`); }
+    });
     $("#i-tiles").addEventListener("click", (e) => {
       const t = e.target.closest("[data-filter]");
       if (!t) return;

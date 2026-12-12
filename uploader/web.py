@@ -1435,6 +1435,82 @@ def create_app(db=None):
                            lambda **kw: engine.push_details(db, lids, **kw))
         return {"detail_push": len(lids), "detail_task": tid, "detail_queued": later}
 
+    # ── 뺀 상하단 전수 조사 (기억한 배너가 원본에 남았나 · 네이버에 올라갔을 가능성)
+    from . import bannerscan
+    bannerscan.warm_async(db)   # 원본 상세 이미지 지문 표를 뒤에서 미리 (첫 조사도 빠르게)
+
+    def _bscan():
+        b = body()
+        return b, bannerscan.get(db, b.get("token"), b.get("scope"))
+
+    @app.get("/api/bannerscan/options")
+    def bannerscan_options():
+        return jsonify(bannerscan.options(db))
+
+    @app.post("/api/bannerscan/run")
+    def bannerscan_run():
+        b = body()
+        try:
+            res = bannerscan.audit(db, b.get("scope"))
+        except ValueError as e:
+            return fail(str(e))
+        lk = sum(x["likely"] for x in res["banners"])
+        activity.add(db, "상세 정리", "banner_audit", f"뺀 상하단 전수 조사 · {res['scope_label']}", count=res["total"],
+                     result=bannerscan.summary_text(res) + f" ({res['seconds']}초)",
+                     detail={"scope": res["scope_label"], "total": res["total"], "live": res["live"], "seconds": res["seconds"],
+                             "banners": [{**{k: x[k] for k in ("pos", "remain", "likely", "src")}, "by_store": " · ".join(f"{s['code']} {s['n']:,}" for s in x["by_store"])}
+                                         for x in res["banners"][:40]]})
+        res["likely_total"] = lk
+        return jsonify(bannerscan.public(res))
+
+    @app.post("/api/bannerscan/sources")
+    def bannerscan_sources():
+        b, res = _bscan()
+        return jsonify(bannerscan.source_list(db, res, str(b.get("gid") or ""), b.get("page") or 1))
+
+    @app.post("/api/bannerscan/strip")
+    def bannerscan_strip():
+        b, res = _bscan()
+        gids = [str(g) for g in b.get("gids") or []]
+        if not gids:
+            return fail("뺄 배너를 골라 주세요.")
+        n = len({s for g in gids for s in res["_sids"].get(g, [])})
+        try:
+            return jsonify({"task": tasks.start("banner_strip", f"뺀 상하단 지금 빼기 · 원본 {n:,}개",
+                                                lambda **kw: bannerscan.strip_now(db, res, gids, **kw))})
+        except RuntimeError as e:
+            return fail(str(e))
+
+    @app.post("/api/bannerscan/sample")
+    def bannerscan_sample():
+        b, res = _bscan()
+        gids = [str(g) for g in b.get("gids") or []]
+        sids = [int(s) for s in b.get("store_ids") or []]
+        if not gids or not sids:
+            return fail("배너와 스토어를 골라 주세요.")
+        n = max(1, min(bannerscan.SAMPLE_MAX, int(b.get("n") or 5)))
+        try:
+            return jsonify({"task": tasks.start("banner_sample", f"뺀 상하단 표본 확인 · 스토어 {len(sids)}곳 × {n}개",
+                                                lambda **kw: bannerscan.sample(db, res, gids, sids, n, **kw))})
+        except RuntimeError as e:
+            return fail(str(e))
+
+    @app.post("/api/bannerscan/push_preview")
+    def bannerscan_push_preview():
+        b, res = _bscan()
+        return jsonify(bannerscan.push_preview(db, res, [str(g) for g in b.get("gids") or []], b.get("store_ids")))
+
+    @app.post("/api/bannerscan/push")
+    def bannerscan_push():
+        """고른 배너가 올라갔을 가능성이 있는 판매 중 복사본의 네이버 상세만 다시 만들어 바꿈 (지우지 않음 → 상품번호·리뷰 그대로)."""
+        b, res = _bscan()
+        lids = bannerscan.mark_push(db, res, [str(g) for g in b.get("gids") or []], b.get("store_ids"))
+        if not lids:
+            return fail("네이버에 반영할 판매 중 복사본이 없습니다 (지금 등록 중인 것·내린 것은 빠짐).")
+        tid, later = _push(f"뺀 상하단 네이버 반영 (상세만) · {len(lids):,}건",
+                           lambda **kw: {**engine.push_details(db, lids, **kw), "head": "뺀 상하단 네이버 반영"})
+        return jsonify({"count": len(lids), "task": tid, "queued": later})
+
     @app.post("/api/sources/<int:sid>/content_undo")
     def source_content_undo(sid):
         try:

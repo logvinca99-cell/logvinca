@@ -319,7 +319,10 @@ def run(db, run_id, store_id, path, filename, opts, progress=None, should_stop=N
             new_tags = srctags.merge(x["src_tags"], tags)
             d = unpack(x["data"])
             html, k = strip(d.get("상세설명"))   # 고른 공통 이미지(스토어 배너)는 이미 있던 원본 상세에서도 뺀다 (나머지 내용은 그대로)
-            if k:
+            if k:   # 고치기 전 상세는 수정 기록에 (되돌리기 · 뺀 상하단 조사가 '보낸 때 상세'로 봄)
+                c.execute("INSERT INTO source_edit_log(source_id, what, before, memo, at) VALUES(?,?,?,?,?)",
+                          (x["id"], "상세(배너 뺌)", json.dumps({"상세설명": d.get("상세설명"), "옵션상품": d.get("옵션상품")}, ensure_ascii=False),
+                           f"판매 중 상품 연결 · {store['name']}"[:200], now))
                 d["상세설명"] = html
             if not x["adopted"]:   # 예전에 불러온 원본 → 기준 가격은 그대로 (다른 스토어 손님 가격이 바뀌지 않게), '가져옴' 표시만
                 c.execute("UPDATE sources SET adopted=2, data=?, src_tags=?, updated_at=? WHERE id=?",
