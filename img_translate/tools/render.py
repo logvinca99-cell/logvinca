@@ -159,7 +159,7 @@ for _k, (name, info) in enumerate(DET.items()):
         continue
     im = Image.open(os.path.join(src, name))
     if getattr(im, "is_animated", False):
-        im.seek(0)
+        continue  # animated GIFs keep their original URL (user's choice)
     img = np.array(im.convert("RGB"))
     H, W = img.shape[:2]
     boxes, styles, bgs = [], [], []

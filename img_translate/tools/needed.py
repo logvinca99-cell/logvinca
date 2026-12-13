@@ -49,7 +49,7 @@ def strings_of(item):
     try:
         im = Image.open(os.path.join(src, name))
         if getattr(im, "is_animated", False):
-            im.seek(0)
+            return out  # animated GIFs are not translated
         img = np.array(im.convert("RGB"))
     except Exception:
         return out
