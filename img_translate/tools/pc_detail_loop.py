@@ -45,7 +45,14 @@ while True:
         if git("clone", "-q", "--depth", "1", "--single-branch", "-b", branch, url, d, check=False).returncode:
             print("clone failed", branch); continue
         out = f"data/detail_urls/{tag}.json"
-        files = [f for f in os.listdir(os.path.join(d, "batch")) if f.endswith(".jpg")]
+        bdir = os.path.join(d, "batch")
+        files = [f for f in os.listdir(bdir) if f.endswith(".jpg")] if os.path.isdir(bdir) else []
+        if not files:  # empty batch (e.g. test branch): nothing to upload, just remove the branch
+            r = git("push", "-q", "origin", "--delete", branch, check=False)
+            print(tag, "empty batch, branch delete", "ok" if r.returncode == 0 else "FAILED: " + r.stderr.strip()[:200], flush=True)
+            try: rmtree(d)
+            except Exception: pass
+            continue
         for attempt in range(3):
             subprocess.run([sys.executable, "tools/upload_naver.py", os.path.join(d, "batch"), out])
             got = json.load(open(out, encoding="utf-8")) if os.path.exists(out) else {}
@@ -58,6 +65,8 @@ while True:
             except Exception: pass
             continue  # leave the branch; next pass retries the rest
         if push_urls(out, tag):
-            git("push", "-q", "origin", "--delete", branch, check=False)
+            r = git("push", "-q", "origin", "--delete", branch, check=False)
+            if r.returncode:
+                print(tag, "branch delete FAILED:", r.stderr.strip()[:200], flush=True)
             try: rmtree(d)
             except Exception as e: print("cleanup skipped", d, e)
