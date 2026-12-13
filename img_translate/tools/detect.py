@@ -44,6 +44,8 @@ if __name__ == "__main__":
     src, out = sys.argv[1], sys.argv[2]
     data = json.load(open(out)) if os.path.exists(out) else {}
     files = sorted(glob.glob(os.path.join(src, "*")))
+    si, sn = (int(v) for v in os.environ.get("DETECT_SHARD", "0/1").split("/"))
+    files = [f for i, f in enumerate(files) if i % sn == si and not f.endswith(".tmp")]
     for i, f in enumerate(files):
         k = os.path.basename(f)
         if k in data:
