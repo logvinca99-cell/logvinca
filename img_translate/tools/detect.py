@@ -21,6 +21,8 @@ def detect(path):
     arr = np.array(im.convert("RGB"))[:, :, ::-1]
     h = arr.shape[0]
     boxes = []
+    if min(arr.shape[:2]) < 20:  # slivers (e.g. 3x780) make RapidOCR's resize explode in memory (OOM)
+        return {"size": [arr.shape[1], h], "boxes": boxes}
     step = 2000
     starts = [0] if h <= MAX_SIDE else list(range(0, h, step))
     for y0 in starts:
