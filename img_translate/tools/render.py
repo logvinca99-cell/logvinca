@@ -153,6 +153,8 @@ _si, _sn = (int(v) for v in os.environ.get("RENDER_SHARD", "0/1").split("/"))
 for _k, (name, info) in enumerate(DET.items()):
     if _k % _sn != _si or os.path.exists(os.path.join(out_dir, os.path.splitext(name)[0] + ".jpg")):
         continue  # other shard, or already rendered (resume)
+    if "size" not in info:
+        continue  # detect.py could not open this file (error entry)
     W0 = info["size"][0]
     cand = [b for b in info.get("boxes", []) if TR.get(b["text"], "").strip() and b["score"] >= 0.5]
     if not cand:
