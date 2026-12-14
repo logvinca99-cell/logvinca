@@ -36,8 +36,8 @@ idle_since = time.time()
 while True:
     todo = batches()
     if not todo:
-        if time.time() - idle_since > 12 * 3600:
-            print("no batches for 12 h, stopping"); break
+        if time.time() - idle_since > 48 * 3600:
+            print("no batches for 48 h, stopping"); break
         time.sleep(300); continue
     idle_since = time.time()
     for branch, tag in todo:
