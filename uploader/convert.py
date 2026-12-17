@@ -801,6 +801,94 @@ def se_option_tables(html):
     return "".join(out) + html[i:]
 
 
+_SE_IMAGE = re.compile(r"""<div\b[^>]*\bclass\s*=\s*(["'])[^"']*\bse-component\b[^"']*\bse-image\b(?![-\w])[^"']*\1[^>]*>""", re.I)
+_SE_CLASS = re.compile(r"""\s+class\s*=\s*(["'])[^"']*\bse-[^"']*\1""", re.I)
+
+
+def unwrap_se_images(html):
+    """스마트에디터 사진 칸(se-component se-image)을 벗기고 사진만 남김 — 네이버가 그 칸마다 간격을 넣어 사진 사이에 흰 공백이 생김.
+    칸 안에 사진 말고 보이는 글자·동영상·표가 있으면 그대로 둠. 사진의 se- 이름표도 뺌. 사진도 글도 없는 빈 사진 칸은 뺌."""
+    html = str(html or "")
+    out, i = [], 0
+    while True:
+        m = _SE_IMAGE.search(html, i)
+        if not m:
+            break
+        end = _div_end(html, m.start())
+        if end < 0:   # 엑셀 칸 글자 수 제한으로 상세가 이 칸 중간에서 잘림 → 남은 끝까지
+            end = len(html)
+        seg = html[m.start():end]
+        imgs = _IMG_TAG.findall(seg)
+        if not imgs and not _vis(seg) and not re.search(r"<(video|iframe|table)\b", seg, re.I):   # 사진이 빠진 빈 사진 칸 → 뺌 (공백만 남음)
+            out.append(html[i:m.start()])
+            i = end
+            continue
+        if not imgs or _vis(_IMG_TAG.sub("", seg)) or re.search(r"<(video|iframe|table)\b", seg, re.I):
+            out.append(html[i:m.end()])
+            i = m.end()
+            continue
+        out.append(html[i:m.start()])
+        out.append("".join(_SE_CLASS.sub("", t) for t in imgs))
+        i = end
+    return "".join(out) + html[i:]
+
+
+OPT_TEXT_COLOR = "#upstar-opt-color#"   # 글만 남은 옵션표의 강조색 자리 (detail_html이 스토어 옵션표 색으로 바꿈)
+_EMPTY_PIC = re.compile(r"""\bse-inline-image\b|\bse-module-image\b""", re.I)
+
+
+def _text_option_names(table):
+    """사진 칸이 비어 버린 옵션표(사진 자리 표시만 있고 사진 없음, 짧은 글 칸들) → 옵션 이름들, 아니면 None."""
+    if _IMG_TAG.search(table) or not _EMPTY_PIC.search(table):
+        return None
+    names = [t for t in (_vis(c) for _, c in _TD.findall(table)) if t]
+    if not names or any(len(t) > 60 for t in names):
+        return None
+    return names
+
+
+def _text_option_html(names):
+    """옵션 이름 목록 → PC·모바일 모두 보기 쉬운 한 줄 한 옵션 표 (가운데, 큰 글씨, 왼쪽 색 띠)."""
+    rows = "".join(
+        f'<tr><td style="border:1px solid #e2e2e2;border-left:6px solid {OPT_TEXT_COLOR};padding:14px 12px;'
+        f'font-size:18px;font-weight:700;color:#222;text-align:center;line-height:1.4;word-break:keep-all;">{n}</td></tr>'
+        for n in names)
+    return (f'<table style="width:100%;max-width:860px;margin:0 auto;border-collapse:collapse;border-spacing:0;">'
+            f'<tbody>{rows}</tbody></table>')
+
+
+def text_option_tables(html):
+    """사진이 빠진 스마트에디터 옵션표들(빈 사진 칸 + 옵션 이름 칸, 여러 개로 나뉨) → 빈 칸 없이 옵션 이름만 모은 표 하나."""
+    html = str(html or "")
+    found, i = [], 0
+    while True:
+        m = _SE_TABLE.search(html, i)
+        if not m:
+            break
+        end = _div_end(html, m.start())
+        if end < 0:
+            break
+        names = _text_option_names(html[m.start():end])
+        if names:
+            found.append((m.start(), end, names))
+        i = end
+    if not found:
+        return html
+    groups = []
+    for st, en, names in found:   # 사이에 빈 것만 있는 이어진 표들 → 한 표
+        gap = html[groups[-1][1]:st] if groups else ""
+        if groups and not _vis(gap) and not _IMG_TAG.search(gap) and not re.search(r"<(video|iframe|table)\b", gap, re.I):
+            groups[-1] = (groups[-1][0], en, groups[-1][2] + names)
+        else:
+            groups.append((st, en, names))
+    out, j = [], 0
+    for st, en, names in groups:
+        out.append(html[j:st])
+        out.append(_text_option_html(names))
+        j = en
+    return "".join(out) + html[j:]
+
+
 def _cards(inner):
     """묶음 안의 칸들 → [[사진 주소들], 이름]. 칸이 div가 아니면 사진 하나씩 한 칸."""
     def srcs(h):
@@ -986,7 +1074,8 @@ def detail_source(row, cfg):
     html = row.get("상세설명") or f"<p>{row.get('상품명') or ''}</p>"
     html = re.sub(r"<[^>]*$", "", html)   # 엑셀 칸 글자 수 제한으로 태그 중간에서 잘린 꼬리
     html = fit_width(strip_trackers(html))
-    html = tighten(se_option_tables(html))   # 표로 만든 옵션표도 옵션표로 · 사진 사이 빈 줄 정리
+    html = text_option_tables(html)   # 사진 빠진 옵션표(빈 사진 칸)는 옵션 이름만 모은 표로 — 빈 칸 정리 전에 알아봄
+    html = tighten(unwrap_se_images(se_option_tables(html)))   # 표로 만든 옵션표도 옵션표로 · 스마트에디터 사진 칸 벗김(사진 사이 공백) · 빈 줄 정리
     if cfg.get("detail_video") == "remove":
         html = VIDEO_RE.sub("", html)
     else:   # 네이버(https) 화면에서 http 동영상은 막히거나 안 열림
@@ -1141,7 +1230,7 @@ def detail_html(row, cfg, url_map, top="", bottom="", store=None, opt_urls=None)
     mid = _mid_src(store)
     if mid:   # 스토어 템플릿 '상세 중간 워터마크': 옵션표·동영상을 뺀 나머지 상세의 가운데쯤 사진과 사진 사이에 띠 그림 1장
         html = insert_middle(html, SPACER + decor.mid_block(mid) + SPACER)
-    html = _reorder_top(html, opts)
+    html = _reorder_top(html, opts).replace(OPT_TEXT_COLOR, color)   # 글만 남은 옵션표 색 띠 = 스토어 옵션표 색
 
     def repl(m):
         src = m.group(3).strip()
