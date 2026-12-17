@@ -1,0 +1,45 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><link rel="stylesheet" href="common.css"><style>
+html,body{width:auto;background:transparent}
+.k{position:relative;overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+.sun{position:absolute;left:50%;bottom:0;border-radius:9999px 9999px 0 0;background:var(--or)}
+.w{background:#fff}.o{background:var(--or);color:#fff}.p{background:var(--pale)}.d{background:var(--ink);color:#fff}
+.ey{font-family:'DM Sans';font-weight:700;letter-spacing:.4em;padding-left:.4em}
+b{font-weight:700}
+.or{color:var(--or)}
+.row{display:flex;align-items:center}
+.col{flex:1;display:flex;flex-direction:column;align-items:center}
+.vl{width:2px;align-self:stretch;background:var(--line)}
+.z{position:relative}
+</style></head><body><div id="r"></div><script>
+const id=new URLSearchParams(location.search).get('id');
+const sun=(w,b=0)=>`<div class="sun" style="width:${w}px;height:${w/2}px;margin-left:${-w/2}px;bottom:${b}px"></div>`;
+const half=(s)=>`<svg width="${s}" height="${s/2}" viewBox="0 0 2 1"><path d="M0 1A1 1 0 0 1 2 1Z" fill="#FF6B1A"/></svg>`;
+const K={
+profile:[650,650,`<div class="k w" style="width:650px;height:650px"><div style="width:440px;height:440px;border-radius:50%;background:var(--or);display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff">
+<div class="en" style="font-size:70px;font-weight:700;line-height:1.02;letter-spacing:-.03em">HI<br>ORANGE</div><div style="margin-top:16px;font-size:26px;font-weight:600;letter-spacing:.3em;padding-left:.3em">하이오렌지</div></div></div>`],
+logo_m:[600,80,`<div class="k row" style="width:600px;height:80px;flex-direction:row;gap:16px">${half(56)}<span class="en" style="font-size:36px;font-weight:700;letter-spacing:.14em;color:var(--ink)">HI ORANGE</span></div>`],
+logo_pc:[260,80,`<div class="k row" style="width:260px;height:80px;flex-direction:row;gap:10px">${half(38)}<span class="en" style="font-size:25px;font-weight:700;letter-spacing:.1em;color:var(--ink)">HI ORANGE</span></div>`],
+p1_pc:[1920,400,`<div class="k w" style="width:1920px;height:400px">${sun(340)}<div class="z" style="margin-top:-160px"><div class="ey" style="font-size:26px">HI ORANGE</div><div style="margin-top:10px;font-size:58px;font-weight:700;letter-spacing:-.04em">하이오렌지에 오신 것을 환영합니다</div></div></div>`],
+p1_m:[750,600,`<div class="k w" style="width:750px;height:600px">${sun(520)}<div class="z" style="margin-top:-220px"><div class="ey" style="font-size:26px">HI ORANGE</div><div style="margin-top:12px;font-size:52px;font-weight:700;letter-spacing:-.04em;line-height:1.3">하이오렌지에<br>오신 것을 환영합니다</div></div></div>`],
+p2_pc:[1920,400,`<div class="k o" style="width:1920px;height:400px"><div style="font-size:30px;font-weight:600">알림받기 1,000원 + 리뷰 최대 2,000원</div><div style="margin-top:6px;font-size:96px;font-weight:700;letter-spacing:-.04em;line-height:1.15">최대 3,000원 혜택</div></div>`],
+p2_m:[750,600,`<div class="k o" style="width:750px;height:600px"><div style="font-size:32px;font-weight:600;line-height:1.5">알림받기 1,000원<br>+ 리뷰 최대 2,000원</div><div style="margin-top:20px;font-size:84px;font-weight:700;letter-spacing:-.04em;line-height:1.15">최대 3,000원<br>혜택</div></div>`],
+p3_pc:[1920,400,`<div class="k w" style="width:1920px;height:400px"><div class="row" style="width:1260px;height:220px">
+<div class="col"><div style="font-size:30px;font-weight:600">2개 이상 구매 시</div><div style="margin-top:8px;font-size:64px;font-weight:700" class="or">500원 할인</div></div><div class="vl"></div>
+<div class="col"><div style="font-size:30px;font-weight:600">무이자 할부</div><div style="margin-top:8px;font-size:64px;font-weight:700" class="or">3개월</div></div><div class="vl"></div>
+<div class="col"><div style="font-size:30px;font-weight:600">리뷰 작성 시</div><div style="margin-top:8px;font-size:64px;font-weight:700" class="or">최대 2,000원</div></div></div></div>`],
+p3_m:[750,600,`<div class="k w" style="width:750px;height:600px;gap:0">${[['2개 이상 구매 시','500원 할인'],['무이자 할부','3개월'],['리뷰 작성 시','최대 2,000원']].map((x,i)=>`<div class="row" style="width:600px;justify-content:space-between;padding:30px 0;${i?'border-top:2px solid var(--line)':''}"><span style="font-size:32px;font-weight:600">${x[0]}</span><b class="or" style="font-size:46px">${x[1]}</b></div>`).join('')}</div>`],
+fb_pc:[1280,200,`<div class="k p row" style="width:1280px;height:200px;flex-direction:row;gap:36px"><span style="font-size:32px;font-weight:700">문의는 문자로 남겨 주십시오</span><b class="en or" style="font-size:52px">010-5934-5488</b><span style="font-size:24px;font-weight:600;color:var(--sub)">전화 상담 미운영</span></div>`],
+fb_m:[750,240,`<div class="k p" style="width:750px;height:240px"><span style="font-size:30px;font-weight:700">문의는 문자로 남겨 주십시오</span><b class="en or" style="margin-top:4px;font-size:58px;line-height:1.2">010-5934-5488</b><span style="font-size:22px;font-weight:600;color:var(--sub)">전화 상담은 운영하지 않습니다</span></div>`],
+ev_thumb:[1200,675,`<div class="k w" style="width:1200px;height:675px">${sun(720)}<div class="z" style="margin-top:-250px"><div class="ey" style="font-size:26px">HI ORANGE EVENT</div><div style="margin-top:12px;font-size:84px;font-weight:700;letter-spacing:-.04em">최대 3,000원 혜택</div></div>
+<div style="position:absolute;bottom:90px;left:0;right:0;color:#fff;font-size:34px;font-weight:600;line-height:1.5">알림받기 1,000원 + 리뷰 최대 2,000원<br>전기제품 구매 시 돼지코 어댑터 증정</div></div>`],
+ev_m:[750,1200,`<div class="k w" style="width:750px;height:1200px">${sun(700)}<div class="z" style="margin-top:-420px"><div class="ey" style="font-size:26px">HI ORANGE EVENT</div><div style="margin-top:16px;font-size:88px;font-weight:700;letter-spacing:-.04em;line-height:1.2">최대<br>3,000원 혜택</div>
+<div style="margin-top:36px;font-size:32px;font-weight:600;line-height:1.7">스토어 알림받기 <b class="or">1,000원 할인</b><br>리뷰 작성 시 <b class="or">최대 2,000원 적립</b></div></div>
+<div style="position:absolute;bottom:110px;left:0;right:0;color:#fff;font-size:34px;font-weight:700;line-height:1.5">전기제품 구매 시<br>220V 돼지코 어댑터 증정</div></div>`],
+ev_pc:[1440,480,`<div class="k w" style="width:1440px;height:480px">${sun(520)}<div class="z" style="margin-top:-250px"><div class="ey" style="font-size:20px">HI ORANGE EVENT</div><div style="margin-top:8px;font-size:66px;font-weight:700;letter-spacing:-.04em">최대 3,000원 혜택</div><div style="margin-top:8px;font-size:24px;font-weight:600">알림받기 1,000원 할인 + 리뷰 최대 2,000원 적립</div></div>
+<div style="position:absolute;bottom:64px;left:0;right:0;color:#fff;font-size:26px;font-weight:700">전기제품 구매 시 220V 돼지코 어댑터 증정</div></div>`],
+p4_pc:[1920,400,`<div class="k d" style="width:1920px;height:400px"><div class="ey or" style="font-size:24px">REVIEW OF THE MONTH</div><div style="margin-top:10px;font-size:76px;font-weight:700;letter-spacing:-.04em">이달의 리뷰왕</div><div style="margin-top:8px;font-size:30px;font-weight:600">매달 베스트 리뷰를 선정해 네이버페이 포인트 <b class="or">10,000원</b>을 드립니다</div></div>`],
+p4_m:[750,600,`<div class="k d" style="width:750px;height:600px"><div class="ey or" style="font-size:22px">REVIEW OF THE MONTH</div><div style="margin-top:14px;font-size:76px;font-weight:700;letter-spacing:-.04em">이달의 리뷰왕</div><div style="margin-top:18px;font-size:32px;font-weight:600;line-height:1.6">매달 베스트 리뷰를 선정해<br>네이버페이 포인트 <b class="or">10,000원</b>을 드립니다</div></div>`],
+wm:[460,150,`<div style="width:460px;height:150px;display:flex"><div style="width:460px;height:150px;background:var(--or);border-radius:0 0 75px 75px;display:flex;align-items:center;justify-content:center;color:#fff"><span class="en" style="font-size:54px;font-weight:700;letter-spacing:.1em;padding-left:.1em">HI ORANGE</span></div></div>`]};
+document.getElementById('r').innerHTML=K[id][2];
+document.fonts.ready.then(()=>document.body.dataset.done=1);
+</script></body></html>
