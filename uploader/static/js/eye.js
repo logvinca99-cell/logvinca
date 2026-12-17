@@ -17,13 +17,16 @@ function eyeThumb(url, px) {
   if (!/^https?:\/\/[^/]*pstatic\.net\//i.test(url || "") || url.includes("?")) return url;
   return `${url}?type=${px > 220 ? "w640" : "w300"}`;
 }
-/* 사진이 흰 정사각형 안에 통째로 들어가게: 가로가 길면 폭에, 세로가 길면 높이에 맞춤 (작은 사진도 키워서).
-   빨간 얇은 테두리는 실제 사진 둘레에만 (흰 여백과 구분) */
+/* 사진이 정사각형 칸 안에 통째로 들어가게: 가로가 길면 폭에, 세로가 길면 높이에 맞춤 (작은 사진도 키워서).
+   정사각형(차이 2% 이내)은 칸에 꽉 차게 그대로. 세로·가로로 길어 흰색이 채워질 자리만 연한 분홍 빗금으로 표시 */
 function eyeImg(img) {
   const w = img.naturalWidth, h = img.naturalHeight;
   if (!w || !h) return;
+  const sq = Math.abs(w - h) / Math.max(w, h) <= 0.02;
   img.classList.toggle("tall", h > w);
   img.classList.add("fit");
+  const box = img.parentElement;
+  if (box) { box.classList.toggle("eye-sq", sq); box.classList.toggle("eye-pad", !sq); }
 }
 const eyeWords = (s) => String(s || "").trim().split(/\s+/).filter(Boolean).slice(0, 4);   // 앞 키워드 4개 (띄어쓰기 기준)
 /* 키워드 4개가 칸 폭에 두 줄 안으로 꽉 차는 글자 크기 (사진 한 변 대비). 한글 1, 영문·숫자 0.6, 띄어쓰기 0.35로 셈 */

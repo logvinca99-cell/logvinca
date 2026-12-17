@@ -1089,13 +1089,14 @@ body.eye-open .tasks { display: none; }
 .eye-main { flex: 1; min-width: 0; overflow: hidden; padding: 8px; display: flex; align-items: center; justify-content: center; }
 .eye-grid { display: grid; grid-template-columns: repeat(var(--cols, 6), var(--tile, 150px)); gap: 4px; justify-content: center; align-content: center; }
 .eye-tile { position: relative; width: var(--tile); cursor: pointer; user-select: none; background: var(--panel); border-radius: 3px; overflow: hidden; }
-/* 올릴 때처럼: 직사각형은 양옆·위아래를 흰색으로 채운 정사각형. 사진은 통째로 가운데 (고름·마우스 테두리가 사진을 덮지 않게 둘레 4px 여백) */
-.eye-ph { position: relative; width: var(--tile); height: var(--tile); background: #fff; box-sizing: border-box; padding: 4px;
+/* 올릴 때처럼 정사각형 칸에 사진을 통째로 가운데. 정사각형 사진은 꽉 차게, 직사각형은 흰색이 채워질 자리를 연한 분홍 빗금으로 */
+.eye-ph { position: relative; width: var(--tile); height: var(--tile); background: #fff; box-sizing: border-box;
   display: flex; align-items: center; justify-content: center; overflow: hidden; }
-.eye-ph img, .eye-card-img img { display: block; pointer-events: none; max-width: 100%; max-height: 100%; width: auto; height: auto; flex: none;
-  outline: 1px solid rgba(239, 68, 68, .85); outline-offset: -1px; }   /* 실제 사진 둘레만 얇은 빨간 선 (안쪽 1px, 크기 그대로) */
+.eye-ph img, .eye-card-img img { display: block; pointer-events: none; max-width: 100%; max-height: 100%; width: auto; height: auto; flex: none; }
 .eye-ph img.fit, .eye-card-img img.fit { width: 100%; height: auto; }          /* 가로가 길거나 정사각형: 폭에 맞춤 */
 .eye-ph img.fit.tall, .eye-card-img img.fit.tall { width: auto; height: 100%; } /* 세로가 김: 높이에 맞춤 */
+.eye-ph.eye-sq img, .eye-card-img.eye-sq img { width: 100%; height: 100%; }        /* 정사각형: 칸에 꽉 */
+.eye-ph.eye-pad, .eye-card-img.eye-pad { background: repeating-linear-gradient(45deg, #fff 0 6px, #f9cfcf 6px 8px); }   /* 흰색이 채워질 여백 (올릴 때는 흰색) */
 .eye-ph img.broken { opacity: .2; }
 .eye-nm { height: calc(var(--tile) * 0.38); display: flex; align-items: center; justify-content: center; overflow: hidden; padding: 0 3px;
   font-size: max(8px, calc(var(--tile) * var(--fs, 0.12))); font-weight: 800; letter-spacing: -0.02em; color: var(--text); line-height: 1.15;
@@ -1145,7 +1146,7 @@ body.eye-open .tasks { display: none; }
 .eye-side > .sel { flex: none; width: 100%; }
 .eye-hint { margin: auto 0 0; font-size: 12px; color: var(--muted); line-height: 1.5; }
 .eye-card { position: fixed; z-index: 18; width: 380px; max-width: calc(100vw - 16px); background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 16px 40px rgba(16, 24, 40, .3); padding: 14px; }
-.eye-card-img { background: #fff; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; margin-bottom: 10px; box-sizing: border-box; padding: 6px;
+.eye-card-img { background: #fff; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; margin-bottom: 10px; box-sizing: border-box;
   display: flex; align-items: center; justify-content: center; }
 .eye-card-name { font-weight: 700; font-size: 15px; line-height: 1.45; word-break: keep-all; }
 .eye-card-flags { margin-top: 4px; }
