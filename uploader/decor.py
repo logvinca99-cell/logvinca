@@ -6,6 +6,10 @@
 3. 상단·하단 글: 제목·본문을 860px JPG 그림으로 그려 상세 맨 위·맨 아래에 (네이버는 상세의 글자 꾸밈을 지우므로 그림으로).
 4. 상세 중간 워터마크: 상세 가운데쯤 사진과 사진 사이에 860px 띠 그림 1장 (상품 사진 위에는 절대 안 그림).
 
+스토어 대표색(stores.tpl_brand): 꾸미기의 모든 색 칸(테두리·글자 워터마크·상단·하단 글 배경/글자·중간 워터마크)과
+옵션표 강조색은 기본이 '대표색'(값 "brand", 테두리·옵션표는 빈칸도 대표색)이라 대표색을 바꾸면 함께 바뀐다. 다른 색을 고른 칸은 그대로.
+대표색을 안 정한 스토어는 설정의 공통 옵션표 색 → 업스타 초록.
+
 설정은 stores.tpl_deco(JSON) 한 칸. 그린 그림은 JPG(약 300KB 이하)이고, 설정·글자가 바뀌어야만 다시 그려 올린다
 (네이버 이미지 기억 키에 설정 해시를 넣음 → 바꾸면 다음 등록부터 새 그림).
 '정품'(正品·진품 등)이라는 말은 글자 워터마크·중간 워터마크에 넣을 수 없다 (상표·허위 표시 걱정).
@@ -33,15 +37,18 @@ BGS = ("band", "none", "lines")
 MID_SHAPES = ("line", "diag", "stamp")
 PART_MODES = ("none", "image", "text")
 
+BRAND = "brand"      # 색 칸 값: 스토어 대표색을 따름 (대표색을 바꾸면 같이 바뀜)
+GREEN = "#03A94D"
+
 DEFAULTS = {
-    "border": {"on": False, "t": 8, "color": "", "shape": "solid", "target": "rep"},
+    "border": {"on": False, "t": 8, "color": "", "shape": "solid", "target": "rep"},   # color '' = 대표색
     "twm": {"on": False, "style": "tile", "text": "", "op": 5, "angle": -30, "size": 100, "font": "bold",
-            "color": "", "target": "rep"},
+            "color": "", "target": "rep"},   # color '' = 자동(사진 밝기에 맞춤) · "brand" = 대표색
     "top": {"mode": "", "title": "", "body": "", "size": "l", "bold": True, "align": "center", "bg": "band",
-            "bgc": "#1E9E50", "fg": "#FFFFFF", "pad": 56},
+            "bgc": BRAND, "fg": "#FFFFFF", "pad": 56},
     "bottom": {"mode": "", "title": "", "body": "", "size": "m", "bold": True, "align": "left", "bg": "band",
-               "bgc": "#283241", "fg": "#FFFFFF", "pad": 56},
-    "mid": {"on": False, "text": "", "sub": "", "op": 12, "shape": "line", "h": 170},
+               "bgc": BRAND, "fg": "#FFFFFF", "pad": 56},
+    "mid": {"on": False, "text": "", "sub": "", "op": 12, "shape": "line", "h": 170, "color": BRAND},
 }
 
 # '정품' 금지: 띄어쓰기·기호를 빼고 봄 (정 품, 정.품, 正品, 진품, 眞品 …)
@@ -70,6 +77,11 @@ def _hex(v, default=""):
     return default
 
 
+def _col(v, default=""):
+    """색 칸: 'brand'(대표색) 또는 #RRGGBB, 아니면 default."""
+    return BRAND if str(v or "").strip().lower() == BRAND else _hex(v, default)
+
+
 def _num(v, lo, hi, d):
     try:
         x = float(v)
@@ -90,14 +102,15 @@ def normalize(raw):
     raw = raw if isinstance(raw, dict) else {}
     out = {}
     b = {**DEFAULTS["border"], **(raw.get("border") or {})}
-    out["border"] = {"on": bool(b["on"]), "t": int(round(_num(b["t"], 2, 24, 8))), "color": _hex(b["color"]),
+    bc = _col(b["color"])
+    out["border"] = {"on": bool(b["on"]), "t": int(round(_num(b["t"], 2, 24, 8))), "color": "" if bc == BRAND else bc,   # '' = 대표색
                      "shape": b["shape"] if b["shape"] in BORDER_SHAPES else "solid",
                      "target": b["target"] if b["target"] in TARGETS else "rep"}
     t = {**DEFAULTS["twm"], **(raw.get("twm") or {})}
     out["twm"] = {"on": bool(t["on"]), "style": t["style"] if t["style"] in TWM_STYLES else "tile",
                   "text": str(t["text"] or "").strip()[:40], "op": round(_num(t["op"], 2, 20, 5), 1),
                   "angle": int(round(_num(t["angle"], -60, 60, -30))), "size": int(round(_num(t["size"], 50, 200, 100))),
-                  "font": t["font"] if t["font"] in FONTS else "bold", "color": _hex(t["color"]),
+                  "font": t["font"] if t["font"] in FONTS else "bold", "color": _col(t["color"]),
                   "target": t["target"] if t["target"] in TARGETS else "rep"}
     for part in ("top", "bottom"):
         p = {**DEFAULTS[part], **(raw.get(part) or {})}
@@ -105,12 +118,12 @@ def normalize(raw):
                      "title": str(p["title"] or "").strip()[:60], "body": str(p["body"] or "").replace("\r", "").strip()[:600],
                      "size": p["size"] if p["size"] in TEXT_SIZES else DEFAULTS[part]["size"], "bold": bool(p["bold"]),
                      "align": p["align"] if p["align"] in ALIGNS else "center", "bg": p["bg"] if p["bg"] in BGS else "band",
-                     "bgc": _hex(p["bgc"], DEFAULTS[part]["bgc"]), "fg": _hex(p["fg"], DEFAULTS[part]["fg"]),
+                     "bgc": _col(p["bgc"], DEFAULTS[part]["bgc"]), "fg": _col(p["fg"], DEFAULTS[part]["fg"]),
                      "pad": int(round(_num(p["pad"], 16, 120, 56)))}
     m = {**DEFAULTS["mid"], **(raw.get("mid") or {})}
     out["mid"] = {"on": bool(m["on"]), "text": str(m["text"] or "").strip()[:30], "sub": str(m["sub"] or "").strip()[:40],
                   "op": round(_num(m["op"], 4, 40, 12), 1), "shape": m["shape"] if m["shape"] in MID_SHAPES else "line",
-                  "h": int(round(_num(m["h"], 100, 400, 170)))}
+                  "h": int(round(_num(m["h"], 100, 400, 170))), "color": _col(m["color"], BRAND)}
     return out
 
 
@@ -130,10 +143,35 @@ def of(store):
     return normalize((store or {}).get("tpl_deco") or "")
 
 
-def accent(store, cfg=None):
-    """스토어 색: 템플릿 옵션표 강조색 → 설정 공통 옵션표 색 → 업스타 초록."""
+def brand(store, cfg=None):
+    """스토어 대표색: 템플릿에서 정한 대표색 → 설정 공통 옵션표 색 → 업스타 초록."""
+    store = store or {}
+    if _hex(store.get("tpl_brand")):
+        return _hex(store.get("tpl_brand"))
     cfg = cfg if cfg is not None else config.load()
-    return _hex((store or {}).get("tpl_opt_color")) or _hex(cfg.get("option_table_color")) or "#03A94D"
+    return _hex(cfg.get("option_table_color")) or GREEN
+
+
+accent = brand   # 예전 이름
+
+
+def resolved(d, store, cfg=None):
+    """꾸미기 값 d의 'brand'(대표색) 칸을 실제 색(#RRGGBB)으로 바꾼 사본 — 그릴 때·이미지 기억 키에 씀
+    (대표색을 바꾸면 키가 바뀌어 다음 등록부터 새 그림). 테두리 빈칸도 대표색, 글자 워터마크 빈칸은 자동 그대로."""
+    c = brand(store, cfg)
+    out = {k: dict(v) if isinstance(v, dict) else v for k, v in d.items()}
+    pick = lambda v: c if v == BRAND else v   # noqa: E731
+    out["border"]["color"] = pick(out["border"]["color"]) or c
+    out["twm"]["color"] = pick(out["twm"]["color"])
+    for part in ("top", "bottom"):
+        out[part]["bgc"], out[part]["fg"] = pick(out[part]["bgc"]), pick(out[part]["fg"])
+    out["mid"]["color"] = pick(out["mid"].get("color") or BRAND)
+    return out
+
+
+def drawn(store, cfg=None):
+    """그릴 때 쓰는 꾸미기 값 (대표색을 실제 색으로)."""
+    return resolved(of(store), store, cfg)
 
 
 def _h(*parts):
@@ -303,6 +341,21 @@ def _targets(target, thumbs):
     return set({"rep": thumbs[:1], "all": thumbs, "extra": thumbs[1:]}[target])
 
 
+def decorate(im, d, store, role="rep"):
+    """미리보기용: 그릴 값 d(resolved)의 글자 워터마크·테두리 중 role(rep·extra)에 들어가는 것을 올릴 때와 같은 순서로 그림."""
+    t, b = d["twm"], d["border"]
+    ttext = (t.get("text") or (store or {}).get("name") or "").strip()
+    if t["on"] and ttext and not banned_word(ttext) and role in _role_set(t["target"]):
+        im = draw_twm(im, t, ttext)
+    if b["on"] and role in _role_set(b["target"]):
+        im = draw_border(im, b, b["color"])
+    return im
+
+
+def _role_set(target):
+    return {"rep": {"rep"}, "all": {"rep", "extra"}, "extra": {"extra"}}[target]
+
+
 def thumb_plan(cfg, store, thumbs):
     """엔진 _images의 wm 인자 (표시할 원본 주소들, fn(data, u), 주소별 서명) 또는 None.
     로고 워터마크(설정에서 켬)·테두리·글자 워터마크(스토어 템플릿에서 켬)를 한 번에."""
@@ -313,7 +366,7 @@ def thumb_plan(cfg, store, thumbs):
     logo = watermark.enabled(cfg)
     lset = set(thumbs if cfg.get("wm_scope") == "all" else thumbs[:1]) if logo else set()
     lsig = watermark.signature(cfg, store) if logo else ""
-    d = of(store)
+    d = drawn(store, cfg)
     b = d["border"] if d["border"]["on"] else None
     t = d["twm"] if d["twm"]["on"] else None
     ttext = ((t or {}).get("text") or (store or {}).get("name") or "").strip()
@@ -323,8 +376,9 @@ def thumb_plan(cfg, store, thumbs):
     tset = _targets(t["target"], thumbs) if t else set()
     if not (lset or bset or tset):
         return None
-    color = (b["color"] or accent(store, cfg)) if b else ""
-    bsig, tsig = (_h("b", b, color) if b else ""), (_h("t", t, ttext) if t else "")
+    color = b["color"] if b else ""
+    # 서명: 예전(대표색 전)과 같은 값으로 (저장된 칸 그대로 + 실제 색) — 이미 올린 그림을 그대로 다시 씀
+    bsig, tsig = (_h("b", of(store)["border"], color) if b else ""), (_h("t", t, ttext) if t else "")
     sig = {}
     for u in thumbs:
         if u in bset or u in tset:
@@ -442,7 +496,7 @@ def mid_on(store):
 
 
 def mid_key(store):
-    d = of(store)
+    d = drawn(store)
     m = d["mid"]
     return _h("mid", m, (m["text"] or (store or {}).get("name") or "").strip())
 
@@ -454,7 +508,7 @@ def render_mid(m, name):
     text = (m["text"] or name or "").strip()
     sub = m["sub"]
     a = int(255 * m["op"] / 100)
-    col = (90, 90, 90)
+    col = _rgb(m["color"]) if _hex(m.get("color")) else (90, 90, 90)
     base = Image.new("RGB", (W, H), (255, 255, 255))
     layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     d = ImageDraw.Draw(layer)

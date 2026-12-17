@@ -85,7 +85,7 @@ def _lock(sid):
 
 def _html(db, client, store, on_wait=None):
     out = []
-    deco = decor.of(store)
+    deco = decor.drawn(store)   # 대표색 칸은 실제 색으로
     for part in PARTS:
         files = images(store["id"], part)
         mode = decor.part_on(deco, part, bool(files))
@@ -130,4 +130,5 @@ def summary(store):
             "opt_style": convert.option_style(store.get("tpl_opt_style")),
             "opt_color": store.get("tpl_opt_color") or "",
             "wm": {k: store.get(k) for k in ("wm_pos", "wm_x", "wm_y", "wm_size", "wm_opacity", "wm_margin")},
-            "deco": decor.of(store), "accent": decor.accent(store)}
+            "deco": decor.of(store), "accent": decor.brand(store),
+            "brand": decor._hex(store.get("tpl_brand")), "brand_base": decor.brand({**store, "tpl_brand": ""})}

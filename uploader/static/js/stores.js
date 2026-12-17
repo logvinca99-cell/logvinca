@@ -608,11 +608,15 @@ App.page("stores", {
     // 스토어 꾸미기 (decor.py): 저장 전 값 — 이미지를 넣거나 지워 창을 다시 그려도 그대로
     const deco = this._tplDecoKeep || JSON.parse(JSON.stringify(t.deco || {}));
     this._tplDecoKeep = null;
-    const accent = t.accent || "#03A94D";
+    // 스토어 대표색 (저장 전 값): 비우면 설정 공통 옵션표 색(t.brand_base). 꾸미기·옵션표의 '대표색' 칸은 모두 이 색을 따름
+    let brandC = this._tplBrandKeep ?? (t.brand || "");
+    this._tplBrandKeep = null;
+    const curBrand = () => brandC || t.brand_base || "#03A94D";
+    const isBrand = (k, v) => v === "brand" || (k === "border.color" && !v);   // 테두리는 빈칸도 대표색
     const tab = this._tplTab || "price";
     const TABS = [["price", "가격·할인"], ["tb", "상단·하단"], ["opt", "옵션표"], ["border", "썸네일 테두리"], ["wm", "워터마크"], ["mid", "상세 중간 워터마크"], ["addr", "주소·관부가세"]];
     const seg = (k, opts) => `<div class="seg sm" data-k="${k}" role="group">${opts.map(([v, l]) => `<button type="button" data-v="${v}">${esc(l)}</button>`).join("")}</div>`;
-    const sw = (k, colors, first) => `<div class="opt-sw" data-kc="${k}">${first ? `<button type="button" class="opt-sw-common" data-c="">${esc(first)}</button>` : ""}${colors.map((c) =>
+    const sw = (k, colors, first) => `<div class="opt-sw" data-kc="${k}"><button type="button" class="opt-sw-brand" data-c="brand" title="스토어 대표색을 따름 (대표색을 바꾸면 같이 바뀜)">대표색</button>${first ? `<button type="button" class="opt-sw-common" data-c="">${esc(first)}</button>` : ""}${colors.map((c) =>
       `<button type="button" data-c="${c}" title="${c}" style="background:${c}"></button>`).join("")}<label class="opt-sw-pick" title="직접 고르기" data-noconfirm><input type="color" data-k="${k}">직접 고르기</label></div>`;
     const row = (label, ctl) => `<div class="dc-row"><span class="dc-l">${label}</span><div class="dc-c">${ctl}</div></div>`;
     const rng = (k, lo, hi, step, unit) => `<div class="dc-rng"><input type="range" data-k="${k}" min="${lo}" max="${hi}" step="${step}"><b data-out="${k}" data-unit="${unit}"></b></div>`;
@@ -650,7 +654,14 @@ App.page("stores", {
       title: `${s.name} · 스토어 템플릿`,
       wide: true,
       body: `<div class="form" id="tpl-box">
+        <div class="tpl-head">
+        <div class="tpl-brand"><b>스토어 대표색</b><span class="tpl-brand-now" id="t-brand-now"></span>
+          <div class="opt-sw" id="t-brandsw">${OPT_COLORS.concat([["#03A94D", "업스타 초록"]]).map(([c, n]) => `<button type="button" data-c="${c}" title="${n}" style="background:${c}"></button>`).join("")}
+            <label class="opt-sw-pick" title="직접 고르기"><input type="color" id="t-brandpick">직접 고르기</label>
+            <button type="button" class="opt-sw-common" data-c="" title="대표색을 정하지 않음 — 설정의 공통 옵션표 색">공통 색</button></div>
+          <span class="muted small">테두리·글자 워터마크·상단·하단 글·중간 워터마크·옵션표의 <b>'대표색'</b> 칸이 모두 이 색을 따릅니다 (다른 색을 고른 칸은 그대로)</span></div>
         <div class="tabs tpl-tabs" id="tpl-tabs" role="tablist">${TABS.map(([k, l]) => `<button type="button" role="tab" data-tab="${k}">${l}<i class="tpl-dot" hidden></i></button>`).join("")}</div>
+        </div>
         <section class="tpl-sec" data-sec="price">
         <h3 class="sec-title">가격</h3>
         <p class="muted small" style="margin:0">손님 가격 = 기준 가격 × (1 + 스토어 가격 차이 %), 100원 올림. 스토어 가격 차이 %는 마진이 아니라 이 스토어만 기준 가격에서 더하거나 빼는 값입니다(0이면 기준 가격 = 손님 가격).
@@ -671,7 +682,7 @@ App.page("stores", {
         </section>
         <section class="tpl-sec" data-sec="opt">
         <h3 class="sec-title">상세 옵션표</h3>
-        <p class="muted small" style="margin:0">원본 상세의 옵션표(사진 + 옵션 이름)를 <b>2열 그림</b>으로 만들어 네이버에 올립니다 — 표·CSS를 쓰지 않아 휴대폰에서도 선명하고 늘 2열입니다. 고르지 않으면 설정의 공통값을 씁니다.</p>
+        <p class="muted small" style="margin:0">원본 상세의 옵션표(사진 + 옵션 이름)를 <b>2열 그림</b>으로 만들어 네이버에 올립니다 — 표·CSS를 쓰지 않아 휴대폰에서도 선명하고 늘 2열입니다. 모양을 고르지 않으면 설정의 공통값, 강조색은 기본이 <b>스토어 대표색</b>입니다.</p>
         <div class="two">
           <div class="form" style="gap:8px">
             <label class="field">모양 <select id="t-optstyle"><option value="">설정 공통값 따름 (지금: ${esc(((OPT_STYLES.find(([v]) => v === cfg.option_table_style) || OPT_STYLES[0])[1]).split(":")[0].split(" (")[0])})</option>
@@ -679,7 +690,7 @@ App.page("stores", {
             <div class="opt-thumbs" id="t-optthumbs" role="list" aria-label="옵션표 모양 고르기">${OPT_STYLES.map(([v, l]) =>
               `<button type="button" class="opt-thumb" data-v="${v}" role="listitem" title="${esc(l)}"><img alt="${esc(l.split(":")[0].split(" (")[0])}" loading="lazy"><span>${esc(l.split(":")[0].split(" (")[0])}</span></button>`).join("")}</div>
             <div class="field">강조색 <span class="muted" id="t-optcolor-l"></span>
-              <div class="opt-sw" id="t-optsw"><button type="button" class="opt-sw-common" data-c="">공통 색</button>
+              <div class="opt-sw" id="t-optsw"><button type="button" class="opt-sw-brand" data-c="" title="스토어 대표색을 따름 (대표색을 바꾸면 같이 바뀜)">대표색</button>
                 ${OPT_COLORS.map(([c, n]) => `<button type="button" data-c="${c}" title="${n}" style="background:${c}"></button>`).join("")}
                 <label class="opt-sw-pick" title="직접 고르기"><input type="color" id="t-optpick" value="${esc(t.opt_color || cfg.option_table_color || "#1F2937")}">직접</label></div></div>
           </div>
@@ -693,7 +704,7 @@ App.page("stores", {
           <div class="dc-form">
             ${sw_on("border.on", "썸네일 테두리 강조선 넣기")}
             ${row("두께", rng("border.t", 2, 24, 1, "px"))}
-            ${row("색", sw("border.color", ["#03A94D", "#1E3A8A", "#D64545", "#222222", "#E8820C", "#2B6FD6", "#C3CAD2", "#C8A24A"], "스토어 색"))}
+            ${row("색", sw("border.color", ["#03A94D", "#1E3A8A", "#D64545", "#222222", "#E8820C", "#2B6FD6", "#C3CAD2", "#C8A24A"]))}
             ${row("모양", seg("border.shape", [["solid", "실선"], ["double", "이중선"], ["frame", "액자형"], ["corner", "모서리만 L자"], ["round", "둥근 모서리"]]))}
             ${row("적용 대상", seg("border.target", TARGET))}
           </div>
@@ -751,6 +762,7 @@ App.page("stores", {
             ${row("진하기", rng("mid.op", 4, 40, 1, "%"))}
             ${row("모양", seg("mid.shape", [["line", "가로 한 줄"], ["diag", "사선"], ["stamp", "도장형 원"]]))}
             ${row("높이", rng("mid.h", 100, 400, 10, "px"))}
+            ${row("색", sw("mid.color", ["#5A5A5A", "#8C8C8C", "#1F2937", "#B8661C"]))}
           </div>
           <div class="dc-view"><div class="dc-view-h"><b>미리보기 — 실제로 끼워지는 그림</b><span class="muted small">860 × <span data-out="mid.h" data-unit=""></span> · JPG</span></div>
             <img class="dc-band dc-mid" id="dc-mid-img" alt="상세 중간 워터마크 미리보기"><p class="c-err small" data-err="mid"></p>
@@ -782,7 +794,7 @@ App.page("stores", {
         try {
           const r = await App.api(`/api/stores/${s.id}/template`, { json: { top_html: $("#t-top", b).value, bottom_html: $("#t-bottom", b).value,
             customs: $("#t-customs", b).value, wm_text: $("#t-wm", b).value, ship_addr: $("#t-ship", b).value, return_addr: $("#t-ret", b).value, price_pct: $("#t-price", b).value, discount_pct: $("#t-disc", b).value,
-            opt_style: $("#t-optstyle", b).value, opt_color: optColor, wm: { ...wm }, deco } });
+            opt_style: $("#t-optstyle", b).value, opt_color: optColor, wm: { ...wm }, deco, brand: brandC } });
           App.toast(`${s.name} 템플릿을 저장했습니다` + (r.repriced ? ` · 아직 안 올린 복사본 ${num(r.repriced)}건 가격을 다시 정했습니다` : ""));
         } catch (e) { App.toast(e.message, true); return false; }
       } }],
@@ -814,7 +826,8 @@ App.page("stores", {
       timer = setTimeout(async () => {
         const im = $("#wm-prev");
         if (!im) return;
-        const q = new URLSearchParams({ store_id: s.id, tpl: "1", guide: "1", w: 1000, h: 1000, wm_text: $("#t-wm")?.value || "", _: Date.now() });
+        // 글자 워터마크·테두리·대표색도 함께 (올릴 때처럼 한 장에 다)
+        const q = new URLSearchParams({ store_id: s.id, tpl: "1", guide: "1", w: 1000, h: 1000, wm_text: $("#t-wm")?.value || "", d: JSON.stringify(deco), brand: brandC, _: Date.now() });
         Object.entries(wm).forEach(([k, v]) => { if (!empty(v)) q.set(k, v); });
         const my = ++seq;
         try {
@@ -832,18 +845,19 @@ App.page("stores", {
         } catch (err) { $("#wm-note").textContent = err.message; }
       }, 220);
     };
+    const prevAll = () => { prev(); decoPrev(); };   // 로고를 바꾸면 썸네일 미리보기(테두리·글자 워터마크 칸)도 다시
     paint(); prev();
     $$("#wm-grid [data-pos], #wm-custom, #wm-common").forEach((x) => x.addEventListener("click", () => {
       wm.wm_pos = x.dataset.pos;
       if (wm.wm_pos === "custom" && empty(wm.wm_x)) { wm.wm_x = 50; wm.wm_y = 50; }
       if (wm.wm_pos !== "custom") { wm.wm_x = null; wm.wm_y = null; }
-      paint(); prev();
+      paint(); prevAll();
     }));
-    $("#wm-size").addEventListener("input", (e) => { wm.wm_size = +e.target.value; paint(); prev(); });
-    $("#wm-op").addEventListener("input", (e) => { wm.wm_opacity = +e.target.value / 100; paint(); prev(); });
-    $("#wm-mg").addEventListener("input", (e) => { wm.wm_margin = +e.target.value; paint(); prev(); });
-    $("#wm-reset").addEventListener("click", () => { wm.wm_size = null; wm.wm_opacity = null; wm.wm_margin = null; paint(); prev(); });
-    $("#t-wm")?.addEventListener("input", prev);
+    $("#wm-size").addEventListener("input", (e) => { wm.wm_size = +e.target.value; paint(); prevAll(); });
+    $("#wm-op").addEventListener("input", (e) => { wm.wm_opacity = +e.target.value / 100; paint(); prevAll(); });
+    $("#wm-mg").addEventListener("input", (e) => { wm.wm_margin = +e.target.value; paint(); prevAll(); });
+    $("#wm-reset").addEventListener("click", () => { wm.wm_size = null; wm.wm_opacity = null; wm.wm_margin = null; paint(); prevAll(); });
+    $("#t-wm")?.addEventListener("input", prevAll);
     // 직접 위치: 미리보기 위에서 누르거나 끌면 그 점이 워터마크 가운데 (기준 영역 안 %)
     const wimg = $("#wm-prev");
     let dragging = false;
@@ -853,7 +867,7 @@ App.page("stores", {
       const px = (ev.clientX - r.left) / r.width * area.W, py = (ev.clientY - r.top) / r.height * area.H;
       wm.wm_x = Math.round(Math.min(100, Math.max(0, (px - area.x0) / area.w * 100)) * 10) / 10;
       wm.wm_y = Math.round(Math.min(100, Math.max(0, (py - area.y0) / area.h * 100)) * 10) / 10;
-      paint(); prev();
+      paint(); prevAll();
     };
     wimg.addEventListener("pointerdown", (ev) => { if ((wm.wm_pos || dflt.pos) !== "custom") return; dragging = true; wimg.setPointerCapture?.(ev.pointerId); at(ev); });
     wimg.addEventListener("pointermove", (ev) => { if (dragging) at(ev); });
@@ -863,7 +877,7 @@ App.page("stores", {
       if (!f) return;
       const fd = new FormData(); fd.append("file", f);
       try {
-        const r = await App.api(`/api/stores/${s.id}/watermark`, { method: "POST", body: fd }); prev();
+        const r = await App.api(`/api/stores/${s.id}/watermark`, { method: "POST", body: fd }); prevAll();
         App.toast("로고를 올렸습니다" + (r.advice?.length ? ` · 확인해 보세요: ${r.advice.join(" · ")}` : ""), !!r.advice?.length);
       }
       catch (err) { App.toast(err.message, true); }
@@ -871,7 +885,7 @@ App.page("stores", {
     });
     $("#wm-del")?.addEventListener("click", async () => {
       if (!confirm("워터마크 로고를 지울까요? (앞으로 올리는 상품부터 글자 워터마크로 — 이미 올라간 상품은 그대로)")) return;
-      try { await App.api(`/api/stores/${s.id}/watermark`, { method: "DELETE" }); prev(); } catch (err) { App.toast(err.message, true); }
+      try { await App.api(`/api/stores/${s.id}/watermark`, { method: "DELETE" }); prevAll(); } catch (err) { App.toast(err.message, true); }
     });
     // 가격 예시 (기준 가격 50,000원 기준)
     const ex = () => {
@@ -888,12 +902,12 @@ App.page("stores", {
     // 옵션표 모양·색 (optColor ''면 설정 공통 색)
     let optColor = t.opt_color || "";
     const optDraw = () => {
-      const base = cfg.option_table_color || "#1F2937";
+      const base = curBrand();   // 비우면 스토어 대표색
       const style = $("#t-optstyle").value || cfg.option_table_style || "strong";
       const color = optColor || base;
       $$("#t-optsw button").forEach((x) => x.classList.toggle("on", (x.dataset.c || "") === optColor));
       const named = (c) => (OPT_COLORS.find(([v]) => v.toUpperCase() === c.toUpperCase()) || [, c])[1];
-      $("#t-optcolor-l").textContent = optColor ? `이 스토어: ${named(optColor)}` : `공통 색 (${named(base)})`;
+      $("#t-optcolor-l").textContent = optColor ? `이 스토어: ${named(optColor)}` : `대표색 (${named(base)})`;
       $("#t-optsw").style.opacity = style === "basic" ? ".45" : "";
       const qs = (extra) => new URLSearchParams({ style, color, ...extra }).toString();
       $$("#t-optthumbs .opt-thumb").forEach((x) => {
@@ -921,6 +935,18 @@ App.page("stores", {
     $("#t-optpick").addEventListener("input", (e) => { optColor = e.target.value.toUpperCase(); optDraw(); });
     $("#t-optstyle").addEventListener("change", optDraw);
     optDraw();
+    // ── 스토어 대표색: 바꾸면 '대표색' 칸(꾸미기·옵션표)이 모두 따라 바뀌고 미리보기도 다시
+    const paintBrand = () => {
+      const c = curBrand();
+      $("#tpl-box").style.setProperty("--brand", c);
+      $$("#t-brandsw button[data-c]").forEach((x) => x.classList.toggle("on", (x.dataset.c || "").toUpperCase() === brandC.toUpperCase()));
+      $("#t-brandpick").value = c;
+      const named = (v) => (OPT_COLORS.find(([x]) => x.toUpperCase() === v.toUpperCase()) || [, v])[1];
+      $("#t-brand-now").innerHTML = `<i style="background:${c}"></i>${esc(named(c))}${brandC ? "" : ' <span class="muted">(정하지 않음 · 설정 공통 색)</span>'}`;
+    };
+    const setBrand = (c) => { brandC = (c || "").toUpperCase(); fill(); optDraw(); prev(); decoPrev(true); };
+    $("#t-brandsw").addEventListener("click", (e) => { const x = e.target.closest("button[data-c]"); if (x) setBrand(x.dataset.c); });
+    $("#t-brandpick").addEventListener("input", (e) => setBrand(e.target.value));
     // ── 탭 (고른 탭은 창을 다시 그려도 그대로)
     const showTab = (k) => {
       this._tplTab = k;
@@ -940,13 +966,14 @@ App.page("stores", {
           const cur = k.endsWith(".mode") ? partMode(k.split(".")[0]) : k.endsWith(".bold") ? (v ? "1" : "0") : String(v);
           $$("button", el).forEach((b) => b.classList.toggle("on", b.dataset.v === cur));
         } else if (el.type === "checkbox") el.checked = !!v;
-        else if (el.type === "color") el.value = /^#[0-9a-f]{6}$/i.test(v || "") ? v : (k === "border.color" ? accent : "#888888");
+        else if (el.type === "color") el.value = isBrand(k, v) ? curBrand() : /^#[0-9a-f]{6}$/i.test(v || "") ? v : "#888888";
         else if (document.activeElement !== el) el.value = v ?? "";
       });
       $$("#tpl-box [data-kc]").forEach((el) => {
-        const v = (getK(el.dataset.kc) || "").toUpperCase();
-        $$("button[data-c]", el).forEach((b) => b.classList.toggle("on", b.dataset.c.toUpperCase() === v));
+        const raw = getK(el.dataset.kc) || "", br = isBrand(el.dataset.kc, raw), v = raw.toUpperCase();
+        $$("button[data-c]", el).forEach((b) => b.classList.toggle("on", b.dataset.c === "brand" ? br : !br && b.dataset.c.toUpperCase() === v));
       });
+      paintBrand();
       $$("#tpl-box [data-out]").forEach((el) => { el.textContent = `${getK(el.dataset.out)}${el.dataset.unit}`; });
       ["top", "bottom"].forEach((part) => {
         const m = partMode(part);
@@ -962,7 +989,8 @@ App.page("stores", {
       const dots = { tb: partMode("top") === "text" || partMode("bottom") === "text", border: deco.border.on, wm: deco.twm.on || !!cfg.wm_enabled, mid: deco.mid.on };
       $$("#tpl-tabs [data-tab]").forEach((x) => { const d = $(".tpl-dot", x); if (d) d.hidden = !dots[x.dataset.tab]; });
     };
-    const q = () => encodeURIComponent(JSON.stringify(deco));
+    // 미리보기에 저장 전 값을 모두 함께: 꾸미기(d) + 대표색 + 로고 위치·크기(wm) + 이름표 글자
+    const q = () => `${encodeURIComponent(JSON.stringify(deco))}&${new URLSearchParams({ brand: brandC, wm: JSON.stringify(wm), wm_text: $("#t-wm")?.value || "" })}`;
     let dTimer = null, dSeq = 0;
     const load = async (url, img, errEl, after) => {
       const my = ++dSeq;
@@ -1007,6 +1035,7 @@ App.page("stores", {
         } else if (cur === "mid") {
           load(`/api/stores/${s.id}/deco/mid.jpg?d=${q()}`, $("#dc-mid-img"), $('[data-err="mid"]'));
         }
+        if (cur === "wm" && !now) prev();   // 로고 미리보기에도 글자 워터마크·테두리가 함께 보이므로
       }, now ? 0 : 250);
     };
     const onChange = (el) => {
@@ -1072,7 +1101,7 @@ App.page("stores", {
       const inp = e.target.closest("[data-up]");
       if (!inp) return;
       const keep = this._tplSnap(body);
-      this._tplDecoKeep = deco;
+      this._tplDecoKeep = deco; this._tplBrandKeep = brandC;
       const advice = [];
       // 여러 장을 한 번에 골라도 파일 이름의 숫자 순서대로 (예: 상단_1, 상단_2, … 상단_10) — 올린 순서 = 상세에 붙는 순서
       const files = [...inp.files].sort((a, b) => a.name.localeCompare(b.name, "ko", { numeric: true, sensitivity: "base" }));
@@ -1120,7 +1149,7 @@ App.page("stores", {
       if (!d) return;
       const keep = this._tplSnap(body);
       if (!confirm(`이 이미지를 템플릿에서 지울까요?\n(${d.dataset.del})\n\n지운 이미지는 앞으로 올리는 상품부터 빠집니다.`)) return;
-      this._tplDecoKeep = deco;
+      this._tplDecoKeep = deco; this._tplBrandKeep = brandC;
       try { await App.api(`/api/stores/${s.id}/template/image/${encodeURIComponent(d.dataset.del)}`, { method: "DELETE" }); }
       catch (err) { return App.toast(err.message, true); }
       await this.template(s);

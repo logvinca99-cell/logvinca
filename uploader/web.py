@@ -827,7 +827,7 @@ def create_app(db=None):
             return fail("스토어를 찾지 못했습니다.", 404)
         a = request.args
         style = convert.option_style(a.get("style")) or cfg.get("option_table_style") or "strong"
-        color = a.get("color") or cfg.get("option_table_color") or convert.OPTION_COLOR
+        color = a.get("color") or decor.brand(store, cfg)   # 비우면 스토어 대표색
         if style not in convert.OPTION_STYLES:
             return fail("옵션표 모양을 목록에서 골라 주세요.")
         if not (len(color) == 7 and color[0] == "#" and all(ch in "0123456789abcdefABCDEF" for ch in color[1:])):
@@ -3030,6 +3030,11 @@ def create_app(db=None):
         if opt_color and not (len(opt_color) == 7 and opt_color[0] == "#" and all(ch in "0123456789abcdefABCDEF" for ch in opt_color[1:])):
             return fail("옵션표 색은 #1F2937처럼 # 뒤에 6자리로 넣어 주세요.")
         db.x("UPDATE stores SET tpl_opt_style=?, tpl_opt_color=? WHERE id=?", (opt_style, opt_color.upper(), sid))
+        if "brand" in b:   # 스토어 대표색 (비우면 설정 공통 옵션표 색)
+            brand = str(b.get("brand") or "").strip()
+            if brand and not decor._hex(brand):
+                return fail("스토어 대표색은 #1F2937처럼 # 뒤에 6자리로 넣어 주세요.")
+            db.x("UPDATE stores SET tpl_brand=? WHERE id=?", (decor._hex(brand), sid))
         repriced = old.get("tpl_price_pct") != price_pct
         db.x("""UPDATE stores SET wm_text=? WHERE id=?""",
              (str((b.get("wm_text") if "wm_text" in b else old.get("wm_text")) or "").strip(), sid))
@@ -3143,9 +3148,14 @@ def create_app(db=None):
         st = db.store(int(a["store_id"])) if a.get("store_id") else (db.stores() or [{"id": 0, "name": "내 스토어"}])[0]
         if a.get("wm_text") is not None and a.get("wm_text") != "":
             st = {**st, "wm_text": a["wm_text"]}
+        deco = None
         if a.get("tpl") == "1":   # 템플릿 창에서 고치는 중인 값(저장 전)으로 미리보기
             try:
                 st = {**st, **_wm_values({k: a.get(k) for k in ("wm_pos", "wm_x", "wm_y", "wm_size", "wm_opacity", "wm_margin")})}
+                if a.get("brand") is not None:
+                    st["tpl_brand"] = decor._hex(a.get("brand"))
+                if a.get("d"):   # 글자 워터마크·테두리도 함께 (올릴 때처럼 한 장에)
+                    deco = decor.resolved(decor.check(decor.normalize(a.get("d")), st.get("name") or ""), st)
             except ValueError as e:
                 return fail(str(e))
             if not a.get("source_id") and a.get("store_id"):   # 그 스토어 상품 대표 이미지 하나
@@ -3168,6 +3178,9 @@ def create_app(db=None):
             data = watermark.sample(int(a.get("w") or 1000), int(a.get("h") or 1000))
         try:
             out = watermark.apply(data, st, cfg)
+            if deco:
+                from PIL import Image
+                out = decor.jpeg(decor.decorate(Image.open(io.BytesIO(out)).convert("RGB"), deco, st), 900_000)
         except Exception as e:  # noqa: BLE001
             return fail(f"워터마크를 넣지 못했습니다: {e}")
         hdr = {"Cache-Control": "no-store"}
@@ -3195,14 +3208,30 @@ def create_app(db=None):
     # ── 스토어 꾸미기 미리보기 (decor.py): 썸네일 테두리·글자 워터마크, 상단·하단 글 그림, 상세 중간 워터마크
     #    d=고치는 중인 꾸미기 값(JSON, 저장 전) — 없으면 저장된 값. 올릴 때와 같은 함수로 그림.
 
+    def _deco_st(st, a):
+        """템플릿 창에서 고치는 중인 값(저장 전)을 덮은 스토어: brand(대표색)·wm(로고 위치 등, JSON)·wm_text."""
+        st = dict(st)
+        if a.get("brand") is not None:
+            st["tpl_brand"] = decor._hex(a.get("brand"))
+        if a.get("wm"):
+            try:
+                st.update(_wm_values(json.loads(a["wm"]) or {}))
+            except (ValueError, TypeError, AttributeError) as e:
+                raise ValueError(str(e)) from None
+        if a.get("wm_text") is not None:
+            st["wm_text"] = a.get("wm_text")
+        return st
+
     def _deco_req(sid):
+        """→ (고치는 중인 값을 덮은 스토어, 그릴 꾸미기 값(대표색을 실제 색으로))."""
         st = db.store(sid)
         if not st:
             raise LookupError("스토어를 찾지 못했습니다.")
         raw = request.args.get("d")
         d = decor.normalize(raw) if raw else decor.of(st)
         decor.check(d, st.get("name") or "")
-        return {**st, "tpl_deco": json.dumps(d, ensure_ascii=False)}, d
+        st = {**_deco_st(st, request.args), "tpl_deco": json.dumps(d, ensure_ascii=False)}
+        return st, decor.resolved(d, st)
 
     def _deco_fail(e):
         return fail(str(e), 404 if isinstance(e, LookupError) else 400)
@@ -3273,7 +3302,7 @@ def create_app(db=None):
         """상세 중간 워터마크 그림 (템플릿 창 미리보기 · 복사본 상세 미리보기에서도 이 주소)."""
         try:
             st, d = _deco_req(sid)
-            data = decor.render_mid(d["mid"], st.get("name") or "")
+            data = decor.render_mid(d["mid"], st.get("name") or "")   # d = 대표색을 실제 색으로 바꾼 값
         except (LookupError, ValueError) as e:
             return _deco_fail(e)
         return Response(data, mimetype="image/jpeg", headers={"Cache-Control": "no-store" if request.args.get("d") else "max-age=600"})

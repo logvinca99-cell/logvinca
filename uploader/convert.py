@@ -826,7 +826,8 @@ def option_look(cfg, store=None):
     store = store or {}
     style = option_style(store.get("tpl_opt_style")) or option_style(cfg.get("option_table_style")) or "strong"
     style = style if style in OPTION_STYLES else "strong"
-    color = store.get("tpl_opt_color") or cfg.get("option_table_color")
+    from . import decor
+    color = store.get("tpl_opt_color") or decor.brand(store, cfg)   # 비우면 스토어 대표색 (대표색을 안 정했으면 설정 공통 색)
     color = color if re.fullmatch(r"#[0-9A-Fa-f]{6}", str(color or "")) else OPTION_COLOR
     return style, color, (str(store.get("name") or "") if style in optimage.NEW_STYLES else "")
 

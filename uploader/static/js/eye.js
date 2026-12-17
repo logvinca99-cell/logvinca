@@ -11,10 +11,19 @@
 const EYE_SIZES = [[24, "크게"], [40, "보통"], [60, "작게"], [96, "아주 작게"], [150, "한눈에"]];
 const EYE_LABEL = 0.38;   // 사진 아래 상품명 칸 높이 (사진 한 변 대비, 두 줄)
 
-/* 그리드용 작은 썸네일 주소 (네이버 이미지는 크기 지정, 안 되면 원래 주소로) */
+/* 그리드용 작은 썸네일 주소 (네이버 이미지는 크기 지정, 안 되면 원래 주소로).
+   폭 기준(w)으로만 줄임 — 예전 f300은 네이버가 가운데만 정사각형으로 잘라 보내서 긴 사진의 위·아래가 안 보였음 */
 function eyeThumb(url, px) {
   if (!/^https?:\/\/[^/]*pstatic\.net\//i.test(url || "") || url.includes("?")) return url;
-  return `${url}?type=${px > 220 ? "m510" : "f300"}`;
+  return `${url}?type=${px > 220 ? "w640" : "w300"}`;
+}
+/* 사진이 흰 정사각형 안에 통째로 들어가게: 가로가 길면 폭에, 세로가 길면 높이에 맞춤 (작은 사진도 키워서).
+   빨간 얇은 테두리는 실제 사진 둘레에만 (흰 여백과 구분) */
+function eyeImg(img) {
+  const w = img.naturalWidth, h = img.naturalHeight;
+  if (!w || !h) return;
+  img.classList.toggle("tall", h > w);
+  img.classList.add("fit");
 }
 const eyeWords = (s) => String(s || "").trim().split(/\s+/).filter(Boolean).slice(0, 4);   // 앞 키워드 4개 (띄어쓰기 기준)
 /* 키워드 4개가 칸 폭에 두 줄 안으로 꽉 차는 글자 크기 (사진 한 변 대비). 한글 1, 영문·숫자 0.6, 띄어쓰기 0.35로 셈 */
@@ -288,12 +297,12 @@ const Eye = {
       const words = (l.kw || []).map((x) => x[0]);
       return `<div class="eye-tile ${dead ? `dead ${dead.cls}` : ""} ${going || (!dead && l.drop_pending) ? "going" : ""}" data-i="${i}" data-id="${l.id}"
           ${dead?.cls === "gone" ? 'title="다시 누르면 되살림"' : ""}>
-        <div class="eye-ph"><img loading="lazy" referrerpolicy="no-referrer" src="${esc(eyeThumb(l.thumb, this.tile))}" data-full="${esc(l.thumb)}" alt=""
+        <div class="eye-ph"><img loading="lazy" referrerpolicy="no-referrer" src="${esc(eyeThumb(l.thumb, this.tile))}" data-full="${esc(l.thumb)}" alt="" onload="eyeImg(this)"
           onerror="if(this.dataset.full&&this.src!==this.dataset.full){this.src=this.dataset.full}else{this.classList.add('broken')}">
           ${l.eye_at && !dead ? '<span class="eye-seen" title="눈검수 한 원본">✓</span>' : ""}
           ${dead ? `<div class="eye-dead"><b>${esc(dead.label)}</b>${dead.sub ? `<span>${esc(dead.sub)}</span>` : ""}</div>`
             : going || l.drop_pending ? '<span class="eye-tag">내리는 중</span>' : ""}
-          <span class="eye-check">삭제 예정</span></div>
+          <span class="eye-check" title="삭제 예정">✕</span></div>
         <div class="eye-nm" title="${esc(l.name)}" style="--fs:${eyeFont(words.length ? words : eyeWords(l.name)).toFixed(3)}"><span>${this.nameHtml(l)}</span></div></div>`;
     }).join("") : `<p class="muted pad">${this.todo ? "눈검수 안 한 복사본이 없습니다. 다 봤습니다." : "복사본이 없습니다."}</p>`;
     eyeFit(grid);
@@ -480,7 +489,7 @@ const Eye = {
     const main = $("#eye-main").getBoundingClientRect();
     const W = Math.max(280, Math.min(520, main.width - 24, innerHeight - 230));
     c.style.width = `${W + 28}px`;
-    c.innerHTML = `<div class="eye-card-img" style="height:${W}px"><img referrerpolicy="no-referrer" src="${esc(l.thumb)}" alt=""></div>
+    c.innerHTML = `<div class="eye-card-img" style="height:${W}px"><img referrerpolicy="no-referrer" src="${esc(l.thumb)}" alt="" onload="eyeImg(this)"></div>
       <div class="eye-card-name">${esc(l.name)}</div>
       ${this.kind === "listing" && named && l.source_name && l.source_name !== l.name ? `<div class="small muted">원본: ${esc(l.source_name)}</div>` : ""}
       ${this.kind === "listing" && !named && !dead ? '<div class="small c-err">상품명 변경 필요 (후보상품명 없음)</div>' : ""}

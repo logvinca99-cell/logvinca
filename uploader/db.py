@@ -488,6 +488,8 @@ class DB:
                    ("tpl_opt_style", "TEXT NOT NULL DEFAULT ''"), ("tpl_opt_color", "TEXT NOT NULL DEFAULT ''"),
                    # 스토어 꾸미기 (decor.py, JSON): 썸네일 테두리·글자 워터마크, 상단·하단 글 그림, 상세 중간 워터마크 — 모두 기본 꺼짐
                    ("tpl_deco", "TEXT NOT NULL DEFAULT ''"),
+                   # 스토어 대표색 (#RRGGBB, 비우면 설정 공통 옵션표 색) — 꾸미기·옵션표 색 칸의 기본값. 처음 생길 때 옵션표 색을 옮겨 옴
+                   ("tpl_brand", "TEXT NOT NULL DEFAULT ''"),
                    # 사업자 묶음과 순서 (사업자 하나에 스토어 최대 3개)
                    ("business_id", "INTEGER"), ("sort", "INTEGER NOT NULL DEFAULT 0"),
                    # 연결 확인 때 받은 전시중지(고구마)를 뺀 수·전시중지 수, 고구마 수를 직접 넣으면 그 값
@@ -721,6 +723,8 @@ class DB:
             for name, decl in cols:
                 if name not in have:
                     self.c.execute(f"ALTER TABLE {table} ADD COLUMN {name} {decl}")
+                    if (table, name) == ("stores", "tpl_brand"):   # 지금 옵션표 색 = 대표색, 옵션표는 대표색 따름(빈칸)으로
+                        self.c.execute("UPDATE stores SET tpl_brand=tpl_opt_color, tpl_opt_color='' WHERE tpl_opt_color!=''")
 
     def _migrate_data(self):
         ver = self.c.execute("PRAGMA user_version").fetchone()[0]

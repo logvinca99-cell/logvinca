@@ -1089,8 +1089,13 @@ body.eye-open .tasks { display: none; }
 .eye-main { flex: 1; min-width: 0; overflow: hidden; padding: 8px; display: flex; align-items: center; justify-content: center; }
 .eye-grid { display: grid; grid-template-columns: repeat(var(--cols, 6), var(--tile, 150px)); gap: 4px; justify-content: center; align-content: center; }
 .eye-tile { position: relative; width: var(--tile); cursor: pointer; user-select: none; background: var(--panel); border-radius: 3px; overflow: hidden; }
-.eye-ph { position: relative; width: var(--tile); height: var(--tile); background: #fff; }   /* 올릴 때처럼: 직사각형은 양옆·위아래를 흰색으로 채운 정사각형 */
-.eye-ph img { width: 100%; height: 100%; object-fit: contain; display: block; pointer-events: none; background: #fff; }
+/* 올릴 때처럼: 직사각형은 양옆·위아래를 흰색으로 채운 정사각형. 사진은 통째로 가운데 (고름·마우스 테두리가 사진을 덮지 않게 둘레 4px 여백) */
+.eye-ph { position: relative; width: var(--tile); height: var(--tile); background: #fff; box-sizing: border-box; padding: 4px;
+  display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.eye-ph img, .eye-card-img img { display: block; pointer-events: none; max-width: 100%; max-height: 100%; width: auto; height: auto; flex: none;
+  outline: 1px solid rgba(239, 68, 68, .85); outline-offset: -1px; }   /* 실제 사진 둘레만 얇은 빨간 선 (안쪽 1px, 크기 그대로) */
+.eye-ph img.fit, .eye-card-img img.fit { width: 100%; height: auto; }          /* 가로가 길거나 정사각형: 폭에 맞춤 */
+.eye-ph img.fit.tall, .eye-card-img img.fit.tall { width: auto; height: 100%; } /* 세로가 김: 높이에 맞춤 */
 .eye-ph img.broken { opacity: .2; }
 .eye-nm { height: calc(var(--tile) * 0.38); display: flex; align-items: center; justify-content: center; overflow: hidden; padding: 0 3px;
   font-size: max(8px, calc(var(--tile) * var(--fs, 0.12))); font-weight: 800; letter-spacing: -0.02em; color: var(--text); line-height: 1.15;
@@ -1098,13 +1103,17 @@ body.eye-open .tasks { display: none; }
 .eye-nm span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .eye-tile:hover { outline: 2px solid var(--accent); outline-offset: -2px; }
 .eye-tile.on { outline: 4px solid var(--err); outline-offset: -4px; }
-.eye-tile.on img { opacity: .55; }
+.eye-tile.on img { opacity: .7; }
 .eye-tile.on .eye-nm { background: var(--err); color: #fff; }
-.eye-check { position: absolute; top: 5px; right: 5px; padding: 2px 7px; border-radius: 999px; background: var(--err); color: #fff; display: none;
-  font-weight: 800; font-size: max(10px, calc(var(--tile) * 0.075)); box-shadow: 0 1px 4px rgba(0, 0, 0, .3); }
+.eye-check { position: absolute; top: 1px; right: 1px; width: max(14px, calc(var(--tile) * 0.11)); height: max(14px, calc(var(--tile) * 0.11));
+  border-radius: 50%; background: var(--err); color: #fff; display: none; text-align: center; line-height: max(14px, calc(var(--tile) * 0.11));
+  font-weight: 800; font-size: max(9px, calc(var(--tile) * 0.07)); box-shadow: 0 1px 3px rgba(0, 0, 0, .3); }   /* 작은 ✕ (삭제 예정) — 사진을 덜 가림 */
 .eye-tile.on .eye-check { display: block; }
-.eye-seen { position: absolute; left: 4px; bottom: 4px; font-size: 11px; line-height: 15px; padding: 0 4px; border-radius: 3px; background: rgba(0, 0, 0, .45); color: #fff; }
-.eye-tag { position: absolute; left: 4px; top: 4px; font-size: 11px; line-height: 16px; padding: 0 5px; border-radius: 3px; background: var(--err); color: #fff; font-weight: 600; }
+/* 표시(삭제 예정·✓·내리는 중)는 작고 반투명 — 마우스를 올리면 사라져 사진 전체가 보임 */
+.eye-check, .eye-seen, .eye-tag { opacity: .8; pointer-events: none; transition: opacity .1s; }
+.eye-tile:hover .eye-check, .eye-tile:hover .eye-seen, .eye-tile:hover .eye-tag { opacity: 0; }
+.eye-seen { position: absolute; left: 1px; bottom: 1px; font-size: 11px; line-height: 15px; padding: 0 4px; border-radius: 3px; background: rgba(0, 0, 0, .45); color: #fff; }
+.eye-tag { position: absolute; left: 1px; top: 1px; font-size: 11px; line-height: 16px; padding: 0 5px; border-radius: 3px; background: var(--err); color: #fff; font-weight: 600; }
 .eye-tile.going img { opacity: .35; filter: grayscale(1); }
 .eye-tile.dead img { opacity: .18; filter: grayscale(1); }
 .eye-tile.dead .eye-nm { background: #4b5563; color: rgba(255, 255, 255, .6); text-decoration: line-through; }
@@ -1136,8 +1145,8 @@ body.eye-open .tasks { display: none; }
 .eye-side > .sel { flex: none; width: 100%; }
 .eye-hint { margin: auto 0 0; font-size: 12px; color: var(--muted); line-height: 1.5; }
 .eye-card { position: fixed; z-index: 18; width: 380px; max-width: calc(100vw - 16px); background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 16px 40px rgba(16, 24, 40, .3); padding: 14px; }
-.eye-card-img { background: #fff; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; margin-bottom: 10px; }
-.eye-card-img img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.eye-card-img { background: #fff; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; margin-bottom: 10px; box-sizing: border-box; padding: 6px;
+  display: flex; align-items: center; justify-content: center; }
 .eye-card-name { font-weight: 700; font-size: 15px; line-height: 1.45; word-break: keep-all; }
 .eye-card-flags { margin-top: 4px; }
 @media (max-width: 800px) { .eye { flex-direction: column-reverse; } .eye-side { width: auto; max-height: 45vh; border-left: 0; border-bottom: 1px solid var(--line); } }
@@ -1797,7 +1806,7 @@ body.srv-noreply .task-box, body.srv-noreply .side-prog{opacity:.55}
 .dc-mid { box-shadow: inset 0 0 0 1px var(--line); }
 .dc-map { display: flex; flex-direction: column; gap: 3px; width: 150px; font-size: 11px; text-align: center; color: var(--muted); }
 .dc-map span { padding: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: 4px; }
-.dc-map .dc-map-top { background: #1e9e50; color: #fff; border-color: #1e9e50; }
+.dc-map .dc-map-top { background: var(--brand, #1e9e50); color: #fff; border-color: var(--brand, #1e9e50); }
 .dc-map .dc-map-bot { background: #283241; color: #fff; border-color: #283241; }
 .dc-map .dc-map-mid { border: 2px solid var(--err, #d23a3a); color: var(--text); font-weight: 700; }
 .tpl-zoom .dc-full img { max-width: none; }
@@ -1854,3 +1863,15 @@ body.srv-noreply .task-box, body.srv-noreply .side-prog{opacity:.55}
 .bs-sample h3 { font-size: 14px; margin: 0 0 6px; }
 .bs-sub td { background: var(--panel-2); line-height: 1.8; }
 @media (max-width: 720px) { .bs-thumb { width: 80px; height: 44px; } }
+/* 스토어 템플릿: 맨 위 '스토어 대표색' 줄 + 탭 (내려도 위에 붙어 있음) */
+.tpl-head { position: sticky; top: -8px; z-index: 3; background: var(--panel); margin: -8px -20px 0; padding: 8px 20px 0; }
+.tpl-head .tpl-tabs { position: static; margin: 0; padding: 0; }
+.tpl-brand { display: flex; align-items: center; gap: 6px 10px; flex-wrap: wrap; padding: 2px 0 8px; border-bottom: 1px dashed var(--line); }
+.tpl-brand .opt-sw { margin-top: 0; }
+.tpl-brand .opt-sw button { width: 24px; height: 24px; }
+.tpl-brand .opt-sw .opt-sw-common { width: auto; }
+.tpl-brand > .muted { flex-basis: 100%; }
+.tpl-brand-now { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; font-weight: 700; }
+.tpl-brand-now i { width: 16px; height: 16px; border-radius: 4px; display: inline-block; box-shadow: 0 0 0 1px var(--line); }
+.opt-sw .opt-sw-brand { width: auto; border-radius: 14px; padding: 0 10px; background: var(--brand, #03A94D); color: #fff; font-size: 12px; font-weight: 700;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, .45); }
