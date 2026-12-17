@@ -1,0 +1,11 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><link rel="stylesheet" href="dom.css"><style>
+html,body{background:transparent!important;width:auto;overflow:visible}
+#wm{display:inline-flex;align-items:center;gap:8px;padding:6px}
+#wm img{width:66px;filter:drop-shadow(0 0 1.5px #fff) drop-shadow(0 0 1.5px #fff)}
+#wm span{font-size:40px;font-weight:900;color:var(--nv);letter-spacing:-.05em;line-height:1;-webkit-text-stroke:5px #fff;paint-order:stroke fill}
+#wm span i{font-style:normal;color:var(--mt)}
+#wm.white img{filter:drop-shadow(0 0 1.5px rgba(0,0,0,.35))}
+#wm.white span,#wm.white span i{color:#fff;-webkit-text-stroke:4px rgba(0,0,0,.18)}
+</style></head><body>
+<div id="wm"><img src="../brand/chars_clean.png"><span>위드<i>어스</i></span></div>
+<script>if(location.search.includes('white'))wm.className='white';Promise.all([document.fonts.ready,...[...document.images].map(i=>i.decode())]).then(()=>document.body.dataset.done=1)</script></body></html>
