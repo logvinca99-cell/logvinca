@@ -2,7 +2,7 @@
 const { chromium } = require('playwright'); const { execFileSync } = require('child_process');
 const fs = require('fs'); const path = require('path');
 const OUT = path.join(__dirname, 'output'), MAX = 2000;
-const jobs = [{ file: 'bottom.html', out: 'withus_bottom' }];
+const jobs = [{ file: 'real_top.html', out: 'withus_real_top' }, { file: 'real_bottom.html', out: 'withus_real_bottom' }];
 (async () => { const b = await chromium.launch();
   for (const j of jobs) {
     const p = await b.newPage({ viewport: { width: 1000, height: 400 } });

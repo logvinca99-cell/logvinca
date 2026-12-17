@@ -1,0 +1,5 @@
+@import url(common.css);
+:root{--pp:#F7F4EE;--ink:#222;--ac:#0F6B66}
+body{background:var(--pp);font-size:26px;line-height:1.7;color:var(--ink)}
+img{display:block;width:100%;object-fit:cover}
+.lab{display:inline-block;font-size:22px;font-weight:700;color:var(--ac);letter-spacing:.02em}
