@@ -1,0 +1,42 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><link rel="stylesheet" href="common.css"><style>
+.A{height:580px;background:var(--sd)}
+.A .ci{position:absolute;top:60px;width:340px;height:340px;border-radius:50%;mix-blend-mode:multiply}
+.A .w{position:absolute;top:196px;font-size:62px;font-weight:900;color:#fff;width:200px;text-align:center}
+.A .kr{top:438px;font-size:26px;font-weight:700;letter-spacing:.3em;padding-left:.3em;color:var(--dp)}
+.A .ln{top:484px;font-size:30px;font-weight:700}
+.B{height:520px;background:linear-gradient(90deg,var(--tl) 50%,var(--sd) 50%)}
+.B .w{position:absolute;top:150px;font-size:150px;font-weight:900;line-height:1;letter-spacing:-.04em}
+.B .bd{position:absolute;left:50%;top:140px;width:150px;height:150px;margin-left:-75px;border-radius:50%;background:var(--co);color:#fff;display:grid;place-items:center;text-align:center;font-size:28px;font-weight:900;line-height:1.25;box-shadow:0 0 0 10px rgba(255,255,255,.9)}
+.B .ln{bottom:56px}
+.B .ln span{display:inline-block;background:#fff;border-radius:999px;padding:16px 40px;font-size:28px;font-weight:700;box-shadow:0 10px 24px -10px rgba(0,0,0,.25)}
+.C{height:660px;background:var(--sd)}
+.C .pc{position:absolute;left:70px;top:70px;width:860px;height:520px;background:#FFFDF8;border-radius:6px;box-shadow:0 2px 0 rgba(0,0,0,.04),0 30px 50px -24px rgba(40,30,10,.35);display:grid;grid-template-columns:1fr 1fr}
+.C .l{padding:64px 46px 0 56px;border-right:2px solid var(--line)}
+.C .l small{font-size:24px;font-weight:700;color:var(--tl)}
+.C .l h2{margin-top:22px;font-size:40px;font-weight:900;line-height:1.38;letter-spacing:-.045em}
+.C .l p{margin-top:24px;font-size:26px;font-weight:500;line-height:1.6;color:var(--sub)}
+.C .l .fr{position:absolute;left:56px;bottom:56px;font-size:26px;font-weight:700}
+.C .r{position:relative;padding:56px 56px 0 46px}
+.C .st{position:absolute;right:56px;top:52px;width:132px;height:160px;background:var(--tl);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;
+ -webkit-mask:radial-gradient(circle at 50% 50%,#000 4px,transparent 4.5px) 0 0/12px 12px,linear-gradient(#000,#000) 6px 6px/calc(100% - 12px) calc(100% - 12px) no-repeat;-webkit-mask-composite:source-over}
+.C .st b{font-size:54px;font-weight:900;line-height:1}.C .st i{font-style:normal;font-size:16px;font-weight:700;letter-spacing:.2em;margin-top:6px}
+.C .pm{position:absolute;right:160px;top:110px}
+.C .ad{position:absolute;left:46px;right:56px;bottom:60px}
+.C .ad div{border-bottom:2px solid var(--line);padding:14px 0 10px;font-size:26px;font-weight:700}
+.C .ad div span{color:var(--tl);margin-right:14px;font-family:Outfit}
+</style></head><body><div id="r"></div><script>
+const T={
+A:`<section class="A grain"><div class="ci" style="left:240px;background:var(--tl)"></div><div class="ci" style="left:420px;background:var(--co)"></div>
+<div class="w en" style="left:250px">WITH</div><div class="w en" style="left:550px">US</div>
+<div class="c kr">위드어스</div><div class="c ln">주문일로부터 약 2주 후 받아보실 수 있습니다</div></section>`,
+B:`<section class="B grain"><div class="w en" style="right:590px;color:#fff">WITH</div><div class="w en" style="left:590px;color:var(--tl)">US</div>
+<div class="bd">위드<br>어스</div><div class="c ln"><span>주문일로부터 약 2주 후 받아보실 수 있습니다</span></div></section>`,
+C:`<section class="C grain"><div class="pc"><div class="l"><small>To. 고객님께</small><h2>주문해 주셔서<br>감사합니다</h2><p>주문하신 상품은 주문일로부터<br><b style="color:var(--ink)">약 2주 후</b> 도착 예정입니다.</p><div class="fr">From. <span class="en" style="color:var(--tl)">WITH US</span> 위드어스</div></div>
+<div class="r"><div class="st"><b class="en">US</b><i class="en">WITH</i></div>
+<svg class="pm" width="150" height="150" viewBox="0 0 170 170"><defs><path id="pr" d="M85 85 m-62 0 a62 62 0 1 1 124 0 a62 62 0 1 1 -124 0"/></defs><g fill="none" stroke="#F07A5A" stroke-width="2.4" opacity=".85"><circle cx="85" cy="85" r="78"/><circle cx="85" cy="85" r="46"/></g>
+<text font-family="Outfit" font-weight="700" font-size="17" fill="#F07A5A" letter-spacing="3.4" opacity=".9"><textPath href="#pr">WITH US · 위드어스 · WITH US · </textPath></text>
+<text x="85" y="94" text-anchor="middle" font-family="Outfit" font-weight="900" font-size="26" fill="#F07A5A">2 WEEKS</text></svg>
+<div class="ad"><div><span>TO</span>고객님</div><div><span>FROM</span>위드어스</div><div><span>ABOUT</span>도착까지 약 2주</div></div></div></div></section>`};
+document.getElementById('r').innerHTML=T[new URLSearchParams(location.search).get('v')];
+document.fonts.ready.then(()=>document.body.dataset.done=1);
+</script></body></html>
