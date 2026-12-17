@@ -1,0 +1,9 @@
+@import url(../fonts/noto-sans-kr/500.css);@import url(../fonts/noto-sans-kr/700.css);@import url(../fonts/noto-sans-kr/900.css);
+@import url(../fonts/outfit/700.css);
+:root{--nv:#1F3B4D;--mt:#2BB39A;--mt2:#3CC4A8;--bg:#F3FAF8;--c1:#DDF1EC;--pc:#FFF0D9;--yl:#FFD15C;--co:#FF7A6B;--sub:#5B6B75}
+*{margin:0;padding:0;box-sizing:border-box}
+body{width:1000px;background:var(--bg);font-family:'Noto Sans KR',sans-serif;color:var(--nv);font-size:26px;line-height:1.65;letter-spacing:-.02em;word-break:keep-all;position:relative;overflow:hidden}
+.en{font-family:Outfit;font-weight:700;letter-spacing:.28em;color:var(--mt)}
+.hl{background:linear-gradient(transparent 58%,#FFE48A 58%);font-weight:700}
+.mt{color:var(--mt)}
+.blob{position:absolute;border-radius:50%;z-index:0}

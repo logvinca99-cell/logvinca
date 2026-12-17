@@ -1,0 +1,24 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><link rel="stylesheet" href="dom.css"><style>
+.hero{position:relative;height:370px}
+.chars{position:absolute;left:150px;top:62px;width:290px}
+.brand{position:absolute;left:500px;top:66px}
+.brand h1{font-size:118px;font-weight:900;line-height:1;letter-spacing:-.04em}
+.brand .en{display:block;margin-top:20px;font-size:24px;padding-left:4px}
+.brand .en i{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--yl);vertical-align:middle;margin:0 16px 4px}
+.brand .en i:first-child{margin-left:0}
+.brand p{margin-top:16px;font-size:25px;font-weight:500;color:var(--sub)}
+.pill{position:relative;z-index:2;margin:0 auto;width:820px;display:flex;align-items:center;gap:22px;background:#fff;border:3px solid var(--nv);border-radius:60px;padding:14px 16px}
+.pill b{background:var(--nv);color:#fff;font-family:Outfit;letter-spacing:.08em;font-size:22px;border-radius:40px;padding:8px 24px}
+.pill span{font-size:29px;font-weight:700}
+.band{margin-top:44px;background:var(--nv);color:#fff;text-align:center;padding:34px 0 36px;font-size:33px;font-weight:700}
+.band em{font-style:normal;background:var(--yl);color:var(--nv);border-radius:10px;padding:2px 16px;margin:0 8px}
+</style></head><body>
+<div class="blob" style="width:240px;height:240px;background:var(--c1);left:-120px;top:-120px"></div>
+<div class="blob" style="width:200px;height:200px;background:var(--pc);right:-80px;top:-20px"></div>
+<div class="blob" style="width:260px;height:260px;background:var(--c1);right:-130px;top:300px"></div>
+<div class="blob" style="width:16px;height:16px;background:var(--yl);left:130px;top:300px"></div>
+<section style="position:relative;z-index:1"><div class="hero"><img class="chars" src="../brand/chars.png">
+<div class="brand"><h1>위드<span class="mt">어스</span></h1><span class="en"><i></i>WITH US<i></i></span><p>고객님과 함께, 끝까지 책임지는 마켓</p></div></div>
+<div class="pill"><b>DELIVERY</b><span>주문일로부터 약 <span class="mt">2주</span> 소요 (영업일 기준 7~15일)</span></div>
+<div class="band">대표 사진이 아닌 <em>옵션명과 옵션 이미지</em>를 꼭 확인해 주십시오</div></section>
+<script>Promise.all([document.fonts.ready,...[...document.images].map(i=>i.decode())]).then(()=>document.body.dataset.done=1)</script></body></html>

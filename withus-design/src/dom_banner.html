@@ -1,0 +1,15 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><link rel="stylesheet" href="dom.css"><style>
+body{width:600px;height:80px}
+.c{position:absolute;left:28px;top:6px;width:76px}
+.b{position:absolute;left:118px;top:9px}
+.b h1{font-size:34px;font-weight:900;line-height:1.05;letter-spacing:-.04em}
+.b .en{display:block;margin-top:3px;font-size:10.5px;letter-spacing:.3em}
+.r{position:absolute;right:24px;top:15px;text-align:right;line-height:1.35}
+.r p{font-size:14px;font-weight:500;color:var(--sub)}
+.r b{font-size:17px;font-weight:900;background:linear-gradient(transparent 55%,#FFE48A 55%)}
+</style></head><body>
+<div class="blob" style="width:70px;height:70px;background:var(--c1);left:-30px;top:40px"></div>
+<div class="blob" style="width:60px;height:60px;background:var(--pc);right:-20px;top:-34px"></div>
+<img class="c" src="../brand/chars.png"><div class="b"><h1>위드<span class="mt">어스</span></h1><span class="en">WITH US</span></div>
+<div class="r"><p>주문부터 받아보실 때까지</p><b>늘 함께하는 마켓</b></div>
+<script>Promise.all([document.fonts.ready,...[...document.images].map(i=>i.decode())]).then(()=>document.body.dataset.done=1)</script></body></html>
