@@ -1,0 +1,8 @@
+@import url(../fonts/ibm-plex-sans-kr/400.css);@import url(../fonts/ibm-plex-sans-kr/500.css);@import url(../fonts/ibm-plex-sans-kr/600.css);@import url(../fonts/ibm-plex-sans-kr/700.css);
+@import url(../fonts/dm-sans/500.css);@import url(../fonts/dm-sans/700.css);
+:root{--or:#FF6B1A;--ink:#1C1C1C;--sub:#4A4A4A;--line:#E8E8E8;--pale:#FFF3EB}
+*{margin:0;padding:0;box-sizing:border-box}
+body{width:1000px;font-family:'IBM Plex Sans KR',sans-serif;color:var(--ink);-webkit-font-smoothing:antialiased;word-break:keep-all;letter-spacing:-.03em;background:#fff}
+.en{font-family:'DM Sans',sans-serif;letter-spacing:-.02em}
+section{position:relative;overflow:hidden}
+.c{position:absolute;left:0;right:0;text-align:center}
