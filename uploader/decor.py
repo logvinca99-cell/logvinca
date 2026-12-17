@@ -356,9 +356,26 @@ def _role_set(target):
     return {"rep": {"rep"}, "all": {"rep", "extra"}, "extra": {"extra"}}[target]
 
 
+def square_pad(im):
+    """직사각형 사진 → 흰색으로 양옆(또는 위아래)을 채운 정사각형 (사진은 가운데, 줄이지 않음). 정사각형이면 그대로."""
+    from PIL import Image
+    if im.mode in ("RGBA", "LA", "P"):
+        im = im.convert("RGBA")
+        bg = Image.new("RGB", im.size, (255, 255, 255))
+        bg.paste(im, (0, 0), im)
+        im = bg
+    im = im.convert("RGB")
+    if im.width == im.height:
+        return im
+    side = max(im.width, im.height)
+    bg = Image.new("RGB", (side, side), (255, 255, 255))
+    bg.paste(im, ((side - im.width) // 2, (side - im.height) // 2))
+    return bg
+
+
 def thumb_plan(cfg, store, thumbs):
-    """엔진 _images의 wm 인자 (표시할 원본 주소들, fn(data, u), 주소별 서명) 또는 None.
-    로고 워터마크(설정에서 켬)·테두리·글자 워터마크(스토어 템플릿에서 켬)를 한 번에."""
+    """엔진 _images의 wm 인자 (손볼 원본 주소들, fn(data, u), 주소별 서명) 또는 None(사진 없음).
+    대표·추가 이미지 전부: 직사각형이면 먼저 흰 여백으로 정사각형 → 로고 워터마크(설정에서 켬)·글자 워터마크·테두리(스토어 템플릿에서 켬)."""
     from . import watermark
     thumbs = list(thumbs or [])
     if not thumbs:
@@ -374,31 +391,29 @@ def thumb_plan(cfg, store, thumbs):
         t = None
     bset = _targets(b["target"], thumbs) if b else set()
     tset = _targets(t["target"], thumbs) if t else set()
-    if not (lset or bset or tset):
-        return None
     color = b["color"] if b else ""
-    # 서명: 예전(대표색 전)과 같은 값으로 (저장된 칸 그대로 + 실제 색) — 이미 올린 그림을 그대로 다시 씀
     bsig, tsig = (_h("b", of(store)["border"], color) if b else ""), (_h("t", t, ttext) if t else "")
-    sig = {}
-    for u in thumbs:
-        if u in bset or u in tset:
-            sig[u] = _h(lsig if u in lset else "", bsig if u in bset else "", tsig if u in tset else "")
-        elif u in lset:
-            sig[u] = lsig   # 로고만: 예전과 같은 서명 (이미 올린 그림 그대로 다시 씀)
+    # 서명: 정사각형 맞춤(sq1)이 들어간 뒤의 그림이라 예전 기억과 따로 (예전 그림을 다시 쓰지 않음)
+    sig = {u: _h("sq1", lsig if u in lset else "", bsig if u in bset else "", tsig if u in tset else "") for u in thumbs}
 
     def fn(data, u):
         from PIL import Image, ImageOps
+        im = ImageOps.exif_transpose(Image.open(io.BytesIO(data)))
+        square = im.width == im.height and im.mode not in ("RGBA", "LA", "P")
+        if square and data[:3] == b"\xff\xd8\xff" and u not in lset and u not in bset and u not in tset:
+            return data   # 이미 정사각형이고 꾸밀 것도 없음 → 원래 그림 그대로 (다시 압축하지 않음)
+        im = square_pad(im)
         if u in lset:
-            data = watermark.apply(data, store, cfg)
+            data = watermark.apply(jpeg(im), store, cfg)
             if u not in bset and u not in tset:
                 return data
-        im = ImageOps.exif_transpose(Image.open(io.BytesIO(data))).convert("RGB")
+            im = Image.open(io.BytesIO(data)).convert("RGB")
         if u in tset:
             im = draw_twm(im, t, ttext)
         if u in bset:
             im = draw_border(im, b, color)
         return jpeg(im)
-    return lset | bset | tset, fn, sig
+    return set(thumbs), fn, sig
 
 
 # ───────────── 3. 상단·하단 글 그림

@@ -4,9 +4,7 @@
 위치: 9곳(위·가운데·아래 × 왼·가운데·오른) 또는 직접 위치(정사각형 기준 가운데 점 x·y %).
 스토어 템플릿에서 위치·크기·투명도·여백을 스토어마다 정할 수 있고, 비우면 설정의 공통(기본)값.
 
-직사각형 이미지는 네이버 목록에서 가운데 정사각형으로 잘려 보이므로, 기본(safe)은
-'가운데 정사각형' 안쪽 모서리에 넣는다 → 잘려도 보이고, 상세에서 전체가 보여도 어색하지 않다.
-pad를 고르면 이미지를 흰 여백으로 정사각형으로 만든 뒤 넣는다(상품이 잘리지 않음).
+대표·추가 이미지는 올리기 전에 모두 흰 여백으로 정사각형이 된다(decor.square_pad) → 워터마크는 그 정사각형 기준.
 """
 
 import hashlib
@@ -54,7 +52,7 @@ def signature(cfg, store):
     """설정·로고·스토어 템플릿 값이 바뀌면 다시 올리도록 이미지 저장 키에 붙이는 값."""
     cfg = effective(cfg, store)
     p = logo_path(store["id"])
-    parts = [str(cfg.get(k)) for k in ("wm_position", "wm_size_pct", "wm_opacity", "wm_margin_pct", "wm_square", "wm_x", "wm_y")]
+    parts = [str(cfg.get(k)) for k in ("wm_position", "wm_size_pct", "wm_opacity", "wm_margin_pct", "wm_x", "wm_y")]
     parts += [store.get("wm_text") or store.get("name") or "", str(os.path.getmtime(p)) if os.path.exists(p) else ""]
     return hashlib.md5("|".join(parts).encode()).hexdigest()[:10]
 
@@ -105,9 +103,7 @@ def _mark(store, side, cfg):
 
 
 def area(w, h, cfg):
-    """워터마크 기준 영역 (x0, y0, 폭, 높이): 기본은 가운데 정사각형(목록에서 잘려 보이는 범위), full이면 이미지 전체."""
-    if cfg.get("wm_square") == "full":
-        return 0, 0, w, h
+    """워터마크 기준 영역 (x0, y0, 폭, 높이): 가운데 정사각형 (올리는 사진은 정사각형이라 사진 전체)."""
     side = min(w, h)
     return (w - side) // 2, (h - side) // 2, side, side
 
@@ -138,7 +134,7 @@ def apply(data, store, cfg):
     cfg = effective(cfg, store)
     im = Image.open(io.BytesIO(data))
     im = ImageOps.exif_transpose(im).convert("RGB")
-    if cfg.get("wm_square") == "pad" and im.width != im.height:
+    if im.width != im.height:   # 올릴 때는 이미 정사각형 (decor.square_pad) — 혹시 아니면 같은 방식으로 맞춤
         side = max(im.width, im.height)
         bg = Image.new("RGB", (side, side), (255, 255, 255))
         bg.paste(im, ((side - im.width) // 2, (side - im.height) // 2))

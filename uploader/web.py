@@ -3141,7 +3141,7 @@ def create_app(db=None):
         """워터마크 미리보기: 원본 번호가 있으면 그 대표 이미지, 없으면 w×h 예시 이미지 (초록 테두리 = 잘려 보이는 정사각형)."""
         from flask import Response
         a = request.args
-        cfg = {**config.load(), **{k: a[k] for k in ("wm_position", "wm_square") if a.get(k)}}
+        cfg = {**config.load(), **{k: a[k] for k in ("wm_position",) if a.get(k)}}
         for k in ("wm_size_pct", "wm_opacity", "wm_margin_pct"):
             if a.get(k):
                 cfg[k] = float(a[k])
@@ -3177,6 +3177,8 @@ def create_app(db=None):
         if not data or data == b"fake":
             data = watermark.sample(int(a.get("w") or 1000), int(a.get("h") or 1000))
         try:
+            from PIL import Image, ImageOps
+            data = decor.jpeg(decor.square_pad(ImageOps.exif_transpose(Image.open(io.BytesIO(data)))))   # 올릴 때처럼 먼저 정사각형
             out = watermark.apply(data, st, cfg)
             if deco:
                 from PIL import Image
@@ -3188,10 +3190,7 @@ def create_app(db=None):
             from PIL import Image, ImageDraw
             im = Image.open(io.BytesIO(out)).convert("RGB")
             ef = watermark.effective(cfg, st)
-            if ef.get("wm_square") == "pad" and im.width == im.height:
-                x0, y0, sw, sh = 0, 0, im.width, im.height
-            else:
-                x0, y0, sw, sh = watermark.area(im.width, im.height, ef)
+            x0, y0, sw, sh = watermark.area(im.width, im.height, ef)
             ov = Image.new("RGBA", im.size, (0, 0, 0, 0))
             d = ImageDraw.Draw(ov)
             d.rectangle([0, 0, im.width, im.height], fill=(255, 255, 255, 70))

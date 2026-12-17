@@ -76,7 +76,6 @@ DEFAULTS = {
     "wm_size_pct": 22,               # 워터마크 너비 (정사각형 한 변의 %)
     "wm_opacity": 0.85,
     "wm_margin_pct": 3,
-    "wm_square": "safe",             # safe(가운데 정사각형 안쪽) / pad(흰 여백으로 정사각형) / full(이미지 전체 기준)
     "wm_font": "",                   # 글자 워터마크 글꼴 파일 (비우면 맑은 고딕 등)
 
     # ── 상품명 방식: 맥락 키워드 조립 (기본). [원본 앞 4단어] + [AI 맥락 키워드 최대 6개] + [원본 나머지 3~6개], 최대 name_max_len자
@@ -159,7 +158,7 @@ def migrate_legacy_data():
     return LEGACY_DATA_DIR
 
 
-REMOVED_KEYS = ("orders_auto_sync_minutes", "orders_auto_off_v1", "orders_initial_days", "orders_refresh_days", "refresh_new_name", "ctx_names_per_source", "phone_view", "phone_key", "price_jitter_pct", "price_jitter_min", "price_jitter_max", "use_original_name", "bait_enabled", "bait_pct",
+REMOVED_KEYS = ("wm_square", "orders_auto_sync_minutes", "orders_auto_off_v1", "orders_initial_days", "orders_refresh_days", "refresh_new_name", "ctx_names_per_source", "phone_view", "phone_key", "price_jitter_pct", "price_jitter_min", "price_jitter_max", "use_original_name", "bait_enabled", "bait_pct",
                 "bait_price_pct", "bait_ratio", "gmail_user", "gmail_app_password", "mail_from", "mail_days", "mail_auto_minutes",
                 "max_copies", "name_method", "price_exact_v1", "ctx_kw_count", "ai_names_per_product",
                 # 네이버 검색광고 키워드
